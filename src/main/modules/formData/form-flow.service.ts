@@ -8663,6 +8663,18 @@ export class FormFlowService implements OnApplicationBootstrap {
         addDefaultFieldUIDs.push(targetField.uid);
       }
     }
+    const targetUUidField = getUUIDSystemField(targetTable.fields);
+    const postFinishTaskId = (options as PostFinishRuntimeTodoOptions).causedByTaskId;
+    const dataProcessingRecord = (options as PostFinishRuntimeTodoOptions).dataProcessingRecord;
+    const dataProcessingMeta = dataProcessingRecord ? this.getDataProcessingMeta(dataProcessingRecord) : null;
+    const stableUUIDPrefix = postFinishTaskId || dataProcessingRecord?.id;
+    if (targetUUidField?.uid) {
+      const savedTargetUUIDs = dataProcessingMeta?.target_uuids || [];
+      for (let index = 0; index < rows.length; index++) {
+        rows[index][targetUUidField.uid] ||= savedTargetUUIDs[index]
+          || (stableUUIDPrefix ? `${stableUUIDPrefix}:${index}` : unique());
+      }
+    }
     const addDefaultResult = await this.applyProcessDesignDefaults({
       rows,
       fieldUIDs: addDefaultFieldUIDs,
@@ -8707,17 +8719,8 @@ export class FormFlowService implements OnApplicationBootstrap {
       formData,
       this.getProcessNumberNormalizationFieldUIDs([...targetFields, ...batchFields], [...calculatedDefaultFields, ...linkageFields]),
     );
-    const targetUUidField = getUUIDSystemField(targetTable.fields);
-    const postFinishTaskId = (options as PostFinishRuntimeTodoOptions).causedByTaskId;
-    const dataProcessingRecord = (options as PostFinishRuntimeTodoOptions).dataProcessingRecord;
-    const dataProcessingMeta = dataProcessingRecord ? this.getDataProcessingMeta(dataProcessingRecord) : null;
-    const stableUUIDPrefix = postFinishTaskId || dataProcessingRecord?.id;
     const existingAddedRows: Row[] = [];
     if (stableUUIDPrefix && targetUUidField?.uid) {
-      const savedTargetUUIDs = dataProcessingMeta?.target_uuids || [];
-      for (let index = 0; index < rows.length; index++) {
-        rows[index][targetUUidField.uid] ||= savedTargetUUIDs[index] || `${stableUUIDPrefix}:${index}`;
-      }
       if (dataProcessingRecord) {
         await this.updateDataProcessingMetaPreserving(dataProcessingRecord, {
           stage: "write_started",
