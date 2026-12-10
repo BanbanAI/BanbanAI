@@ -1478,8 +1478,9 @@ export class TreeSelect extends FormElement {
 
   resolveFormSetting() {
     const options = this.getOption<ColorOptions>("treeselect-value-text-option");
-    const extra = super.resolveFormSetting().extra || {};
-    const formSetting = {...super.resolveFormSetting()}
+    const superSetting = super.resolveFormSetting() || {};
+    const extra = superSetting.extra || {};
+    const formSetting = {...superSetting}
     if (options.isColored) {
       for (const item of options.options) {
         extra[item.value] = item.color;
@@ -1490,7 +1491,7 @@ export class TreeSelect extends FormElement {
       subType: this.isMultiple ? undefined : "text",
       ...formSetting,
       extra: {
-        ...(super.resolveFormSetting()?.extra || {}),
+        ...(superSetting.extra || {}),
         ...extra,
         choices: options.options,
         defaultValueType: "custom",

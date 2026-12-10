@@ -58,17 +58,31 @@ type SubmitValidationNotice = {
   allowNoticeMode: FormSubmitAllowNoticeMode;
 }
 
+const linkageFillWidgetUidsCache = new WeakMap<object, { rules: FormLinkageRule[]; uids: Set<string> }>();
+
 const isResetOnCopyBlockedByLinkageFill = (widget: FormElement) => {
   if (!widget?.topForm || isSubForm(widget)) return false;
   const fieldsFillRules: FormLinkageRule[] = widget.topForm.getOption("fields-filling") || [];
-  return fieldsFillRules.some(rule => {
-    return (rule.fillWidgets || []).some(fillWidget => {
-      if (fillWidget.fillWidget === widget.uid && !fillWidget.linkageSubFields?.length) {
-        return true;
+  if (!Array.isArray(fieldsFillRules) || !fieldsFillRules.length) return false;
+  const topForm = widget.topForm;
+  let cache = linkageFillWidgetUidsCache.get(topForm);
+  if (!cache || cache.rules !== fieldsFillRules) {
+    const uids = new Set<string>();
+    for (const rule of fieldsFillRules) {
+      for (const fillWidget of rule?.fillWidgets || []) {
+        if (!fillWidget?.linkageSubFields?.length) {
+          if (fillWidget.fillWidget) uids.add(fillWidget.fillWidget);
+        } else {
+          for (const linkageSubField of fillWidget.linkageSubFields) {
+            if (linkageSubField?.fillWidget) uids.add(linkageSubField.fillWidget);
+          }
+        }
       }
-      return !!fillWidget.linkageSubFields?.some(linkageSubField => linkageSubField.fillWidget === widget.uid);
-    });
-  });
+    }
+    cache = { rules: fieldsFillRules, uids };
+    linkageFillWidgetUidsCache.set(topForm, cache);
+  }
+  return cache.uids.has(widget.uid);
 };
 
 const getResetOnCopyDisabledHelperText = (widget: FormElement) => {

@@ -1864,6 +1864,7 @@ export class SubForm extends AbstractSubForm implements RelatedData {
             }),
           };
 
+          let quickValueApplied = false;
           for (const child of quickComputeChildren) {
             const isAutoCompute = child.type === FormWidgetType.AUTO_COMPUTE;
             const otherTableFieldUID = isAutoCompute
@@ -1899,6 +1900,7 @@ export class SubForm extends AbstractSubForm implements RelatedData {
               continue;
             }
             if (value === undefined) continue;
+            quickValueApplied = true;
             (child as any).inputValue = value;
             if (child.fieldId) {
               transientRow[child.fieldId] = deepClone(value);
@@ -1907,7 +1909,7 @@ export class SubForm extends AbstractSubForm implements RelatedData {
           }
 
           // Re-evaluate formulas after quick-compute values are available.
-          runFormulaPass();
+          if (quickValueApplied) runFormulaPass();
           if (
             calculationGeneration !== this._dynamicValueGeneration
             || (this._dynamicValueVersions.get(String(rowId)) || 0) !== calculationVersion
@@ -3795,6 +3797,7 @@ export class SubForm extends AbstractSubForm implements RelatedData {
 
   // 单个条件的计算函数
   private isConditionMet(cond: FormCondition, type: VisibleType): boolean {
+    void this.topForm.getBoard().widgetInstanceVersion;
     if (cond.uid.split(".").length > 1) {
       const widget = this.getChildElement(cond.uid.split(".")[1]);
       if (!widget) return false;
