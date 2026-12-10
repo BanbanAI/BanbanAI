@@ -821,6 +821,12 @@ export abstract class AbstractForm extends BaseWidget {
     return row;
   }
 
+  async ensureSubformsReady() {
+    const subforms = this.formInputs.filter(formInput => isSubForm(formInput)) as AbstractSubForm[];
+    subforms.forEach(subform => subform?.ensureInitialRowsHydrated());
+    await Promise.all(subforms.map(subform => subform?.ensureInputValue()));
+  }
+
   async prepareSubmitRow(options: { applyHiddenFieldSubmitPolicy?: boolean } = {}) {
     const { applyHiddenFieldSubmitPolicy: shouldApplyHiddenFieldSubmitPolicy = true } = options;
     this.clearSubmitValidationNotice();
@@ -2439,6 +2445,8 @@ export class AbstractSubForm extends FormElement {
   public getFormInputValue(fieldId: string) {
     return undefined;
   }
+
+  public ensureInitialRowsHydrated(): void {}
 
   public applyManualAddRowDefaults(row: Row, options: { allowPopulatedRow?: boolean } = {}) {
     return applyManualSubFormRowDefaults({
