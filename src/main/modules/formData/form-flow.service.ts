@@ -324,6 +324,9 @@ type ScheduledTodoOptions = AddTodoOptions & {
 }
 const MAX_TRIGGER_DEPTH = 3;
 const MAX_SAME_TABLE_TRIGGER_COUNT = 0;
+const FLOW_FORMULA_SOURCE_STAGE_CONDITION: FormDataStageWhereCondition = {
+  $nin: [FormDataStage.DRAFT, FormDataStage.DELETED, FormDataStage.DELETING],
+};
 const WORKER_NODE_STEP_COMMIT_ATTEMPTS = 3;
 const TIMEOUT_META_KEY = "__timeout__";
 const isUniqueFieldEmpty = (value: any) => isEmpty(value === "" ? null : value);
@@ -7251,7 +7254,8 @@ export class FormFlowService implements OnApplicationBootstrap {
         promises.push(this.formDataService.distinct(sourceNocodeId, subTable.uid, keyField.uid, {
           filters: {
             [subTable.uid]: [whereCondition],
-          }
+          },
+          stage: options?.stage,
         }))
       }
       if (!isEmpty(promises)) {
@@ -7323,7 +7327,7 @@ export class FormFlowService implements OnApplicationBootstrap {
     } : undefined);
     const rows = buckets[0]?.rows || [];
     if (options?.fillSubTable) {
-      return await this.formDataService.fillSubFormField(rows, sourceNocodeId, table, sourceFormData, subWhereCondition);
+      return await this.formDataService.fillSubFormField(rows, sourceNocodeId, table, sourceFormData, subWhereCondition, false, false, "main", false, undefined, options?.stage);
     }
     return rows;
   }
@@ -8203,6 +8207,7 @@ export class FormFlowService implements OnApplicationBootstrap {
       sourceTableRows[item.uid] = await this.getTableRows(nocodeBody, options.nocodeId, item.tableUID, filterRule, currentRow, {
         fillSubTable: true,
         formulaRuntime: createFormulaRuntimeByData(currentRow, currentTable.fields),
+        stage: FLOW_FORMULA_SOURCE_STAGE_CONDITION,
       });
     }));
 
@@ -8215,6 +8220,7 @@ export class FormFlowService implements OnApplicationBootstrap {
       sourceTableRows[primarySourceTable.uid] = await this.getTableRows(nocodeBody, options.nocodeId, primarySourceTable.tableUID, primarySourceTable.filterRule, currentRow, {
         fillSubTable: true,
         formulaRuntime: createFormulaRuntimeByData(currentRow, currentTable.fields),
+        stage: FLOW_FORMULA_SOURCE_STAGE_CONDITION,
       });
       const keyField = targetTable.fields.find(f => f.meta.name === SystemField.KEY);
       if (!keyField) {
@@ -9841,6 +9847,7 @@ export class FormFlowService implements OnApplicationBootstrap {
       sourceTableRows[item.uid] = await this.getTableRows(nocodeBody, options.nocodeId, item.tableUID, filterRule, currentRow, {
         fillSubTable: true,
         formulaRuntime: createFormulaRuntimeByData(currentRow, currentTable.fields),
+        stage: FLOW_FORMULA_SOURCE_STAGE_CONDITION,
       });
     }));
     const formulaSourceTables: Record<string, Table> = {};
