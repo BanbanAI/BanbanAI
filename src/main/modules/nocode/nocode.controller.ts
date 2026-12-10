@@ -34,6 +34,11 @@ export class NocodeController implements OnModuleInit {
     return Array.isArray(token) ? token[0] : token;
   }
 
+  private getPublicQueryToken(req: Request) {
+    const token = req.headers['x-public-query-token'];
+    return Array.isArray(token) ? token[0] : token;
+  }
+
   private getPublicFormShareContext(req: Request) {
     const nocodeId = req.headers['x-public-form-share-nocode-id'];
     const tableId = req.headers['x-public-form-share-table-id'];
@@ -56,6 +61,10 @@ export class NocodeController implements OnModuleInit {
     const publicFormShare = this.getPublicFormShareContext(req);
     if (publicFormShare.nocodeId && publicFormShare.tableId) {
       return await this.projectService.getPublicFormShareReadFormData(publicFormShare.nocodeId, publicFormShare.tableId as TableUID, tableId, uuid, publicFormShare.visitToken);
+    }
+    const publicQueryToken = this.getPublicQueryToken(req);
+    if (publicQueryToken) {
+      return await this.projectService.getPublicQueryReadFormData(publicQueryToken, tableId, uuid);
     }
     return await this.nocodeService.readFormData(nocodeId, tableId, uuid);
   }

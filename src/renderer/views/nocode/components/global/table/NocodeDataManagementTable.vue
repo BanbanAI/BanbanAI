@@ -185,6 +185,7 @@
           :nocodeFormProps="dialogs.nocodeFormProps.value"
           :form-mode="dialogs.detailFormMode.value"
           :startInEdit="dialogs.detailStartInEdit.value"
+          :preHiddenColumnIds="dialogs.readonlyHiddenColumnIds.value"
           :contentRefreshKey="dialogs.detailContentRefreshKey.value"
           :processRefreshKey="dialogs.detailProcessRefreshKey.value"
           :detailActionItems="currentDetailActionItems"
@@ -203,6 +204,7 @@
           :nocodeFormProps="dialogs.nocodeFormProps.value"
           :form-mode="dialogs.detailFormMode.value"
           :startInEdit="dialogs.detailStartInEdit.value"
+          :preHiddenColumnIds="dialogs.readonlyHiddenColumnIds.value"
           :contentRefreshKey="dialogs.detailContentRefreshKey.value"
           :showDisplayFields="true"
           :isEditDataAble="props.isEditDataAble"
@@ -450,6 +452,7 @@ type NocodeDataManagementTableProps = {
   preFilterRule?: FilterRule;
   preViewFilterRules?: FilterRule[];
   preHiddenColumns?: FieldUID[];
+  detailReadonlyHiddenColumns?: FieldUID[];
   preRequiredColumns?: FieldUID[];
   preColumnOrders?: FormTableColumnOrder;
   preSortFields?: FormSortField[];
@@ -1289,6 +1292,12 @@ const dialogs = useDataManagementDialogs({
   getNocodeSign: () => tableNocodeSign.value || "",
   getCurrentFormDataUID: () => nocodeBody.value?.formData?.uid || "",
   getRelatedDetailHandler: () => openRelatedDetailDialog,
+  getReadonlyHiddenColumnIds: (tableUID) => {
+    if (tableUID !== props.tableUID || !props.detailReadonlyHiddenColumns?.length) {
+      return [];
+    }
+    return props.detailReadonlyHiddenColumns;
+  },
   getBootstrapDataForTable: (tableUID) => {
     if (tableUID !== props.tableUID) {
       return undefined;
