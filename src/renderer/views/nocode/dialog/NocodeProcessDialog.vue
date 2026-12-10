@@ -362,8 +362,18 @@ const targetFormPayload = computed(() => {
 });
 const isFormReady = ref(false);
 const isFormActionReady = computed(() => Boolean(formPlaceholderText.value) || isFormReady.value);
-const handleFormReady = () => {
-  isFormReady.value = true;
+let formReadyVersion = 0;
+const handleFormReady = async () => {
+  const version = ++formReadyVersion;
+  const form = nocodeFormRef.value;
+  try {
+    await form?.ensureSubformsReady?.();
+  } catch (error) {
+    console.error("wait subforms ready failed", error);
+  }
+  if (version === formReadyVersion && nocodeFormRef.value === form) {
+    isFormReady.value = true;
+  }
 };
 
 watch(
@@ -376,6 +386,7 @@ watch(
     formPlaceholderText.value,
   ],
   () => {
+    formReadyVersion += 1;
     isFormReady.value = false;
   },
   { immediate: true },

@@ -1522,6 +1522,13 @@ export class SubForm extends AbstractSubForm implements RelatedData {
     return this._rows.value;
   }
 
+  public override ensureInitialRowsHydrated() {
+    if (this._rows.value !== undefined && this._rows.value.length > 0) return;
+    const value = this.initialValue;
+    if (!Array.isArray(value) || value.length === 0) return;
+    this._rows.value = deepClone(value);
+  }
+
   /**
    * Flush values held by initialized virtual-row widgets before the parent
    * form snapshots the sub-form for submission. Dynamic columns are handled
