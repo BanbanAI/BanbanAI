@@ -17,6 +17,8 @@
         :error="dynamicOptionError"
         :data-dynamic-options="Boolean(dynamicOptionDescriptor)"
         :multiple="isOptionMultiple"
+        :searchable="isOptionSearchable"
+        :colored="isOptionColored"
         :allow-custom="props.column.schema.allowCustom === true"
         :other-label="String(props.column.schema.otherLabel || '')"
         :placeholder="String(props.column.schema.placeholder || '')"
@@ -206,6 +208,15 @@
           </el-popover>
         </template>
       </span>
+      <span v-else-if="readonlyOptionBlocks" class="cell-presenter__readonly-options">
+        <span
+          v-for="item in readonlyOptionBlocks"
+          :key="item.value"
+          class="cell-presenter__value-block"
+          :style="{ backgroundColor: item.color }"
+          :title="item.label"
+        >{{ item.label }}</span>
+      </span>
       <span v-else-if="!showsUploadStrip && !isEmptyUploadCell">{{ isReadonlyCell ? readonlyContent.text : displayValue }}</span>
     </span>
   </div>
@@ -272,6 +283,9 @@ const isOptionEditor = computed(() => [
 const isOptionMultiple = computed(() => props.column.type === "widget.form.checkboxGroup"
   || props.column.type === "widget.form.treeMultipleSelect"
   || props.column.schema.isMultiple === true);
+const isOptionSearchable = computed(() => props.column.type === "widget.form.treeSelect"
+  || props.column.type === "widget.form.treeMultipleSelect");
+const isOptionColored = computed(() => props.column.schema.coloredOptions === true);
 const optionDisplay = computed<"tag" | "text">(() => (
   props.column.type === "widget.form.treeMultipleSelect" ? "text" : "tag"
 ));
@@ -286,7 +300,7 @@ const optionValues = computed(() => {
     ? props.column.schema.hyperlinkOptions
     : dynamicOptionDescriptor.value
       ? dynamicOptionValues.value
-      : props.column.schema.options || []) as readonly { value: string; label: string; depth?: number }[];
+      : props.column.schema.options || []) as readonly { value: string; label: string; depth?: number; color?: string }[];
   const added = props.optionService?.getAddedOptions(props.column.fieldId) || [];
   if (!added.length) return base;
   const known = new Set(base.map(option => option.value));
@@ -485,6 +499,24 @@ const readonlyContent = computed<{ text: string; placeholder: boolean }>(() => {
   if (props.column.type === "widget.form.amountInput") return { text: i18next.t("subFormNoData"), placeholder: true };
   if (props.column.type === "widget.form.position") return { text: i18next.t("subFormNoPosition"), placeholder: true };
   return { text: i18next.t("subFormNoContent"), placeholder: true };
+});
+
+const readonlyOptionBlocks = computed(() => {
+  if (!isReadonlyCell.value || !isOptionColored.value) return null;
+  if (props.column.type !== "widget.form.treeSelect"
+    && props.column.type !== "widget.form.treeMultipleSelect") return null;
+  void props.version;
+  const raw = props.store.getValue(props.address);
+  const values = Array.isArray(raw)
+    ? raw.map(value => value === undefined || value === null ? "" : String(value)).filter(Boolean)
+    : raw === undefined || raw === null || raw === "" ? [] : [String(raw)];
+  if (!values.length) return null;
+  const options = new Map(optionValues.value.map(option => [String(option.value), option]));
+  return values.map(value => ({
+    value,
+    label: options.get(value)?.label ?? value,
+    color: options.get(value)?.color ?? "#ccc",
+  }));
 });
 
 const readonlyHyperlink = computed(() => {
@@ -908,6 +940,31 @@ function handleUploadDrop(event: DragEvent) {
 
   &__link:hover {
     text-decoration: underline;
+  }
+
+  &__readonly-options {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    align-items: center;
+    gap: 4px;
+    overflow: hidden;
+    flex-wrap: nowrap;
+  }
+
+  &__value-block {
+    box-sizing: border-box;
+    display: inline-block;
+    max-width: 100%;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 4px;
+    color: #fff;
+    font-size: 13px;
+    line-height: 22px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   &__organize-list {

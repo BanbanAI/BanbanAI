@@ -21,6 +21,9 @@ const optionEditor = (column: ColumnDefinition, address: CellAddress, store: Row
       || column.type === "widget.form.memberSelect"
       || column.type === "widget.form.departmentSelect"
       || column.schema.isMultiple === true,
+    searchable: column.type === "widget.form.treeSelect"
+      || column.type === "widget.form.treeMultipleSelect",
+    colored: column.schema.coloredOptions === true,
     allowCustom: column.schema.allowCustom === true,
     otherLabel: typeof column.schema.otherLabel === "string" ? column.schema.otherLabel : "",
   },
