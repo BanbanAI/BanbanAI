@@ -1,7 +1,7 @@
 import { unique } from "@common/utils/unique";
 import { WidgetSoul } from "@common/types/project";
 import { BaseWidget, Widget } from "./widget";
-import { EffectScope, nextTick, reactive, watch, effectScope } from "vue";
+import { EffectScope, nextTick, reactive, watch, effectScope, toRaw } from "vue";
 import { Board } from "./board";
 import { loadWidget, markWidgetDirty, resolveWidget } from "../utils/widget.util";
 import { finalizationRegistry } from "../finalization";
@@ -17,6 +17,8 @@ type WidgetPredicate = (widget: BaseWidget) => boolean | undefined
 export class Container {
   private _widgets: BaseWidget[] = reactive([]);
   private _childWidgetsCreated = false;
+  private _childWidgetMap: Map<string, BaseWidget> | null = null;
+  private _childWidgetMapRevision = -1;
   private _skipSoulSync = false;
   private reloadingWidgets: Record<string, BaseWidget> = {};
   public dom: HTMLElement;
@@ -54,6 +56,7 @@ export class Container {
     }
     this._widgets.splice(0, this._widgets.length);
     this.reloadingWidgets = {};
+    this.owner.getBoard().markWidgetTreeChanged();
   }
 
   private async syncWidgets() {
@@ -89,6 +92,7 @@ export class Container {
       widgets.push(widget);
     }
     this._widgets.splice(0, this._widgets.length, ...widgets);
+    this.owner.getBoard().markWidgetTreeChanged();
   }
 
   get widgets() {
@@ -226,7 +230,19 @@ export class Container {
   }
 
   getChildWidget(uid: string) {
-    return this.getChildWidgets(true, w => w.uid === uid)?.[0];
+    const board = this.owner.getBoard();
+    if (this._childWidgetMap && this._childWidgetMapRevision === board.widgetTreeRevision) {
+      return this._childWidgetMap.get(uid);
+    }
+    const map = new Map<string, BaseWidget>();
+    for (const widget of this.getChildWidgets(true)) {
+      const soul = (widget as any).soul;
+      const widgetUid = soul ? toRaw(soul).uid : widget.uid;
+      if (!map.has(widgetUid)) map.set(widgetUid, widget);
+    }
+    this._childWidgetMap = map;
+    this._childWidgetMapRevision = board.widgetTreeRevision;
+    return map.get(uid);
   }
 
   /**
