@@ -61,6 +61,7 @@ import { SystemField } from "@common/utils/connection";
 
 const props = defineProps<{
   preHiddenColumnIds?: string[];
+  hidePreHiddenColumns?: boolean;
 }>();
 
 const searchValue = ref('');
@@ -120,9 +121,24 @@ const allColumns = computed(() => {
       subColumns,
     };
   };
-  return widget.allColumns
+  const columns = widget.allColumns
     .filter(item => !showSystemFields.includes(item.name))
     .map(appendDisabledState);
+  const filterHiddenColumns = (column) => {
+    const subColumns = Array.isArray(column.subColumns)
+      ? column.subColumns.map(filterHiddenColumns).filter(Boolean)
+      : undefined;
+    if (lockedHiddenColumnIdsSet.has(column.uid) && !subColumns?.length) {
+      return null;
+    }
+    return {
+      ...column,
+      subColumns,
+    };
+  };
+  return props.hidePreHiddenColumns
+    ? columns.map(filterHiddenColumns).filter(Boolean)
+    : columns;
 })
 
 const checkableColumnIds = computed(() => {

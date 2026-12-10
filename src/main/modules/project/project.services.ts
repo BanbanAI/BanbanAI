@@ -5934,6 +5934,7 @@ export class ProjectService implements OnApplicationBootstrap {
     const allowedSortFieldUIDs = new Set(allowedDisplayRootFieldUIDs);
     const uuidField = getUUIDSystemField(table.fields || []);
     if (uuidField?.uid) {
+      allowedQueryFieldUIDs.add(uuidField.uid);
       allowedDisplayRootFieldUIDs.add(uuidField.uid);
     }
     const allowedDisplaySubTableMap = new Map<TableUID, {
@@ -6102,6 +6103,28 @@ export class ProjectService implements OnApplicationBootstrap {
       }
       return subBucketMap.get(tableUID) || buildEmptyBucket(tableUID);
     });
+  }
+
+  async getPublicQueryReadFormData(token: string, tableUID: TableUID, uuid: string) {
+    const { table, formData } = await this.getPublicQueryContextByToken(token);
+    const uuidField = getUUIDSystemField(table.fields || []);
+    if (tableUID !== table.uid || !uuid || !uuidField?.uid) {
+      throw new Error(global.i18next.t('projectServices.publicQueryNotEnabled'));
+    }
+    const [bucket] = await this.getPublicQueryData(token, [tableUID], {
+      fillSubTable: true,
+      transformFormData: true,
+      filters: {
+        [tableUID]: [{ [uuidField.uid]: uuid }],
+      },
+    });
+    return {
+      formData,
+      otherDataSources: [],
+      otherDataSourceSchemas: [],
+      row: bucket?.rows?.[0],
+      fieldsAuth: 'all',
+    };
   }
 
   async getPublicQueryDistinct(token: string, tableUID: TableUID, fieldUID: string, options?: QueryOptions, onlyValue = true) {
