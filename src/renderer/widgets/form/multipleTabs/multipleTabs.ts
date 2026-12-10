@@ -411,7 +411,7 @@ export class MultipleTabs extends FormElement {
 
       watch(() => {
         if (isEmpty(this.tabPanels)) return [];
-        const value = this.tabPanels.map(tabPanel => tabPanel.visible);
+        const value = this.tabPanels.map(tabPanel => tabPanel.isHidden);
         return String(value);
       }, (value, oldValue) => {
         if (equals(value, oldValue)) return;
