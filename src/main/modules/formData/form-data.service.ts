@@ -11,6 +11,7 @@ import { rowsDefaultValueCalculation, createFormulaRuntimeByData, type FormulaRu
 import { isDataOwnerEnabledTable } from '@common/utils/connection';
 import { mergeUpdateFieldIds } from '@common/utils/updateFieldIds';
 import { getNocodeBody, getNocodeRuntimeState, getRuntimeCounter, saveNocodeRuntimeState, setRuntimeCounter } from '@main/utils';
+import { bumpAggregateBucketVersion, getAggregateBucketVersionKey } from '@main/utils/aggregate-bucket-version';
 import { ConnectionUtils } from '../project/connection.utils';
 import { DbManager } from './db.manager';
 import { RequestStorage } from '@main/middleware';
@@ -26,6 +27,8 @@ import { extname, join, relative, resolve, sep } from "path";
 import { ProjectService } from '../project/project.services';
 import { Preferences } from '../common';
 import { buildAggregateBucketByOptions, type AggregateRuntimeSource } from '@common/utils/aggregateTable';
+import { applyQueryOptionsToRows } from '@common/utils/aggregateTableShared';
+import { LRUCache } from "lru-cache";
 import { evaluateFormulaWithRuntime } from '@common/utils/formula';
 import { DraftStorageStateService } from './draft-storage-state.service';
 import { ProjectionChangePublishToken, ScheduledTriggerRepository } from './scheduled-trigger/scheduled-trigger.repository';
@@ -156,6 +159,17 @@ type InternalReadDataOptions = {
   fieldUIDsMap?: Record<string, string[]>;
   enforceFieldReadAuth?: boolean;
   skipReadPermission?: boolean;
+  skipCount?: boolean;
+  skipOrganizeFields?: boolean;
+}
+
+const AGGREGATE_BUCKET_CACHE_TTL = 5 * 60 * 1000;
+const AGGREGATE_BUCKET_CACHE_MAX_ENTRIES = 32;
+
+type AggregateBucketCacheEntry = {
+  tableName: string;
+  fields: Field[];
+  rows: Row[];
 }
 
 type FieldPermissionResolveContext = {
@@ -252,6 +266,12 @@ export class FormDataService implements OnApplicationBootstrap {
   private flowDerivedPostMutationEnqueuer?: (options: FlowDerivedPostMutationOptions) => Promise<unknown>;
   private flowDerivedPostMutationPreparer?: (options: FlowDerivedPostMutationOptions) => Promise<{ taskId: string } | null>;
   private flowDerivedPostMutationFailureHandler?: (taskId: string, error: unknown) => Promise<void>;
+  private aggregateBucketCache = new LRUCache<string, AggregateBucketCacheEntry>({
+    max: AGGREGATE_BUCKET_CACHE_MAX_ENTRIES,
+    ttl: AGGREGATE_BUCKET_CACHE_TTL,
+    updateAgeOnGet: true,
+  });
+  private aggregateBucketInflight = new Map<string, Promise<AggregateBucketCacheEntry | undefined>>();
 
   constructor(
     @Inject(forwardRef(() => ConnectionUtils)) private readonly connectionUtils: ConnectionUtils,
@@ -7300,6 +7320,8 @@ export class FormDataService implements OnApplicationBootstrap {
       },
       transformFormData: options?.transformFormData,
       fieldUIDsMap: internalOptions?.fieldUIDsMap,
+      skipCount: internalOptions?.skipCount,
+      skipOrganizeFields: internalOptions?.skipOrganizeFields,
     });
     return buckets;
   }
@@ -7385,12 +7407,31 @@ export class FormDataService implements OnApplicationBootstrap {
     }
   }
 
+  private aggregateReferenceNeedsSubRows(
+    reference: { fieldUID?: FieldUID | "_count" | null; subFieldUID?: FieldUID | "_count" | null; },
+    relationFieldUID?: FieldUID,
+  ) {
+    if (!relationFieldUID) return false;
+    if (reference.subFieldUID) return true;
+    if (!reference.fieldUID) return false;
+    return reference.fieldUID === "_count" || reference.fieldUID === relationFieldUID;
+  }
+
+  private aggregateFilterRuleTouchesRelationField(filterRule: FilterRule | null | undefined, relationFieldUID?: FieldUID) {
+    if (!relationFieldUID) return false;
+    return (filterRule?.conditions || []).some(condition => {
+      const uid = String(condition?.uid || "");
+      return !!uid && (uid === relationFieldUID || uid.startsWith(`${relationFieldUID}.`));
+    });
+  }
+
   private collectAggregateRequiredFieldUIDs(
     source: AggregateRuntimeSource,
     aggregateTable: AggregateTable,
   ) {
     const mainFieldUIDsMap = new Map<string, Set<string>>();
     const subFieldUIDsMap = new Map<string, Set<string>>();
+    const requiredSubRowSourceUIDs = new Set<string>();
     const sourceTableInfoMap = new Map<string, {
       mainTable?: Table;
       subTable?: Table;
@@ -7423,6 +7464,13 @@ export class FormDataService implements OnApplicationBootstrap {
         relationFieldUID,
         subRelationFieldUID,
       });
+      if (
+        subTable
+        && relationFieldUID
+        && this.aggregateFilterRuleTouchesRelationField(sourceTable.filterRule, relationFieldUID)
+      ) {
+        requiredSubRowSourceUIDs.add(sourceTable.uid);
+      }
 
       const mainFieldUIDs = ensureFieldUIDSet(mainFieldUIDsMap, mainTable?.uid);
       const subFieldUIDs = ensureFieldUIDSet(subFieldUIDsMap, subTable?.uid) || new Set<string>();
@@ -7455,6 +7503,9 @@ export class FormDataService implements OnApplicationBootstrap {
         const subFieldUIDs = ensureFieldUIDSet(subFieldUIDsMap, sourceTableInfo.subTable?.uid) || new Set<string>();
         if (!mainFieldUIDs) return;
         this.addAggregateReferenceFieldUIDs(item, !!sourceTableInfo.subTable, mainFieldUIDs, subFieldUIDs);
+        if (sourceTableInfo.subTable && this.aggregateReferenceNeedsSubRows(item, sourceTableInfo.relationFieldUID)) {
+          requiredSubRowSourceUIDs.add(item.sourceUID);
+        }
       });
     });
 
@@ -7469,6 +7520,15 @@ export class FormDataService implements OnApplicationBootstrap {
         const subFieldUIDs = ensureFieldUIDSet(subFieldUIDsMap, sourceTableInfo.subTable?.uid) || new Set<string>();
         if (!mainFieldUIDs) return;
         this.addAggregateReferenceFieldUIDs(variable, !!sourceTableInfo.subTable, mainFieldUIDs, subFieldUIDs);
+        if (sourceTableInfo.subTable && this.aggregateReferenceNeedsSubRows(variable, sourceTableInfo.relationFieldUID)) {
+          requiredSubRowSourceUIDs.add(variable.sourceUID);
+        }
+        if (
+          sourceTableInfo.subTable
+          && this.aggregateFilterRuleTouchesRelationField(variable.filterRule, sourceTableInfo.relationFieldUID)
+        ) {
+          requiredSubRowSourceUIDs.add(variable.sourceUID);
+        }
         this.collectAggregateFilterRuleFieldUIDs(
           variable.filterRule,
           sourceTableInfo.relationFieldUID,
@@ -7482,6 +7542,7 @@ export class FormDataService implements OnApplicationBootstrap {
     return {
       mainFieldUIDsMap: toRecord(mainFieldUIDsMap),
       subFieldUIDsMap: toRecord(subFieldUIDsMap),
+      requiredSubRowSourceUIDs,
     };
   }
 
@@ -7516,7 +7577,7 @@ export class FormDataService implements OnApplicationBootstrap {
       const validTableUIDSet = new Set((runtimeSource.tables || []).map(table => table.uid));
       const rawSourceTableUIDs = sourceTables.map(item => item.tableUID).filter(Boolean) as TableUID[];
       const validSourceTableUIDs = Array.from(new Set(rawSourceTableUIDs)).filter(uid => validTableUIDSet.has(uid));
-      const { mainFieldUIDsMap, subFieldUIDsMap } = this.collectAggregateRequiredFieldUIDs(runtimeSource, scopedAggregateTable);
+      const { mainFieldUIDsMap, subFieldUIDsMap, requiredSubRowSourceUIDs } = this.collectAggregateRequiredFieldUIDs(runtimeSource, scopedAggregateTable);
       const sourceBuckets = validSourceTableUIDs.length ? await this.getData(fallbackNocodeId, validSourceTableUIDs, {
         stage: options?.stage,
         enabledStage: options?.enabledStage,
@@ -7524,12 +7585,15 @@ export class FormDataService implements OnApplicationBootstrap {
         scope: options?.scope,
       }, {
         fieldUIDsMap: mainFieldUIDsMap,
+        skipCount: true,
+        skipOrganizeFields: true,
       }) : [];
 
       const sourceBucketMap = new Map<string, Bucket>(sourceBuckets.map(bucket => [bucket.tableId, bucket]));
       const subTableBucketCache = new Map<string, Row[]>();
       for (const sourceTable of sourceTables) {
         if (!sourceTable.subTableUID) continue;
+        if (!requiredSubRowSourceUIDs.has(sourceTable.uid)) continue;
         const mainTable = (runtimeSource.tables || []).find(item => item.uid === sourceTable.tableUID);
         const subTable = (runtimeSource.tables || []).find(item => item.uid === sourceTable.subTableUID);
         const mainBucket = sourceBucketMap.get(sourceTable.tableUID || "");
@@ -7568,6 +7632,8 @@ export class FormDataService implements OnApplicationBootstrap {
             fieldUIDsMap: {
               [subTable.uid]: subFieldUIDsMap[subTable.uid] || [],
             },
+            skipCount: true,
+            skipOrganizeFields: true,
           });
           subRows = subBucket?.rows || [];
           subTableBucketCache.set(subCacheKey, subRows);
@@ -7639,6 +7705,58 @@ export class FormDataService implements OnApplicationBootstrap {
     });
   }
 
+  private invalidateAggregateBucketCache(nocodeId: string) {
+    bumpAggregateBucketVersion(nocodeId);
+  }
+
+  private getAggregateDataVersionKey(nocodeIds: string[]) {
+    return getAggregateBucketVersionKey(nocodeIds);
+  }
+
+  private buildAggregateBucketFromCache(
+    aggregateTable: AggregateTable,
+    entry: AggregateBucketCacheEntry,
+    options?: QueryOptions,
+  ): Bucket {
+    const pagingResult = applyQueryOptionsToRows(aggregateTable.uid, entry.rows, options || {});
+    return {
+      tableId: aggregateTable.uid,
+      tableName: entry.tableName,
+      fields: entry.fields,
+      rows: pagingResult.rows.map(row => ({ ...row })),
+      count: pagingResult.count,
+    } as Bucket;
+  }
+
+  private async computeAggregateBucketCacheEntry(
+    source: AggregateRuntimeSource,
+    aggregateTable: AggregateTable,
+    runtimeSources: AggregateRuntimeSource[],
+    fallbackNocodeId: string,
+    options: QueryOptions | undefined,
+    cacheKey: string,
+  ): Promise<AggregateBucketCacheEntry | undefined> {
+    const bucket = await this.buildAggregateBucketBySource(
+      source,
+      aggregateTable,
+      runtimeSources,
+      fallbackNocodeId,
+      {
+        stage: options?.stage,
+        enabledStage: options?.enabledStage,
+        scope: options?.scope,
+      },
+    );
+    if (!bucket) return undefined;
+    const entry: AggregateBucketCacheEntry = {
+      tableName: bucket.tableName,
+      fields: bucket.fields,
+      rows: bucket.rows,
+    };
+    this.aggregateBucketCache.set(cacheKey, entry);
+    return entry;
+  }
+
   private async buildAggregateBucketByTableUID(
     tableUID: TableUID,
     options: QueryOptions | undefined,
@@ -7648,13 +7766,47 @@ export class FormDataService implements OnApplicationBootstrap {
     const resolved = this.resolveAggregateSource(runtimeSources, tableUID);
     if (!resolved) return undefined;
     const { source, aggregateTable } = resolved;
-    return await this.buildAggregateBucketBySource(
-      source,
-      aggregateTable,
-      runtimeSources,
+
+    const account = await this.getAccount();
+    const nocodeIds = Array.from(new Set([
       fallbackNocodeId,
-      options,
-    );
+      ...runtimeSources.map(item => item.nocodeId),
+    ].filter(Boolean) as string[]));
+    const versionKey = this.getAggregateDataVersionKey(nocodeIds);
+    const cacheKey = JSON.stringify([
+      fallbackNocodeId,
+      source.uid,
+      aggregateTable.uid,
+      options?.useEditorSources ? "editor" : "runtime",
+      options?.stage ?? null,
+      options?.enabledStage ?? null,
+      options?.scope ?? null,
+      account?.id || "",
+      versionKey,
+    ]);
+
+    const cached = this.aggregateBucketCache.get(cacheKey);
+    if (cached) {
+      return this.buildAggregateBucketFromCache(aggregateTable, cached, options);
+    }
+
+    let inflight = this.aggregateBucketInflight.get(cacheKey);
+    if (!inflight) {
+      inflight = this.computeAggregateBucketCacheEntry(
+        source,
+        aggregateTable,
+        runtimeSources,
+        fallbackNocodeId,
+        options,
+        cacheKey,
+      ).finally(() => {
+        this.aggregateBucketInflight.delete(cacheKey);
+      });
+      this.aggregateBucketInflight.set(cacheKey, inflight);
+    }
+    const entry = await inflight;
+    if (!entry) return undefined;
+    return this.buildAggregateBucketFromCache(aggregateTable, entry, options);
   }
 
   async previewAggregateTable(
@@ -8905,6 +9057,7 @@ export class FormDataService implements OnApplicationBootstrap {
       const data = await this.runWithTableMutationLock(nocodeId, tableUID, scope, async () => {
         return await db.insert(transformFormDataRow(rows, table.columns, { transformType: true })) || [];
       });
+      this.invalidateAggregateBucketCache(nocodeId);
 
       return {
         tableName: table.tableName,
@@ -8912,6 +9065,7 @@ export class FormDataService implements OnApplicationBootstrap {
         success: true,
       };
     } catch (err) {
+      this.invalidateAggregateBucketCache(nocodeId);
       this.logger.error(`Add form data failed: ${table?.tableName || tableUID}`, err instanceof Error ? err.stack : String(err));
       return {
         tableName: table.tableName,
@@ -9353,6 +9507,7 @@ export class FormDataService implements OnApplicationBootstrap {
             multi: true,
           });
         });
+        this.invalidateAggregateBucketCache(nocodeId);
         return previousRows.length ? { previousRows } : null;
       }
 
@@ -9822,6 +9977,7 @@ export class FormDataService implements OnApplicationBootstrap {
           }
           if (changedEntries.length) {
             await db.save(changedEntries.map(([, row]) => row));
+            this.invalidateAggregateBucketCache(nocodeId);
           }
           return {
             tableName: table.tableName,
@@ -9840,6 +9996,7 @@ export class FormDataService implements OnApplicationBootstrap {
               await db.save([...rollbackRowMap.values()]);
             } catch (rollbackErr) {
               mutationCommitted = true;
+              this.invalidateAggregateBucketCache(nocodeId);
               this.logger.error(`Rollback updated form data failed: ${table?.tableName || tableUID}`, rollbackErr instanceof Error ? rollbackErr.stack : String(rollbackErr));
             }
           }
@@ -10736,12 +10893,14 @@ export class FormDataService implements OnApplicationBootstrap {
       await this.runWithTableMutationLock(nocodeId, tableUID, scope, async () => {
         await db.remove(query, { multi: true });
       });
+      this.invalidateAggregateBucketCache(nocodeId);
       return {
         tableName: table.tableName,
         data: rows,
         success: true,
       }
     } catch (err) {
+      this.invalidateAggregateBucketCache(nocodeId);
       this.logger.error(`Delete form data failed: ${table?.tableName || tableUID}`, err instanceof Error ? err.stack : String(err));
       return {
         tableName: table.tableName,
