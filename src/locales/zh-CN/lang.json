@@ -4920,7 +4920,7 @@
     "confirmAndRestart": "确认并重启",
     "migrationSuccessText": "迁移成功",
     "migrationFailedText": "迁移失败",
-    "folderPathInvalid": "将数据存储路径设在软件安装目录内会导致数据丢失，请重新选择！",
+    "folderPathInvalid": "所选路径「{{path}}」位于软件安装目录「{{installPath}}」内，软件升级或卸载会导致数据丢失，请重新选择！",
     "loadingTip": "当前状态下不允许关闭弹窗"
   },
   "StorageSetting": {

@@ -217,13 +217,23 @@ watch(() => {
   getRootDir();
 })
 
+const isSameOrSubPath = (target: string, parent: string) => {
+  return target === parent
+    || target.startsWith(`${parent}/`)
+    || target.startsWith(`${parent}\\`);
+}
+
 const handleSelectFolderConfirm = async () => {
   const res = await axios.get("/show-open-dialog").then(({ data }) => data).catch(() => null);
   if (!res) return;
   const folderDir = res.folderDir;
   const productionPath = res.productionPath;
-  if (folderDir.includes(productionPath)) {
-    ElMessage.error(i18next.t('EditStoragePathDialog.folderPathInvalid'));
+  if (folderDir && isSameOrSubPath(folderDir, productionPath)) {
+    ElMessage.error(i18next.t('EditStoragePathDialog.folderPathInvalid', {
+      path: folderDir,
+      installPath: productionPath,
+      interpolation: { escapeValue: false },
+    }));
     return;
   }
   if (folderDir && rootDir.value !== folderDir) {
