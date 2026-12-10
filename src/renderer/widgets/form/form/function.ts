@@ -159,9 +159,19 @@ function preprocessingSpecialValue(widget: FormElement | undefined, context?: Fo
     value = time.isValid() ? time.format("HH:mm:ss") : value;
   }
   else {
-    const subType = context ? context.getFormSetting(widget)?.subType : widget.resolveFormSetting()?.subType;
-    if ((subType === "image" || subType === "file") && value) {
-      value = value.map(item => item.name);
+    if (widget.type === "widget.form.switch") {
+      const formSetting = context ? context.getFormSetting(widget) : widget.resolveFormSetting();
+      const labels = formSetting?.extra?.format;
+      if (value === true || value === "true" || (Array.isArray(labels) && value === labels[0])) {
+        value = true;
+      } else if (value === false || value === "false" || (Array.isArray(labels) && value === labels[1])) {
+        value = false;
+      }
+    } else {
+      const subType = context ? context.getFormSetting(widget)?.subType : widget.resolveFormSetting()?.subType;
+      if ((subType === "image" || subType === "file") && value) {
+        value = value.map(item => item.name);
+      }
     }
   }
 
