@@ -239,6 +239,22 @@ const stringifyUniqueValue = (value: any) => {
     return String(value);
   }
 };
+const OWNER_ACCOUNT_FIELD_NAMES = new Set<string>([
+  SystemField.CREATE_OWNER,
+  SystemField.UPDATE_OWNER,
+  SystemField.DATA_OWNER,
+  SystemField.CURRENT_OWNER,
+]);
+const normalizeAccountFieldValue = (value: any): any => {
+  if (value === undefined || value === null) return value;
+  if (Array.isArray(value)) return value.map(normalizeAccountFieldValue);
+  if (typeof value === "object") {
+    const id = (value as Record<string, any>).id;
+    return typeof id === "string" || typeof id === "number" ? String(id) : null;
+  }
+  if (typeof value === "string" && value === "[object Object]") return null;
+  return value;
+};
 const FLOW_TRIGGER_EXECUTION_BATCH_SIZE = 100;
 
 @Injectable()
@@ -8981,6 +8997,10 @@ export class FormDataService implements OnApplicationBootstrap {
           if (typeof value === 'number' && Number.isNaN(value)) {
             value = null;
           }
+          if (OWNER_ACCOUNT_FIELD_NAMES.has(name)) {
+            value = normalizeAccountFieldValue(value);
+            row[uid] = value;
+          }
           preparedRow[name] = value;
         }
       }
@@ -9111,6 +9131,9 @@ export class FormDataService implements OnApplicationBootstrap {
           value = null;
         }
         const { name, extra, subType } = tableFieldsMap.get(uid);
+        if (OWNER_ACCOUNT_FIELD_NAMES.has(name)) {
+          value = normalizeAccountFieldValue(value);
+        }
         const format = extra?.format;
         if (subType === "switch" && format?.includes(value)) {
           preparedRow[name] = value === format[0] ? true : false;
