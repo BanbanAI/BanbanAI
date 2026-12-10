@@ -71,7 +71,6 @@ function createFormulaValueBatchContext(formElement: FormElement, signalOnly = f
   const topForm = formElement.topForm;
   const childElements = new Map<string, FormElement | undefined>();
   const rowChildren = new WeakMap<object, Map<string, FormElement | undefined>>();
-  const settings = new WeakMap<FormElement, ReturnType<FormElement["resolveFormSetting"]>>();
   let topFormWidgets: Map<string, FormElement> | undefined;
 
   return {
@@ -127,10 +126,6 @@ function createFormulaValueBatchContext(formElement: FormElement, signalOnly = f
       }
       return children.get(fieldId);
     },
-    getFormSetting(widget: FormElement) {
-      if (!settings.has(widget)) settings.set(widget, widget.resolveFormSetting());
-      return settings.get(widget);
-    },
   };
 }
 
@@ -145,10 +140,10 @@ type FormulaValueBatchContext = ReturnType<typeof createFormulaValueBatchContext
 function collectFormulaWidgetValue(widget: FormElement | undefined, usage: FieldUsage, context: FormulaValueBatchContext) {
   if (!widget) return;
   if (context.signalOnly) return { value: widget.inputValue, lastChangeTime: widget.status?.lastChangeTime };
-  return normalizeBlankValue(preprocessingSpecialValue(widget, context), widget.fieldType, usage.formula?.ignoreBlankReplace);
+  return normalizeBlankValue(preprocessingSpecialValue(widget), widget.fieldType, usage.formula?.ignoreBlankReplace);
 }
 
-function preprocessingSpecialValue(widget: FormElement | undefined, context?: FormulaValueBatchContext) { // 处理特殊组件inputValue
+function preprocessingSpecialValue(widget: FormElement | undefined) { // 处理特殊组件inputValue
   if(!widget) {
     return
   };
@@ -159,8 +154,7 @@ function preprocessingSpecialValue(widget: FormElement | undefined, context?: Fo
     value = time.isValid() ? time.format("HH:mm:ss") : value;
   }
   else {
-    const subType = context ? context.getFormSetting(widget)?.subType : widget.resolveFormSetting()?.subType;
-    if ((subType === "image" || subType === "file") && value) {
+    if ((widget.type === "widget.form.image-uploader" || widget.type === "widget.form.file-uploader") && value) {
       value = value.map(item => item.name);
     }
   }

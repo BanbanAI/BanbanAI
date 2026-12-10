@@ -254,6 +254,9 @@ export class Board extends Element {
   getInstancedWidget(uid: string) {
     return this._instancedWidgets[uid];
   }
+  get widgetInstanceVersion() {
+    return this._instanceUpdateTime.widgets;
+  }
   saveInstancedWidget(widget: BaseWidget) {
     this._instancedWidgets[widget.uid] = widget;
     this._instanceUpdateTime.widgets = Date.now();
