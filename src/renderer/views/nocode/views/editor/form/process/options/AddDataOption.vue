@@ -25,6 +25,7 @@
         @change="changeTargetTable"
         :no-data-text="$t('AddDataOption.noForm')"
         filterable
+        :persistent="false"
       >
         <el-option
           v-for="item in targetFormOption"
@@ -110,7 +111,7 @@
         <el-form-item v-if="props.options.batchNumber && props.options.batchEnabled" class="batch-number-option" prop="batchNumber">
           <div class="title">{{ $t('AddDataOption.batchAddCount') }}</div>
           <div class="form-container">
-            <el-select v-model="props.options.batchNumber.type" class="batch-number-type" @change="props.options.batchNumber.value = null">
+            <el-select v-model="props.options.batchNumber.type" class="batch-number-type" :persistent="false" @change="props.options.batchNumber.value = null">
               <el-option :label="$t('AddDataOption.field') + ''" :value="TargetFieldFillType.FIELD"></el-option>
               <el-option :label="$t('AddDataOption.customValue') + ''" :value="TargetFieldFillType.CUSTOM"></el-option>
             </el-select>
