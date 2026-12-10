@@ -95,10 +95,6 @@
                   @change="handleChangeFieldOptions($event, index)"
                 />
               </el-form-item>
-              <!-- disabled -->
-              <el-form-item style="flex: 1;" v-if="fieldEditOption.editOption === EditOption.Clear">
-                <el-input class="value-input" placeholder="Null" disabled></el-input>
-              </el-form-item>
               <!-- formula -->
               <el-form-item style="flex: 1;" v-if="fieldEditOption.editOption === EditOption.Formula" prop="value">
                 <el-button
@@ -557,7 +553,7 @@ const handleConfirm = async () => {
           }
         } else if (option.editOption === EditOption.Clear) {
           for(const row of rows) {
-            row[option.fieldId] = undefined;
+            row[option.fieldId] = null;
           }
         } else if (option.editOption === EditOption.Formula && option.value !== undefined) {
           for(const row of rows) {
@@ -609,7 +605,7 @@ const handleConfirm = async () => {
           for(const row of rows) {
             const subRows = row[fieldId] || [];
             for(const subRow of subRows) {
-              subRow[subFieldId] = undefined
+              subRow[subFieldId] = null
             }
           }
         } else if (option.editOption === EditOption.Formula && option.value !== undefined) {
@@ -891,34 +887,8 @@ provide(ACTIVE_ELEMENT, computed(() => table.form.children[0] as any))
             }
 
             .value-input {
-              flex: 1;
-              width: 100%;
-              border-radius: 4px;
-              background-color: var(--bg-color-overlay);
-
               .el-input__wrapper {
                 border-radius: 4px;
-                background-color: var(--bg-color-overlay);
-                box-shadow: unset;
-                padding-top: 0;
-                padding-bottom: 0;
-
-                &:hover {
-                  box-shadow: 0 0 0 1px var(--border-color) inset;
-                }
-
-                &.is-focus {
-                  box-shadow: 0 0 0 1px var(--el-input-focus-border-color) inset !important;
-                }
-
-                .el-input__inner {
-                  font-size: 14px;
-                  height: 32px;
-
-                  &::placeholder {
-                    font-size: 12px;
-                  }
-                }
               }
             }
 
