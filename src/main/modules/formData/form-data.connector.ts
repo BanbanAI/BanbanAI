@@ -21,6 +21,7 @@ type FormatDataOptions = {
 }
 type InternalReadOptions = ReadOptions & {
   fieldUIDsMap?: Record<string, string[]>,
+  skipCount?: boolean,
 }
 
 const buildVirtualDataOwnerField = (): Field => ({
@@ -329,7 +330,14 @@ export class FormDataConnector implements IConnector<FormDataOptions, RawData, F
           }
           where = rewriteDataOwnerCompatibility(where);
           const db = await this.dbManager.getDB(options.projectId, table, scope);
-          const { count, docs: _data } = await db.findWithCount(where, findOptions);
+          let _data: any[];
+          let count: number;
+          if ((readOptions as InternalReadOptions)?.skipCount) {
+            _data = await db.find(where, findOptions);
+            count = _data.length;
+          } else {
+            ({ count, docs: _data } = await db.findWithCount(where, findOptions));
+          }
           const { data, columns } = await this.generateDataTitle(table, _data);
           const format = readOptions.format;
           resolve({

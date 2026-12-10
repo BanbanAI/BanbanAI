@@ -17,7 +17,6 @@ import {
   Table,
   TableUID,
 } from "@common/types/project";
-import { deepClone } from "@common/utils/object";
 import dayjs from "dayjs";
 import isoWeek from "dayjs/plugin/isoWeek";
 import i18next from "i18next";
@@ -71,6 +70,7 @@ type AggregateGroupAccumulator = {
 };
 
 const AGGREGATE_TOKEN_REGEX = /\[\[([a-zA-Z0-9.:_]+(?:\.[a-zA-Z0-9_]+)*),([^\]]+?)\]\]/gu;
+const AGGREGATE_SINGLE_TOKEN_FORMULA_REGEX = /^\[\[([a-zA-Z0-9.:_]+(?:\.[a-zA-Z0-9_]+)*),([^\]]+?)\]\]$/u;
 const AGGREGATE_UUID_FIELD_UID = "_uuid" as FieldUID;
 
 const buildAggregateRowUUID = (aggregateTable: AggregateTable, groupKey: string) => {
@@ -127,6 +127,27 @@ const formatDimensionDateValue = (date: dayjs.Dayjs, dateFormat: AggregateDimens
     default:
       return date.format("YYYY-MM-DD");
   }
+};
+
+const DATE_DIMENSION_VALUE_MEMO_MAX = 4096;
+const dateDimensionValueMemo = new Map<string, string | undefined>();
+
+const formatDateDimensionValueMemoized = (value: any, dateFormat: AggregateDimensionDateFormat) => {
+  if (typeof value === "object" && !(value instanceof Date)) {
+    const date = toDayjsValue(value);
+    return date ? formatDimensionDateValue(date, dateFormat) : undefined;
+  }
+  const key = `${i18next.language || ""}\u0000${dateFormat}\u0000${typeof value}\u0000${String(value)}`;
+  if (dateDimensionValueMemo.has(key)) {
+    return dateDimensionValueMemo.get(key);
+  }
+  const date = toDayjsValue(value);
+  const formatted = date ? formatDimensionDateValue(date, dateFormat) : undefined;
+  if (dateDimensionValueMemo.size >= DATE_DIMENSION_VALUE_MEMO_MAX) {
+    dateDimensionValueMemo.clear();
+  }
+  dateDimensionValueMemo.set(key, formatted);
+  return formatted;
 };
 
 const normalizeRangeCursor = (date: dayjs.Dayjs, dateFormat: AggregateDimensionDateFormat) => {
@@ -199,8 +220,7 @@ const resolveDimensionValuesFromRecord = (
   if (subType === "daterange") {
     return buildDateRangeDimensionValues(currentValue, dimension.dateFormat);
   }
-  const date = toDayjsValue(currentValue);
-  return [date ? formatDimensionDateValue(date, dimension.dateFormat) : undefined];
+  return [formatDateDimensionValueMemoized(currentValue, dimension.dateFormat)];
 };
 
 const buildDimensionValueCombinations = (valueGroups: any[][]) => valueGroups.reduce<any[][]>((result, group) => {
@@ -370,7 +390,14 @@ export const evaluateAggregateMetricByConsumeContext = (
     return 0;
   }
 
-  const formulaWithValue = replaceMetricFormulaToken(consumeContext, formula);
+  const singleTokenMatch = AGGREGATE_SINGLE_TOKEN_FORMULA_REGEX.exec(formula.trim());
+  if (singleTokenMatch) {
+    return resolveMetricFormulaTokenValue(consumeContext, singleTokenMatch[1]);
+  }
+
+  const formulaWithValue = formula.includes("[[")
+    ? replaceMetricFormulaToken(consumeContext, formula)
+    : formula;
   try {
     const result = evaluateFormulaWithRuntime(formulaWithValue, null);
     const numberResult = Number(result);
@@ -435,7 +462,7 @@ const buildAggregateRows = (
   }
 
   return Array.from(groupMap.values()).map(group => {
-    const row = deepClone(group.row);
+    const row = { ...group.row };
     metrics.forEach(metric => {
       const tokenValueMap = new Map<string, number>();
       getMetricRuntimeVariables(metric).forEach(variable => {
