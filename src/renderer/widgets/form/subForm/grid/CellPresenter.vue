@@ -139,6 +139,7 @@
           'cell-presenter__readonly-box': isReadonlyCell,
           'cell-presenter__readonly-box--empty': isReadonlyCell && readonlyContent.placeholder,
           'cell-presenter__readonly-box--multiline': isReadonlyCell && isTextarea,
+          'cell-presenter__readonly-box--wrap': isReadonlyCell && isSingleLineText,
         },
         isActionOnly && !showsUploadStrip ? `cell-presenter__action-value--${actionVariant}` : '',
       ]"
@@ -366,6 +367,7 @@ const isSwitchOn = (value: unknown) => value === true
   || (switchActiveText.value !== "" && value === switchActiveText.value);
 const inputMaxLength = computed(() => props.column.type === "widget.form.phoneInput" ? 11 : undefined);
 const isTextarea = computed(() => props.column.type === "widget.form.textarea");
+const isSingleLineText = computed(() => props.column.type === "widget.form.textInput");
 const inlineDraft = ref("");
 const booleanDraft = ref(false);
 const inlineDirty = ref(false);
@@ -988,6 +990,17 @@ function handleUploadDrop(event: DragEvent) {
     overflow-y: auto;
     white-space: pre-wrap;
     word-wrap: break-word;
+  }
+
+  &__readonly-box--wrap {
+    display: block;
+    height: auto;
+    min-height: 32px;
+    max-height: calc(100% - 4px);
+    padding: 6px 8px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
   }
 
   &__multi {
