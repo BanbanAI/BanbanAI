@@ -4346,7 +4346,19 @@ export class ProjectService implements OnApplicationBootstrap {
     let selectRows = buckets.find(item => item.tableId === tableId)?.rows || [];
     // 添加子表单数据
     if (isEmpty(selectRows)) throw new Error(global.i18next.t('projectServices.printFailStatusChangedTips'));
-    selectRows = await this.formDataService.fillSubFormField(selectRows, sourceNocodeId, table, formData, {}, true)
+    selectRows = await this.formDataService.fillSubFormField(
+      selectRows,
+      sourceNocodeId,
+      table,
+      formData,
+      {},
+      true,
+      false,
+      "main",
+      false,
+      undefined,
+      { $nin: [FormDataStage.DRAFT, FormDataStage.DELETED] },
+    )
 
     // 需要加载 关联表单的子表单数据
     const relatedFields = table.fields.filter(field => {
