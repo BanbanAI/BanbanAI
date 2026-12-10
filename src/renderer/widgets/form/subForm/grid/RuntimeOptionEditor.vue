@@ -2,13 +2,14 @@
   <div
     ref="editorRef"
     class="runtime-option-editor"
-    :class="{ 'is-multiple': multiple, 'is-text': isTextDisplay }"
+    :class="{ 'is-multiple': multiple, 'is-text': isTextDisplay, 'is-colored': colored }"
     @focusout="handleFocusout"
   >
     <el-select
       class="runtime-option-editor__select"
       :model-value="selectValue"
       :multiple="multiple"
+      :filterable="searchable"
       clearable
       :empty-values="['', null, undefined]"
       :value-on-clear="''"
@@ -24,10 +25,23 @@
       @keydown.escape.stop.prevent="cancel"
     >
       <template #label="{ label, value }">
-        <span>{{ displayLabel(label, value) }}</span>
+        <span
+          v-if="colored && !multiple"
+          class="runtime-option-editor__value-block"
+          :style="{ backgroundColor: valueColor(value) }"
+        >{{ displayLabel(label, value) }}</span>
+        <span v-else>{{ displayLabel(label, value) }}</span>
       </template>
       <template v-if="multiple && isTextDisplay" #tag>
-        <span class="runtime-option-editor__summary" :title="summaryText">{{ summaryText }}</span>
+        <span v-if="colored" class="runtime-option-editor__tags">
+          <span
+            v-for="item in selectedItems"
+            :key="item.value"
+            class="runtime-option-editor__value-block"
+            :style="{ backgroundColor: item.color }"
+          >{{ item.label }}</span>
+        </span>
+        <span v-else-if="!expanded" class="runtime-option-editor__summary" :title="summaryText">{{ summaryText }}</span>
       </template>
       <el-option
         v-for="option in displayOptions"
@@ -55,6 +69,17 @@
             />
           </span>
         </div>
+        <span v-else-if="colored" class="runtime-option-editor__colored-option">
+          <el-checkbox
+            v-if="multiple"
+            class="runtime-option-editor__option-check"
+            :model-value="isSelected(option.value)"
+          />
+          <span
+            class="runtime-option-editor__value-block"
+            :style="{ backgroundColor: option.color ?? FALLBACK_BLOCK_COLOR }"
+          >{{ optionLabel(option) }}</span>
+        </span>
         <span v-else class="runtime-option-editor__option">{{ optionLabel(option) }}</span>
       </el-option>
       <template v-if="addOption" #footer>
@@ -90,10 +115,13 @@
 import { computed, nextTick, ref, watch } from "vue";
 import i18next from "@renderer/widgets/i18next";
 
+const FALLBACK_BLOCK_COLOR = "#ccc";
+
 export type RuntimeOption = {
   value: string;
   label: string;
   depth?: number;
+  color?: string;
 };
 
 const props = withDefaults(defineProps<{
@@ -105,6 +133,8 @@ const props = withDefaults(defineProps<{
   placeholder?: string;
   loading?: boolean;
   error?: string;
+  searchable?: boolean;
+  colored?: boolean;
   addOption?: (value: string) => { value: string; label: string } | null;
   display?: "tag" | "text";
 }>(), {
@@ -114,6 +144,8 @@ const props = withDefaults(defineProps<{
   placeholder: "",
   loading: false,
   error: "",
+  searchable: false,
+  colored: false,
   display: "tag",
 });
 
@@ -145,6 +177,8 @@ const displayOptions = computed(() => {
 const optionValues = computed(() => new Set(displayOptions.value.map(option => option.value)));
 const selectValue = computed(() => normalize(draft.value, multiple.value));
 const isTextDisplay = computed(() => props.display === "text");
+const colored = computed(() => props.colored === true);
+const expanded = ref(false);
 const hasOtherSelected = computed(() => {
   const value = normalize(draft.value, multiple.value);
   return multiple.value ? (value as string[]).includes(otherLabel.value) : value === otherLabel.value;
@@ -153,14 +187,27 @@ function displayLabel(label: unknown, value: unknown) {
   if (value !== otherLabel.value) return String(label ?? "");
   return customValue.value.trim() || otherLabel.value;
 }
-const summaryText = computed(() => {
-  const labels = new Map(displayOptions.value.map(option => [option.value, option.label]));
-  return (normalize(draft.value, true) as string[])
-    .map(value => value === otherLabel.value
-      ? (customValue.value.trim() || otherLabel.value)
-      : (labels.get(value) ?? value))
-    .join(",");
+function valueColor(value: unknown) {
+  return displayOptions.value.find(option => option.value === value)?.color ?? FALLBACK_BLOCK_COLOR;
+}
+function isSelected(value: string) {
+  const current = normalize(draft.value, multiple.value);
+  return multiple.value ? (current as string[]).includes(value) : current === value;
+}
+const selectedItems = computed(() => {
+  const options = new Map(displayOptions.value.map(option => [option.value, option]));
+  return (normalize(draft.value, true) as string[]).map(value => {
+    const option = options.get(value);
+    return {
+      value,
+      label: value === otherLabel.value
+        ? (customValue.value.trim() || otherLabel.value)
+        : (option?.label ?? value),
+      color: option?.color ?? FALLBACK_BLOCK_COLOR,
+    };
+  });
 });
+const summaryText = computed(() => selectedItems.value.map(item => item.label).join(","));
 
 function optionLabel(option: RuntimeOption) {
   return option.depth ? `${"  ".repeat(option.depth)}${option.label}` : option.label;
@@ -274,6 +321,7 @@ function handleOtherInput() {
 }
 
 function handleVisibleChange(visible: boolean) {
+  expanded.value = visible;
   if (!visible) {
     cancelAddOption();
     commit();
@@ -353,6 +401,7 @@ function confirmAddOption() {
   &__select {
     flex: 1;
     min-width: 0;
+    --el-border-radius-base: 4px;
   }
 
   &__select :deep(.el-select__wrapper) {
@@ -390,6 +439,53 @@ function confirmAddOption() {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  &__tags {
+    display: flex;
+    flex: 0 1 auto;
+    min-width: 0;
+    align-items: center;
+    gap: 4px;
+    overflow: hidden;
+    flex-wrap: nowrap;
+  }
+
+  &__value-block {
+    box-sizing: border-box;
+    display: inline-block;
+    max-width: 100%;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 4px;
+    color: #fff;
+    font-size: 13px;
+    line-height: 22px;
+    vertical-align: middle;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__colored-option {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 8px;
+  }
+
+  &__option-check {
+    height: auto;
+    margin-right: 0;
+    pointer-events: none;
+
+    :deep(.el-checkbox__label) {
+      display: none;
+    }
+  }
+
+  &.is-colored.is-multiple :deep(.el-select__input-wrapper) {
+    min-width: 32px;
   }
 
   &.is-text :deep(.el-select__tags-text) {
@@ -472,6 +568,20 @@ function confirmAddOption() {
 
 .runtime-option-editor__popper .el-select-dropdown__item.is-selected::after {
   display: none;
+}
+
+.runtime-option-editor__popper .el-select-dropdown__item:has(.runtime-option-editor__colored-option) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.runtime-option-editor__popper .el-select-dropdown__item:has(.runtime-option-editor__colored-option).is-selected {
+  background-color: var(--bg-color-overlay);
+}
+
+.runtime-option-editor__popper .el-select-dropdown__item:has(.runtime-option-editor__colored-option).is-selected::after {
+  display: block;
 }
 
 .runtime-option-editor__popper .el-select-dropdown__item:has(.runtime-option-editor__other) {

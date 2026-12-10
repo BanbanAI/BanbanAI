@@ -680,6 +680,7 @@ export function compileSubFormSchema(options: SubFormSchemaAdapterOptions): SubF
       schema: Object.freeze({
         ...extra,
         options: getRuntimeOptions(widget, extra),
+        coloredOptions: isColoredOptions(widget),
         dynamicOptions: compileDynamicOptions(widget, resolveDataFillRule),
         readonlyMode,
         readonlyConditionRule: readonlyRule ?? null,
@@ -779,7 +780,7 @@ export function compileSubFormSchema(options: SubFormSchemaAdapterOptions): SubF
   return { columns, aggregates, linkageRules: [], columnIndex, externalDependencies: [...externalDependencies] };
 }
 
-type RuntimeOption = { value: string; label: string; depth?: number };
+type RuntimeOption = { value: string; label: string; depth?: number; color?: string };
 
 function getRuntimeOptions(widget: any, extra: Record<string, unknown>): readonly RuntimeOption[] {
   const choicesType = readWidgetProperty<string>(
@@ -836,6 +837,7 @@ function getRuntimeOptions(widget: any, extra: Record<string, unknown>): readonl
               ? normalizedValue
               : String(option.label ?? option.name ?? option.realname ?? option.user ?? value),
             depth,
+            color: typeof option.color === "string" && option.color ? option.color : undefined,
           });
         }
       }
@@ -844,6 +846,10 @@ function getRuntimeOptions(widget: any, extra: Record<string, unknown>): readonl
   };
   visit(source);
   return Object.freeze(normalized.map(item => Object.freeze(item)));
+}
+
+function isColoredOptions(widget: unknown): boolean {
+  return readWidgetOption<{ isColored?: boolean }>(widget, "treeselect-value-text-option")?.isColored === true;
 }
 
 function getOtherLabel(widget: any, extra: Record<string, unknown>) {
