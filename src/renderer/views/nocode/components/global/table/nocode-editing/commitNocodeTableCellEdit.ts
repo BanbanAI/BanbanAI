@@ -1,9 +1,9 @@
-import type { Row } from "../../../../../../../common/types/project";
+import type { Field, Row } from "../../../../../../../common/types/project";
 import { cloneDeep as deepClone } from "lodash";
 import { equals } from "@common/utils/object";
 import { getFormulaFields, rowsDefaultValueCalculation } from "@common/utils/formula";
 import type { VirtualTableEditCommitResult } from "@renderer/components/virtual-table";
-import type { CommitNocodeTableCellEditOptions, NocodeTableColumnLike, NocodeTableEditingTableProps } from "./types";
+import type { CommitNocodeTableCellEditOptions, CommitNocodeTableCellEditsOptions, NocodeTableColumnLike, NocodeTableEditingTableProps } from "./types";
 
 type NocodeTableLike = {
   fields: any[];
@@ -27,7 +27,7 @@ const resolvePermissionRow = (
   if ((typeof rowKey !== "string" && typeof rowKey !== "number")) {
     return options.row;
   }
-  return options.widget?.getRow?.(rowKey) || options.row;
+  return options.widget?.getRow?.(rowKey, options.row) || options.row;
 };
 
 type NocodeTableEditingDeps = {
@@ -153,7 +153,7 @@ const applyNextValueToWorkingRow = (
     widget: any;
     nextValue: any;
   },
-) => {
+): Field | undefined => {
   if (!options.workingRow || typeof options.workingRow !== "object") {
     return undefined;
   }
@@ -167,7 +167,8 @@ const applyNextValueToWorkingRow = (
     const subTableRows = Array.isArray(options.workingRow[options.column.params.parentUID])
       ? options.workingRow[options.column.params.parentUID]
       : [];
-    const targetSubRow = subTableRows.find((item) => item?.[subUuid] === options.sourceRow?.[subUuid]);
+    const sourceSubRowId = options.sourceRow?.__ganttSubformRowId ?? options.sourceRow?.[subUuid];
+    const targetSubRow = subTableRows.find((item) => String(item?.[subUuid]) === String(sourceSubRowId));
     if (targetSubRow) {
       targetSubRow[options.column.field] = options.nextValue;
     }
@@ -200,7 +201,8 @@ const applyCellValueToRowSnapshot = (
     const subTableRows = Array.isArray(options.rowSnapshot[options.column.params.parentUID])
       ? options.rowSnapshot[options.column.params.parentUID]
       : [];
-    const targetSubRow = subTableRows.find((item) => item?.[subUuid] === options.sourceRow?.[subUuid]);
+    const sourceSubRowId = options.sourceRow?.__ganttSubformRowId ?? options.sourceRow?.[subUuid];
+    const targetSubRow = subTableRows.find((item) => String(item?.[subUuid]) === String(sourceSubRowId));
     if (targetSubRow) {
       targetSubRow[options.column.field] = options.value;
     }
@@ -210,10 +212,13 @@ const applyCellValueToRowSnapshot = (
   options.rowSnapshot[options.column.field] = options.value;
 };
 
-export const commitNocodeTableCellEdit = async (
-  options: CommitNocodeTableCellEditOptions,
+export const commitNocodeTableCellEdits = async (
+  options: CommitNocodeTableCellEditsOptions,
   deps?: NocodeTableEditingDeps,
 ): Promise<VirtualTableEditCommitResult<Record<string, any>>> => {
+  if (!options.edits.length) {
+    return { status: "rejected", message: "missing_edits" };
+  }
   const resolvedDeps = resolveNocodeTableEditingDeps(deps);
   const permissionRow = resolvePermissionRow({
     widget: options.widget,
@@ -225,9 +230,18 @@ export const commitNocodeTableCellEdit = async (
     };
   }
   const rowUUID = options.row?.[options.widget.rowKey];
-  const workingRow = options.column.params.isSubColumn
-    ? await options.widget.getFullRow(rowUUID, options.column.params.parentUID)
-    : options.widget.getRow(rowUUID);
+  const subTableParentUIDs = Array.from(new Set(
+    options.edits
+      .filter(edit => edit.column.params.isSubColumn)
+      .map(edit => edit.column.params.parentUID)
+      .filter((parentUID): parentUID is string => Boolean(parentUID)),
+  ));
+  if (subTableParentUIDs.length > 1) {
+    return { status: "rejected", message: "multiple_sub_tables" };
+  }
+  const workingRow = subTableParentUIDs.length
+    ? await options.widget.getFullRow(rowUUID, subTableParentUIDs[0], false, options.row)
+    : options.widget.getRow(rowUUID, options.row);
 
   if (!workingRow || typeof workingRow !== "object") {
     return {
@@ -237,30 +251,34 @@ export const commitNocodeTableCellEdit = async (
   }
 
   const previousRow = resolvedDeps.cloneRow(workingRow);
-  applyCellValueToRowSnapshot({
-    rowSnapshot: previousRow,
-    sourceRow: options.row,
-    column: options.column,
-    widget: options.widget,
-    value: options.previousValue,
-  });
-  const changedField = applyNextValueToWorkingRow({
-    workingRow,
-    sourceRow: options.row,
-    column: options.column,
-    widget: options.widget,
-    nextValue: options.nextValue,
-  });
-  if (!changedField) {
-    return {
-      status: "rejected",
-      message: "missing_edit_field",
-    };
+  const changedFields: Field[] = [];
+  for (const edit of options.edits) {
+    applyCellValueToRowSnapshot({
+      rowSnapshot: previousRow,
+      sourceRow: options.row,
+      column: edit.column,
+      widget: options.widget,
+      value: edit.previousValue,
+    });
+    const changedField = applyNextValueToWorkingRow({
+      workingRow,
+      sourceRow: options.row,
+      column: edit.column,
+      widget: options.widget,
+      nextValue: edit.nextValue,
+    });
+    if (!changedField) {
+      return {
+        status: "rejected",
+        message: "missing_edit_field",
+      };
+    }
+    changedFields.push(changedField);
   }
 
-  const formulaFields = resolvedDeps.getFormulaFields([changedField], options.widget.table.fields, options.widget.tables);
+  const formulaFields = resolvedDeps.getFormulaFields(changedFields, options.widget.table.fields, options.widget.tables);
   const hydratedEmptySubTableFieldUIDs = new Set<string>();
-  if (!options.column.params.isSubColumn) {
+  if (!options.edits.some(edit => edit.column.params.isSubColumn)) {
     const dependentSubTableFieldUIDs = new Set(formulaFields
       .map((field) => String(field?.uid || ""))
       .filter((fieldUID) => fieldUID.includes("."))
@@ -300,12 +318,11 @@ export const commitNocodeTableCellEdit = async (
   await options.widget.updateRows([diffRow]);
 
   if (
-    options.column.params.isSubColumn
-    || isNocodeTableColumnUsedInFilters({
-      column: options.column,
+    options.edits.some(edit => edit.column.params.isSubColumn || isNocodeTableColumnUsedInFilters({
+      column: edit.column,
       widget: options.widget,
       tableProps: options.tableProps,
-    })
+    }))
   ) {
     options.widget.refreshData();
     return {
@@ -319,6 +336,20 @@ export const commitNocodeTableCellEdit = async (
     row: diffRow,
   };
 };
+
+export const commitNocodeTableCellEdit = async (
+  options: CommitNocodeTableCellEditOptions,
+  deps?: NocodeTableEditingDeps,
+): Promise<VirtualTableEditCommitResult<Record<string, any>>> => commitNocodeTableCellEdits({
+  widget: options.widget,
+  row: options.row,
+  tableProps: options.tableProps,
+  edits: [{
+    column: options.column,
+    previousValue: options.previousValue,
+    nextValue: options.nextValue,
+  }],
+}, deps);
 
 export const commitNocodeTablePreparedRow = async (
   options: {
