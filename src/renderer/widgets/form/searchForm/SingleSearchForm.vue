@@ -100,7 +100,7 @@
         class="search-form-result-table"
         permissionMode="data"
         ref="nocodeTableRef"
-        :preHiddenColumns="widget.hiddenFieldsUid"
+        :preHiddenColumns="widget.displayHiddenFieldsUid"
         :nocodeId="widget.nocodeId"
         :tableUID="widget.selectSearchForm[1]"
         :curHiddenColumns="widget.hiddenFieldsUid"
