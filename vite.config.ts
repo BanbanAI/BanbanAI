@@ -131,6 +131,8 @@ export default defineConfig(async ({ command, mode }) => {
     tsconfig: "src/main/tsconfig.json",
     entryFiles: [
       join(__dirname, entryDir),
+      join(__dirname, "src/main/agent-mcp-stdio.ts"),
+      join(__dirname, "src/main/agent-daemon-loader.ts"),
       join(__dirname, "src/main/search.ts"),
       join(__dirname, "src/main/calculate.ts"),
       ...(isClient ? [join(__dirname, "src/main/electron/preload.ts")] : []),

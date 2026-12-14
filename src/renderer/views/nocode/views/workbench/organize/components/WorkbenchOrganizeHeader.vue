@@ -24,6 +24,8 @@ const router = useRouter();
 const title = computed(() => {
   if (activeOrganizeTab.value === 'member') return `${i18next.t("WorkbenchOrganizeHeader.contactsManagement")}`;
   else if (activeOrganizeTab.value === 'admin') return `${i18next.t("WorkbenchOrganizeHeader.adminSetting")}`;
+  else if (activeOrganizeTab.value === 'agentGateway') return `${i18next.t("WorkbenchOrganizeHeader.agentGateway")}`;
+  else if (activeOrganizeTab.value === 'maintenance') return `${i18next.t("WorkbenchOrganizeHeader.maintenance")}`;
   else if (activeOrganizeTab.value === 'company') return `${i18next.t("WorkbenchOrganizeHeader.enterpriseInfo")}`;
   else if (activeOrganizeTab.value === 'api') return `${i18next.t("WorkbenchOrganizeHeader.api")}`;
   else if (activeOrganizeTab.value === 'aiPermission') return `${i18next.t("WorkbenchOrganizeHeader.aiPermissionManagement")}`;

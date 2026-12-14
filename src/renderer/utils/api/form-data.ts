@@ -18,6 +18,8 @@ type GetDataOptions = {
   tableUIDs: string[],
   options?: QueryOptions,
   signal?: AbortSignal,
+  
+  onRequestError?: (error: unknown) => void,
 }
 
 type GetManagedViewTableDataOptions = GetDataOptions & {
@@ -234,10 +236,12 @@ export const formDataApi = {
   async getData(options: GetDataOptions): Promise<Bucket[]> {
     try {
       const { signal, ...requestData } = options;
+      delete requestData.onRequestError;
       const { data } = await axios.post("/form-data/get", requestData, { signal });
       return data;
     } catch (err) {
       if (axios.isCancel(err)) return [];
+      options.onRequestError?.(err);
       console.error(err);
       return [];
     }

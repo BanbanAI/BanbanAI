@@ -103,6 +103,7 @@ import {
   type TableAggregateRuntimeSource,
 } from '@renderer/utils/tableAggregateField';
 import { collectFormulaFields, getFormulaStr, rowsDefaultValueCalculation } from '@common/utils/formula';
+import { isAutoComputeFormula } from '@common/utils/autoComputeConfig';
 import { getCopyContext, getCopyContextCalculationFields, getTableCalculationFields, stripCopyTransientState } from '@renderer/views/nocode/components/global/table/copy';
 import { calculateAggregation } from '@renderer/utils/autoCompute';
 import { canReadNocodeTableDataByBody, isPublicDataPermissionBypassedRoute } from '../utils/data-permission';
@@ -1297,7 +1298,7 @@ const recalculateHiddenFieldSubmitValue = async ({
   }
 
   if (extra.widgetType === FormWidgetType.AUTO_COMPUTE) {
-    if (extra.computeType === "formula" && extra.formula) {
+    if (isAutoComputeFormula(extra)) {
       rowsDefaultValueCalculation([nextRow], {
         defaultFields: [],
         formulaFields: [targetField],
@@ -2174,7 +2175,7 @@ const getSubmitCalculationFields = () => {
     const fieldId = String(field.uid || "");
     const extra = field.meta?.extra || {};
     if (extra.widgetType !== FormWidgetType.AUTO_COMPUTE || !fieldId) continue;
-    if (extra.computeType === "formula" && extra.formula && !formulaFieldIds.has(fieldId)) {
+    if (isAutoComputeFormula(extra) && !formulaFieldIds.has(fieldId)) {
       formulaFieldIds.add(fieldId);
       formulaFields.push(field);
     }

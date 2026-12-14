@@ -12,6 +12,8 @@
         :headerOptionsShowMode="'right-compact'"
         :headerVisibleOptionCount="5"
         :preFilterRule="widget.preFilterRule"
+        :preViewFilterRules="widget.preViewFilterRules"
+        :actions="widget.viewActions"
       />
     </div>
   </b2-widget>

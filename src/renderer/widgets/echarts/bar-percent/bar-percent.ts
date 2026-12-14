@@ -121,13 +121,14 @@ export class BarPercent extends ColumnPercent {
         { uid: "f_name", alias: "分类", type: "string" },
         { uid: "f_value1", alias: "值1", type: "number" },
         { uid: "f_value2", alias: "值2", type: "number" },
+        { uid: "f_value3", alias: "值3", type: "number" },
       ],
       rows: [
-        { f_name: '示例1', f_value1: 10, f_value2: 20 },
-        { f_name: '示例2', f_value1: 20, f_value2: 35 },
-        { f_name: '示例3', f_value1: 30, f_value2: 25 },
-        { f_name: '示例4', f_value1: 20, f_value2: 15 },
-        { f_name: '示例5', f_value1: 15, f_value2: 10 },
+        { f_name: '示例1', f_value1: 10, f_value2: 20, f_value3: 15 },
+        { f_name: '示例2', f_value1: 20, f_value2: 35, f_value3: 25 },
+        { f_name: '示例3', f_value1: 30, f_value2: 25, f_value3: 20 },
+        { f_name: '示例4', f_value1: 20, f_value2: 15, f_value3: 12 },
+        { f_name: '示例5', f_value1: 15, f_value2: 10, f_value3: 18 },
       ],
     };
   }

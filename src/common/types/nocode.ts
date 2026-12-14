@@ -909,7 +909,8 @@ export type NocodeBody = {
   views?: TOC,
   printTemplate?: Record<TableUID, PrintTemplate[]>,
   isEditTableCell?: boolean,
-  sign?: string
+  sign?: string,
+  license?: "Community"
 }
 
 export type NocodeCoverSummary = {
@@ -989,6 +990,8 @@ export type TOCTreeNode = {
   children?: TOCTreeNode[]
 }
 
+export type NocodeBuildState = "ready" | "building" | "failed";
+
 export type NocodeMeta = {
   id: string;
   name: string;
@@ -1008,6 +1011,8 @@ export type NocodeMeta = {
   userId?: string;
   user?: string;
   realname?: string;
+  buildState?: NocodeBuildState;
+  buildRunId?: string;
 }
 
 export type NocodeMenu = NocodeMenuItem[];
@@ -1446,7 +1451,8 @@ export type FormDataTableMeta = {
 export type FormDataTableExtra = {
   dataTitle?: {
     value?: string,
-  }
+  },
+  primaryTable?: [ConnectionUID, TableUID],
 }
 
 export type FormDataTable = {

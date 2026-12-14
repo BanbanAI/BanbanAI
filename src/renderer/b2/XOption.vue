@@ -179,8 +179,9 @@ const updateOption = (value: any, type?: 'transient') => {
     }
   }
 }
-const getOptionValue = () => {
-  return props.element.getOption(currentPaths.value);
+
+const getOptionValue = (skipDefault?: boolean) => {
+  return props.element.getOption(currentPaths.value, { skipDefault });
 }
 const getDefaultOptionValue = () => {
   return props.element._getOptionDefault(currentPaths.value);

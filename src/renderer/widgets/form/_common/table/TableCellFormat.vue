@@ -159,6 +159,7 @@ import { getFlowById, getFlows } from "@common/utils/flow";
 import { Widget } from "@renderer/b2/controllers/widget";
 import { SubFormRow, FormElement } from "@renderer/b2/controllers/form";
 import { formatFloat } from "@common/utils/math";
+import { isAutoComputeFormula } from "@common/utils/autoComputeConfig";
 import { computed, watch, ref, Ref, onMounted } from "vue";
 import CellImage from './CellImage.vue';
 import CellFile from './CellFile.vue';
@@ -343,12 +344,12 @@ const hasAutoComputeValue = computed(() => {
 });
 const getAutoCompute = async () => {
   if (subType.value !== 'autoCompute') return;
-  const { isNumber, isPercent, completeZero, decimalPlaces, thousandSeparator, unitPosition, unit, aggregateType, otherTableFieldUID, dataFilter, computeType, formula } = extra.value;
+  const { isNumber, isPercent, completeZero, decimalPlaces, thousandSeparator, unitPosition, unit, aggregateType, otherTableFieldUID, dataFilter, formula } = extra.value;
   const resolvedThousandSeparator = thousandSeparator === true
     ? ","
     : (typeof thousandSeparator === 'string' ? thousandSeparator : "");
-  if (computeType === 'formula') {
-    // 公式计算
+  if (isAutoComputeFormula(extra.value)) {
+    
     if (!formula) return "";
     const w: AutoCompute = curWidget.value;
     if (w.watchDefaultFormula && typeof w.watchDefaultFormula === 'function') {

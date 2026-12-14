@@ -21,6 +21,11 @@ import { FormMode } from "@renderer/types/base";
 export type ParsedRef<T = any> = Ref<UnwrapRef<T>>;
 export type Readonly<T = any> = DeepReadonly<UnwrapNestedRefs<T>>;
 
+
+export type ReadDataHooks = {
+  onRequestError?: (error: unknown) => void,
+};
+
 export enum SummaryType {
   MAX = "max",
   SUM = "sum",
@@ -164,7 +169,7 @@ export type ProjectContext = {
   setActiveBoardById: (boardUID:string) => void;
   refreshConnectionData: () => Promise<void> | void;
   ensureConnectionBucket: (optionTableUID: OptionTableUID) => Promise<Bucket | undefined>;
-  readDataByOptions: (optionTableUID: OptionTableUID, options: QueryOptions) => Promise<Bucket | undefined>;
+  readDataByOptions: (optionTableUID: OptionTableUID, options: QueryOptions, hooks?: ReadDataHooks) => Promise<Bucket | undefined>;
   updateToConnection: (tableUID: OptionTableUID, rows: object[], keys?:OptionFieldUID[]) => Promise<UpdateDataResult>;
   addToConnection: (tableUID: OptionTableUID, rows: object[]) => Promise<UpdateDataResult>;
   removeFromConnection: (tableUID: OptionTableUID, rows: object[], keys?: OptionFieldUID[]) => Promise<UpdateDataResult>;

@@ -1,6 +1,6 @@
 import { computed, onScopeDispose, type CSSProperties, ref, toValue, watch, type MaybeRefOrGetter } from "vue";
 import { useResizeObserver } from "@vueuse/core";
-import { computeStickyOffsets, getColumnWidth } from "./column-utils";
+import { computeStickyOffsets, fitVirtualColumnsToWidth, getColumnWidth } from "./column-utils";
 import {
   buildVisibleColumnDescriptors,
   buildVisibleHeaderRows,
@@ -53,6 +53,7 @@ type UseVirtualTableOptions<T> = {
   footerHeight?: MaybeRefOrGetter<number>;
   getCellSpan?: MaybeRefOrGetter<((row: T, rowIndex: number, column: VirtualTableColumn, columnIndex: number) => Partial<VirtualTableCellSpan> | undefined) | undefined>;
   getRowSpanBoundary?: MaybeRefOrGetter<((row: T, rowIndex: number) => VirtualTableRowSpanBoundary | undefined) | undefined>;
+  fillWidth?: MaybeRefOrGetter<boolean>;
 };
 
 export const useVirtualTable = <T>(options: UseVirtualTableOptions<T>) => {
@@ -92,8 +93,17 @@ export const useVirtualTable = <T>(options: UseVirtualTableOptions<T>) => {
     return applyOverrides(toValue(options.columns));
   });
 
+  const fittedColumns = computed(() => {
+    if (!toValue(options.fillWidth ?? false)) return resolvedColumns.value;
+    return fitVirtualColumnsToWidth({
+      columns: resolvedColumns.value,
+      viewportWidth: viewportWidth.value,
+      lockedKeys: new Set(Object.keys(columnWidthOverrides.value)),
+    });
+  });
+
   const effectiveColumns = computed(() => resolveEffectiveVirtualFixedColumns({
-    columns: resolvedColumns.value,
+    columns: fittedColumns.value,
     viewportWidth: viewportWidth.value,
   }));
   const columnPartitions = computed(() => partitionVirtualColumns(effectiveColumns.value));

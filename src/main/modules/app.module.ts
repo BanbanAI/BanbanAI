@@ -19,8 +19,10 @@ import { FormDataModule } from './formData/form-data.module';
 import { LogMiddleware, RequestStorageMiddleware, CorsMiddleware, MethodOverrideMiddleware } from '@main/middleware';
 import { OfficeModule } from './office/office.module';
 import { WidgetsModule } from './widgets/widgets.module';
+import * as AgentGatewayEntities from "./agent-gateway/entities";
+import { AgentGatewayModule } from "./agent-gateway/agent-gateway.module";
 
-export const entities = [ ...Object.values(projectEntities), ...Object.values(WorkbenchEntities), ...Object.values(FormDataEntities), ...Object.values(AiEntities) ];
+export const entities = [ ...Object.values(projectEntities), ...Object.values(WorkbenchEntities), ...Object.values(FormDataEntities), ...Object.values(AiEntities), ...Object.values(AgentGatewayEntities) ];
 
 const appImports = [
   CommonModule,
@@ -37,6 +39,7 @@ const appImports = [
   FormDataModule,
   OfficeModule,
   ScheduleModule.forRoot(),
+  AgentGatewayModule,
 ];
 
 @Module({ imports: appImports })

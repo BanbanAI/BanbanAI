@@ -680,9 +680,10 @@ const save = async (noMessage = false, noLoading = false): Promise<FormSaveResul
     }
     if (result === 'saved') {
       const saved = await props.save(_formData, table.value, noMessage);
-      formProcessRef.value?.markSaved?.();
       if (saved === false) {
         result = 'failed';
+      } else {
+        formProcessRef.value?.markSaved?.();
       }
     }
     if (result === 'saved' || result === 'unchanged') {

@@ -558,7 +558,7 @@ export type AiThreadRuntimeIntent = 'records' | 'aggregation' | 'clarify'
 export type AiThreadRuntimeContextKind = 'single_target' | 'batch' | 'comparison'
 export type AiSearchConvergence = 'none' | 'weak' | 'clear'
 export type AiEvidenceStrength = 'none' | 'weak' | 'moderate' | 'strong'
-export type AiReadAppDataMode = 'records' | 'aggregate'
+export type AiReadAppDataMode = 'records' | 'aggregate' | 'trash'
 export type AiReadAppDataTargetType = 'source'
 export type AiReadAppDataExecutionPreference = 'auto' | 'batch' | 'serial' | 'parallel'
 export type AiReadAppDataReturnMode = 'per_target' | 'merged' | 'both'
@@ -695,6 +695,7 @@ export type AiSearchAppsOutput = {
   totalAccessible: number
   totalMatched: number
   totalReturned: number
+  offset: number
   truncated: boolean
   convergence: AiSearchConvergence
   topScore: number
@@ -1301,6 +1302,12 @@ export type AiReadAppDataDecision = {
   relativeTimeRiskHint?: string
 }
 
+export type AiReadAppDataWarning = {
+  code: string
+  message: string
+  details?: Record<string, unknown>
+}
+
 export type AiReadAppDataOutput = {
   tool: 'read_app_data'
   accessibleAppsSignature?: string
@@ -1308,6 +1315,7 @@ export type AiReadAppDataOutput = {
   summary: string
   relativeTimeFilterMissing?: boolean
   decision?: AiReadAppDataDecision
+  warnings?: AiReadAppDataWarning[]
   resolved: {
     appId: string
     appName: string

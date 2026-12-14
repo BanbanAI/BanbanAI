@@ -101,6 +101,9 @@ export async function initServer(options: ServerLaunchConfig): Promise<{ app: Ne
       filter: (req) => (req.method === "GET" || req.method === "HEAD")
         && !/^\/widget\/template-image(?:\?|\/|$)/.test(req.originalUrl)
         && !/^\/ai\/threads\/[^/]+\/attachments\/[^/]+\/content(?:\?|$)/.test(req.originalUrl)
+        && !/^\/agent\//.test(req.originalUrl)
+        && !/^\/mcp(?:\?|\/|$)/.test(req.originalUrl)
+        && !/^\/\.well-known\/oauth-/.test(req.originalUrl)
         && !/^\/api\//.test(req.originalUrl),
       proxyReqPathResolver: (req) => req.originalUrl,
       proxyReqOptDecorator: (proxyReqOpts) => ({ ...proxyReqOpts, agent: devServerAgent }),

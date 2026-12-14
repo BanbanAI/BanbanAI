@@ -52,6 +52,11 @@ export class PolarBar extends EchartsChart {
                     "uid": [PrivateDataConnectionUID, PrivateDataTableUID, "f_value"],
                     "__opt_type": "field",
                     "summary": "sum"
+                  },
+                  {
+                    "uid": [PrivateDataConnectionUID, PrivateDataTableUID, "f_value2"],
+                    "__opt_type": "field",
+                    "summary": "sum"
                   }
                 ]
               },
@@ -801,7 +806,7 @@ export class PolarBar extends EchartsChart {
           resultValue = formatFloat(resultValue, tooltipValueDecimalPlaces, tooltipValueCompleteZero);
         } else {
           let sum = this.echartsData.reduce((results, current) => {
-            return results + current.value
+            return results + this.getPolarBarValues(current).reduce((total, item) => total + (Number(item) || 0), 0)
           }, 0)
           resultValue = parseInt((param.value / sum) * 100 as any)
           resultValue = formatFloat(resultValue, tooltipValueDecimalPlaces, tooltipValueCompleteZero) + '%';
@@ -838,12 +843,12 @@ export class PolarBar extends EchartsChart {
   get getRadiusCustomScale() {
     let max = this.getOption<number>("radius-scale-max");
     let min = this.getOption<number>("radius-scale-min");
-    let dataMax = Math.max(...this.echartsData.map(item => {
-      return item.value;
-    }))
-    let dataMin = Math.min(...this.echartsData.map(item => {
-      return item.value;
-    }))
+    let dataValues = this.echartsData.reduce((result: any[], item) => {
+      result.push(...this.getPolarBarValues(item));
+      return result;
+    }, []);
+    let dataMax = Math.max(...dataValues);
+    let dataMin = Math.min(...dataValues);
     if (max < dataMax) {
       max = dataMax
     }
@@ -1029,13 +1034,14 @@ export class PolarBar extends EchartsChart {
       fields: [
         { uid: "f_name", alias: "key", type: "string" },
         { uid: "f_value", alias: "value", type: "number" },
+        { uid: "f_value2", alias: "value2", type: "number" },
       ],
       rows: [
-        { f_name: i18next.t("demo1"), f_value: 1000 },
-        { f_name: i18next.t("demo2"), f_value: 735 },
-        { f_name: i18next.t("demo3"), f_value: 580 },
-        { f_name: i18next.t("demo4"), f_value: 900 },
-        { f_name: i18next.t("demo5"), f_value: 600 },
+        { f_name: i18next.t("demo1"), f_value: 1000, f_value2: 720 },
+        { f_name: i18next.t("demo2"), f_value: 735, f_value2: 540 },
+        { f_name: i18next.t("demo3"), f_value: 580, f_value2: 430 },
+        { f_name: i18next.t("demo4"), f_value: 900, f_value2: 660 },
+        { f_name: i18next.t("demo5"), f_value: 600, f_value2: 810 },
       ],
     };
   }
@@ -1066,6 +1072,18 @@ export class PolarBar extends EchartsChart {
     return this.getDataAfterSort(sourceData);
   }
 
+  get polarBarValueDims(): OptionFieldValue[] {
+    let dataValue = (this.axisValue || []).filter(dim => !!dim?.uid?.[2]);
+    if (dataValue.length) return dataValue;
+    return (this.getPrivateFieldTypeUids().number || []).map(uid => {
+      return { uid: [PrivateDataConnectionUID, PrivateDataTableUID, uid], summary: "none" };
+    }) as OptionFieldValue[];
+  }
+
+  getPolarBarValues(item): any[] {
+    return item?.values?.length ? item.values : [item?.value];
+  }
+
   get echartsData() {
     let resultData = []
     let dataOpt = this.getOption<OptionFieldValue[]>("axis-category") || [];
@@ -1075,29 +1093,36 @@ export class PolarBar extends EchartsChart {
       let treeMapData = this.datasetSource()
       if (treeMapData?.fields && treeMapData?.rows) {
         let name = treeMapData?.fields?.find(item => { return item.type === "string" })
-        let value = treeMapData?.fields?.find(item => { return item.type === "number" })
+        let valueUids = treeMapData?.fields?.filter(item => { return item.type === "number" }).map(item => item.uid)
         treeMapData?.rows?.map?.(item => {
+          let values = valueUids.map(uid => item[uid]);
           let obj = {}
           obj["name"] = item[name?.["uid"]];
-          obj["value"] = item[value?.["uid"]];
+          obj["values"] = values;
+          obj["value"] = values[0];
           obj["self_row_data"] = item;
           resultData.push(obj)
         })
       }
     } else {
       let treeMapData = this.datasetSource();
-      let index = 0;
       for (let row of treeMapData) {
-        if(dataMap.get(row[dataOpt[0]?.uid[2]]) == 0 || dataMap.get(row[dataOpt[0]?.uid[2]])){
-          resultData[dataMap.get(row[dataOpt[0]?.uid[2]])]["value"] += this.getMetric(row, dataValue[0]);
-        }else{
-          dataMap.set(row[dataOpt[0]?.uid[2]],index)
+        let category = row[dataOpt[0]?.uid[2]];
+        let values = dataValue.map(dim => this.getMetric(row, dim));
+        if (dataMap.has(category)) {
+          let target = resultData[dataMap.get(category)];
+          target["values"] = target["values"].map((item, fieldIndex) => {
+            return (Number(item) || 0) + (Number(values[fieldIndex]) || 0);
+          });
+          target["value"] = target["values"][0];
+        } else {
+          dataMap.set(category, resultData.length);
           let dataInfo = {};
-          dataInfo["name"] = row[dataOpt[0]?.uid[2]];
-          dataInfo["value"] = this.getMetric(row, dataValue[0]);
+          dataInfo["name"] = category;
+          dataInfo["values"] = values;
+          dataInfo["value"] = values[0];
           dataInfo["self_row_data"] = row;
           resultData.push(dataInfo);
-          index++;
         }
       }
     }
@@ -1114,15 +1139,22 @@ export class PolarBar extends EchartsChart {
     let labelValueDecimalPlaces = this.getOption<number>("label-decimal-places");
     let labelValueCompleteZero = this.getOption<boolean>("label-complete-zero");
     let labelShowName = this.getOption<boolean>("label-name-visible")
-    return [
-      {
-        name: "value",
+    let valueDims = this.polarBarValueDims;
+    let valueCount = this.echartsData[0]?.values?.length || 1;
+    let seriesCssColors = this.getSerieEchartsColors();
+    let seriesList: any[] = [];
+    for (let fieldIndex = 0; fieldIndex < valueCount; fieldIndex++) {
+      let valueDim = valueDims[fieldIndex];
+      seriesList.push({
+        name: valueCount > 1 ? ((valueDim && this.getFieldAlias(valueDim.uid)) || "value") : "value",
         type: "bar",
         coordinateSystem: 'polar',
         itemStyle: {
-          color: (params) => {
-            return this.getSerieEchartsColors()[params.dataIndex]
-          },
+          color: valueCount > 1
+            ? seriesCssColors[fieldIndex % seriesCssColors.length]
+            : (params) => {
+              return this.getSerieEchartsColors()[params.dataIndex]
+            },
         },
         label: {
           show: this.getOption("label"),
@@ -1170,11 +1202,18 @@ export class PolarBar extends EchartsChart {
           }
 
         },
-        data: this.echartsData,
+        data: this.echartsData.map(item => {
+          return {
+            name: item.name,
+            value: item.values?.[fieldIndex],
+            self_row_data: item.self_row_data,
+          };
+        }),
         selectedMode: "single",
         z: 5
-      },
-    ]
+      });
+    }
+    return seriesList;
   }
 
   get axisCategory() {

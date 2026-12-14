@@ -195,21 +195,23 @@ const resolveFieldAlias = (widget: Widget, field?: OptionFieldValue | null, fall
     return fieldAlias.startsWith(`${subFormFieldAlias}.`) ? fieldAlias : `${subFormFieldAlias}.${fieldAlias}`;
   };
 
-  if (isEntityField(fieldInfo) && !isEntityDisplayField(field)) {
-    return formatFieldAlias(`${rawFieldAlias}(ID)`);
-  }
-
   if (isEntityDisplayField(field) && isEntityField(baseField)) {
     return formatFieldAlias(
       widget.getFieldAlias([...field.uid.slice(0, 2), baseFieldUID]) || rawFieldAlias.replace(/_entity$/, "")
     );
   }
 
-  if (isEntityField(baseField) && !isEntityDisplayField(field)) {
-    return formatFieldAlias(`${rawFieldAlias}(ID)`);
-  }
-
   return formatFieldAlias(rawFieldAlias);
+};
+
+
+const resolveIndicatorAlias = (
+  widget: Widget,
+  field?: OptionFieldValue | null,
+  fallback = "",
+) => {
+  const label = typeof field?.alias === "string" ? field.alias.trim() : "";
+  return label || resolveFieldAlias(widget, field, fallback);
 };
 
 const resolveFieldValue = (row: Record<string, any>, fieldUID?: string) => {
@@ -430,17 +432,18 @@ const resolveDimensionFieldValues = (
     return [rawValue ?? ""];
   }
 
-  if (isEntityDisplayField(field)) {
-    const formattedEntityValues = resolveEntityDisplayValues(rawValue);
-    if (formattedEntityValues.length) {
-      return formattedEntityValues;
-    }
+  
+  
+  const formattedExtraEntityValues = resolveEntityDisplayValues(
+    resolveFieldValue(row, `${baseFieldUID}_entity`),
+  );
+  if (formattedExtraEntityValues.length) {
+    return formattedExtraEntityValues;
+  }
 
-    const extraEntityValue = resolveFieldValue(row, `${baseFieldUID}_entity`);
-    const formattedExtraEntityValues = resolveEntityDisplayValues(extraEntityValue);
-    if (formattedExtraEntityValues.length) {
-      return formattedExtraEntityValues;
-    }
+  const formattedEntityValues = resolveEntityDisplayValues(rawValue);
+  if (formattedEntityValues.length) {
+    return formattedEntityValues;
   }
 
   const entityValues = resolveEntityFieldValues(rawValue);
@@ -896,7 +899,7 @@ export class PivotTableWidget extends Widget {
           subFormFieldUIDs: Array.from(new Set(dependencyFieldUIDs
             .map(dependencyFieldUID => resolveSubFormFieldUIDByFieldUID(dependencyFieldUID))
             .filter(Boolean))),
-          alias: resolveFieldAlias(this, field, `指标${index + 1}`),
+          alias: resolveIndicatorAlias(this, field, `指标${index + 1}`),
           summary: String(field.summary || "sum").toLowerCase(),
           bucketStage: shouldBypassSecondarySummary(this, field),
           dataFormat: typeof field.dataFormat === "string" ? field.dataFormat : "",

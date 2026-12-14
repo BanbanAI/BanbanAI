@@ -5,7 +5,7 @@ import { RuleFunc, RuleFuncTextMapping, RuleFuncValue } from "@common/types/noco
 import { SystemField, isSystemField } from "@common/utils/connection";
 import { formElementInstances } from "@renderer/utils/instance";
 import { FormElement } from "@renderer/b2/controllers/form";
-import { isAutoComputeColumn } from "./column-capability";
+import { isUnfilterableAutoComputeColumn } from "./column-capability";
 
 export type FilterOption = {
   label: string;
@@ -36,7 +36,7 @@ export const buildFilterOptions = (
     if (excludeTopLevelRelated && column.subType === "related") return prev;
     if ([SystemField.DATA_TITLE, SystemField.UUID, SystemField.RELATED_SUB_FORM].includes(column.name as any)) return prev;
     if (["widget.form.dateRangePicker"].includes(column.extra?.widgetType)) return prev;
-    if (isAutoComputeColumn(column)) return prev;
+    if (isUnfilterableAutoComputeColumn(column)) return prev;
     if (Object.hasOwn(column, "subColumns")) {
       prev.subColumns.push(column);
     } else {
@@ -49,7 +49,7 @@ export const buildFilterOptions = (
     return col.subColumns.filter(item => {
       return (item.subType !== "related")
         && ![SystemField.UUID, SystemField.RELATED_SUB_FORM].includes(item.name as any)
-        && !isAutoComputeColumn(item);
+        && !isUnfilterableAutoComputeColumn(item);
     }).map(subCol => {
       return {
         label: `${col.alias}.${subCol.alias}`,

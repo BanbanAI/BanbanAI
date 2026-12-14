@@ -1,4 +1,4 @@
-import { DefinedOptions, OptionFieldValue, WidgetMetaData } from "@renderer/b2/types";
+import { DefinedOptions, OptionFieldValue, OptionFontValue, WidgetMetaData } from "@renderer/b2/types";
 import { Widget } from "@renderer/b2/controllers/widget";
 import { Color } from "@renderer/b2/color";
 import { WidgetSoul } from "@common/types/project";
@@ -16,6 +16,11 @@ import {
 } from "../_common/tableAggregateField";
 
 type CardAbnormalDisplayMode = "number" | "text" | "empty";
+
+const parsePadding = (value: string) => {
+  const padding = Number.parseFloat(value);
+  return Number.isFinite(padding) ? padding : 0;
+};
 
 type CardValueResult = {
   numericValue: number;
@@ -269,6 +274,47 @@ export class CardV2 extends Widget {
             },
           ]
         },
+        "title-setting": {
+          alias: i18next.t("stTitleSetting"),
+          children: [
+            {
+              name: "card-title",
+              alias: i18next.t("stCardTitle"),
+              type: "boolean",
+              default: false,
+              children: [
+                {
+                  name: "card-title-text",
+                  alias: i18next.t("stCardTitleText"),
+                  type: "string",
+                  default: "",
+                },
+                {
+                  name: "card-title-font",
+                  alias: i18next.t("stFont"),
+                  type: "font",
+                  default: {
+                    family: "sans-serif",
+                    size: 14,
+                    color: "#111111",
+                  },
+                },
+                {
+                  name: "card-title-align",
+                  alias: i18next.t("stTextAlign"),
+                  type: "align",
+                  default: "center",
+                },
+                {
+                  name: "card-title-spacing",
+                  alias: i18next.t("stTitleSpacing"),
+                  type: "number(unit=px,min=0)",
+                  default: 4,
+                },
+              ],
+            },
+          ],
+        },
         "unit-setting":{
            alias:i18next.t("unitSetting"),
            children:[
@@ -287,6 +333,22 @@ export class CardV2 extends Widget {
                       alias: i18next.t("stUnitText"),
                       default: "",
                       type: "string",
+                    },
+                    {
+                      name: "unit-position",
+                      alias: i18next.t("stUnitPosition"),
+                      type: "select(radioGroup)",
+                      default: "suffix",
+                      selectChoices: [
+                        {
+                          value: "prefix",
+                          label: i18next.t("stUnitPositionPrefix")
+                        },
+                        {
+                          value: "suffix",
+                          label: i18next.t("stUnitPositionSuffix")
+                        }
+                      ]
                     },
                     {
                       name: "unit-offsetX",
@@ -341,13 +403,13 @@ export class CardV2 extends Widget {
         },
         "animation-display": {
           alias: i18next.t("stAnimationDisplayGroup"),
-          visible: true,
+          visible: false,
           children: [
             {
               name: "animation-display",
               alias: i18next.t("stAnimationDisplay"),
               type: "boolean",
-              default: true,
+              default: false,
             },
             {
               name: "animation-type",
@@ -457,6 +519,50 @@ export class CardV2 extends Widget {
 
   get defaultName() {
     return i18next.t("defaultName");
+  }
+
+  get cardTitleText() {
+    const text = this.getOption<string>("card-title-text");
+    return typeof text === "string" ? text.trim() : "";
+  }
+
+  get cardTitleEnabled() {
+    return Boolean(this.getOption<boolean>("card-title")) && Boolean(this.cardTitleText);
+  }
+
+  get cardTitleFont(): OptionFontValue {
+    const font = this.getOption<OptionFontValue>("card-title-font");
+    return {
+      family: font?.family || "sans-serif",
+      size: Number(font?.size) || 14,
+      color: font?.color || "#111111",
+      bold: Boolean(font?.bold),
+      italic: Boolean(font?.italic),
+      underline: Boolean(font?.underline),
+      "line-through": Boolean(font?.["line-through"]),
+    };
+  }
+
+  get cardTitleSpacing() {
+    const spacing = Number(this.getOption<number>("card-title-spacing"));
+    return Number.isFinite(spacing) && spacing > 0 ? spacing : 0;
+  }
+
+  get cardTitleHeight() {
+    if (!this.cardTitleEnabled) return 0;
+    return Math.ceil(this.cardTitleFont.size * 1.2) + this.cardTitleSpacing * 2;
+  }
+
+  
+  get contentSize() {
+    const size = super.contentSize;
+    const { paddingTop, paddingRight, paddingBottom, paddingLeft } = this.contentStyle;
+    const innerWidth = size.width - parsePadding(paddingLeft) - parsePadding(paddingRight);
+    const innerHeight = size.height - parsePadding(paddingTop) - parsePadding(paddingBottom);
+    return {
+      width: Math.max(0, innerWidth),
+      height: Math.max(0, innerHeight - this.cardTitleHeight),
+    };
   }
 
   get displayUnitValue() {

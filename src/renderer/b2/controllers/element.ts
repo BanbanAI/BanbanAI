@@ -34,6 +34,10 @@ type ParsedLinkage = {
 type DataCollection = {
   optionTableUID?: OptionTableUID,
   data?: { rows: Row[], count: number },
+  
+  error?: unknown,
+  
+  settled?: boolean,
   getting?: boolean,
   pageSize?: number,
   pageNumber?: number,
@@ -447,8 +451,21 @@ export class Element {
     }
     if (value === undefined && !options?.skipDefault) {
       value = this.getOptionDefault(paths);
+    } else if (!options?.skipDefault && this.isSampleFieldPreview(paths, value)) {
+      const sampleValue = this.getOptionDefault(paths);
+      if (sampleValue !== undefined) {
+        value = sampleValue;
+      }
     }
     return value;
+  }
+
+  
+  private isSampleFieldPreview(paths: string[], value: OptionValue) {
+    if (!Array.isArray(value) || value.length > 0) return false;
+    const type = this.getOptionType(paths)?.type;
+    if (!type || parseOptionType(type).parsedType !== "field") return false;
+    return this.isSampleData;
   }
 
   getOption<T extends OptionValue>(paths: string | string[], options?: GetOptionOptions) {
@@ -973,6 +990,13 @@ export class Element {
     return field;
   }
   getFieldAlias(uid: OptionFieldUID) {
+    
+    const aliasMap = this.soul?.options?.["field-alias"];
+    const key = Array.isArray(uid) ? uid.join("|") : "";
+    const override = key && aliasMap && typeof aliasMap === "object" && !Array.isArray(aliasMap)
+      ? (aliasMap as Record<string, unknown>)[key]
+      : undefined;
+    if (typeof override === "string" && override) return override;
     const field = this.getField(uid);
     return field?.alias || "";
   }
@@ -1262,6 +1286,72 @@ export class Element {
       }
     };
   }
+
+  
+  
+  get externalTableUIDs(): OptionTableUID[] {
+    const tableUIDMap = new Map<string, OptionTableUID>();
+    const collect = (value: unknown) => {
+      if (Array.isArray(value)) {
+        value.forEach(collect);
+        return;
+      }
+      if (!value || typeof value !== "object") return;
+      const record = value as Record<string, unknown>;
+      const uid = record.uid;
+      if (Array.isArray(uid) && uid.length >= 2 && typeof uid[0] === "string" && typeof uid[1] === "string") {
+        if (uid[0] !== PrivateDataConnectionUID && uid[1] !== PROJECT_PARAMS_UID) {
+          tableUIDMap.set(`${uid[0]},${uid[1]}`, [uid[0], uid[1]] as OptionTableUID);
+        }
+      }
+      for (const key in record) {
+        if (key === "uid") continue;
+        collect(record[key]);
+      }
+    };
+    collect(this.soul.options);
+    return Array.from(tableUIDMap.values());
+  }
+
+  
+  get isSampleData() {
+    if (this.externalTableUIDs.length) return false;
+    return (this.getPrivateData().rows?.length ?? 0) > 0;
+  }
+
+  
+  get externalDataStatus(): "none" | "loading" | "empty" | "error" | "ready" {
+    const tableUIDs = this.externalTableUIDs;
+    if (!tableUIDs.length) return "none";
+    let loading = false;
+    let error: unknown;
+    for (const tableUID of tableUIDs) {
+      const collection = this.dataCollections[this.getDataCollectionKey(tableUID)];
+      if ((collection?.data?.rows?.length ?? 0) > 0) return "ready";
+      if (!collection?.settled) {
+        loading = true;
+      } else if (collection.error) {
+        error = error ?? collection.error;
+      }
+    }
+    if (loading) return "loading";
+    return error ? "error" : "empty";
+  }
+
+  get externalDataErrorMessage() {
+    for (const tableUID of this.externalTableUIDs) {
+      const error = this.dataCollections[this.getDataCollectionKey(tableUID)]?.error;
+      if (!error) continue;
+      const { response, message } = error as {
+        response?: { data?: { errorMessage?: string, message?: string } },
+        message?: string,
+      };
+      return response?.data?.errorMessage || response?.data?.message || message || "";
+    }
+    return "";
+  }
+  
+
   getRefreshInterval(uid: OptionFieldUID) {
     const [connectionUID, tableUID] = uid ?? [];
     if (connectionUID === PrivateDataConnectionUID) {

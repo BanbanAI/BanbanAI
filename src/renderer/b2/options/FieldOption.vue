@@ -112,6 +112,9 @@ const fieldOptionContexts = inject(FIELD_OPTION_CONTEXTS);
 const deletedTablesUid = inject(DELETED_TABLES_UID);
 const activeElement = inject(ACTIVE_ELEMENT);
 
+
+const getStoredFields = (): OptionFieldValue[] => getOptionValue(true) || [];
+
 const popoverRef = reactive({});
 
 const summaryMapping = {
@@ -334,7 +337,7 @@ const getParsedAggs = (fieldPath?: OptionFieldUID) => {
 
 // 删除使用的数据字段
 const handleRemove = (field: OptionFieldValue, index: number) => {
-  let fields = getOptionValue();
+  let fields = getStoredFields();
   fields = toRaw(fields).filter((item, i) => !(item.uid[2] == field.uid[2] && index === i))
   updateOption(fields);
   removeError();
@@ -431,7 +434,7 @@ const isUpperLimit = () => {
 }
 
 const addField = (uid: OptionFieldUID, field: Field) => {
-  let fieldOptions: OptionFieldValue[] = getOptionValue() || [];
+  let fieldOptions: OptionFieldValue[] = getStoredFields();
   if (isUpperLimit()) {
     ElMessage.warning(i18next.t("fieldOption.fieldsTypeLimit"));
     restoreDefault();
@@ -455,7 +458,7 @@ const addField = (uid: OptionFieldUID, field: Field) => {
 }
 
 const removeField = (uid: OptionFieldUID) => {
-  let fieldOptions = getOptionValue() || [];
+  let fieldOptions = getStoredFields();
   const index = fieldOptions.findIndex(item => item.uid[2] === uid[2]);
   fieldOptions.splice(index, 1);
   updateOption(fieldOptions);
@@ -496,9 +499,9 @@ const handleDragOver = (ev: DragEvent) => {
 
 const handleDrop = (ev: DragEvent) => {
   const dragType = ev.dataTransfer.getData("drag-type");
-  let fieldOptions: OptionFieldValue[] = getOptionValue() || [];
+  let fieldOptions: OptionFieldValue[] = getStoredFields();
   if (dragType === "FieldOptionDrag") {
-    let fields: OptionFieldValue[] = getOptionValue();
+    let fields: OptionFieldValue[] = getStoredFields();
     if (dragFromOutside.value) {
       // 从一个 FieldOption 拖拽到另外一个 FieldOption
       try {
@@ -565,7 +568,7 @@ const restoreDefault = () => {
 }
 
 const fields = computed<OptionFieldValue[]>(() => {
-  return getOptionValue() || [];
+  return getStoredFields();
 });
 
 const fieldErrorMessages: ComputedRef<FieldErrorMessage[]> = computed(() => {

@@ -264,12 +264,12 @@ export class ConnectionUtils {
     } else if ('account' === field.meta?.subType) {
       const isArray = Array.isArray(value);
       value = isArray ? value : [value];
-      value = value.map(id => accountNameById.get(String(id)));
+      value = value.map(id => accountNameById.get(String(id)) || String(id));
       return value?.join(",");
     } else if ('department' === field.meta?.subType) {
       const isArray = Array.isArray(value);
       value = isArray ? value : [value];
-      value = value.map(id => departmentNameById.get(String(id)));
+      value = value.map(id => departmentNameById.get(String(id)) || String(id));
       return value?.join(",");
     }
     return value;
