@@ -1557,6 +1557,55 @@ export const nocodeEditorToolDefinitions: AiActionDefinition[] = [
     },
   },
   {
+    name: 'editor_inspect_config',
+    kind: AiActionKind.FUNCTION,
+    description: '只读检查当前应用已保存配置中的确定性问题，当前覆盖公式语法与引用、字段配置、子表单结构、布局与字段一致性、表单联动/显示/提交校验规则、流程节点结构与引用、流程节点字段赋值/条件中的公式语法等。检查对象是当前编辑器里的配置：编辑器里有尚未保存的表单或流程改动时会带上这些改动（此时结果会提示使用了实时配置），否则直接检查已保存配置；发布副本始终按已保存配置检查。用户询问“配置有没有问题”“公式是否正确”“有没有引用已删除字段”时调用。当前只支持检查当前打开的表单及其子表单（含递归子表），暂不支持整个应用级检查。返回 scope、targetForm、summary 和 issues，issues 包含错误码 code、严重级别 severity、定位 target/path、公式证据 evidence 和修复建议 fixHint。返回的问题会由界面渲染为可点击定位卡片，回答只需用一两句话概述检查范围、问题总数和分布，禁止使用表格或列表，也不要逐条复述卡片中的字段、原因和修复建议。不要自行新增、删除或改写 issues；只能依据返回结果解释和给修复建议。默认一次返回完整清单；如果 pagination.hasMore=true 或 truncated=true，默认继续把 offset 设为 pagination.nextOffset 翻页，直到 hasMore=false 或本轮工具调用预算用完，不要直接用 offset+limit，也不要在未翻完时声称已经列出全部。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scope: {
+          type: 'string',
+          enum: ['current-form'],
+          description: '检查范围。当前仅支持 current-form，即当前打开的表单及其子表单；省略时也按 current-form 处理。用户要求检查整个应用时不要传 app，改为说明应用级检查暂未开放。',
+        },
+        tableUID: {
+          type: 'string',
+          description: '可选。只检查指定表单（tableUID）。scope=current-form 时不需要传，系统会自动使用当前打开的表单。',
+        },
+        severity: {
+          type: 'string',
+          enum: ['error', 'warning'],
+          description: '可选。只返回指定严重级别的问题。',
+        },
+        layer: {
+          type: 'string',
+          enum: ['field', 'form', 'flow'],
+          description: '可选。只返回指定层级的问题。',
+        },
+        origin: {
+          type: 'string',
+          enum: ['draft', 'release'],
+          description: '可选。draft 表示当前已保存配置，release 表示发布副本。',
+        },
+        includeRelease: {
+          type: 'boolean',
+          description: '可选。是否同时检查发布副本，默认 true。',
+        },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 50,
+          description: '可选。本次返回的问题条数，默认 50，最大 50。',
+        },
+        offset: {
+          type: 'integer',
+          minimum: 0,
+          description: '可选。分页偏移，默认 0。继续翻页时使用上一次结果的 pagination.nextOffset。',
+        },
+      },
+    },
+  },
+  {
     name: 'editor_get_form_summary',
     kind: AiActionKind.FUNCTION,
     description: '读取当前打开表单的字段树摘要、当前选中字段以及可添加字段组件类型。枚举类字段会额外返回当前选项来源模式 enumSourceType 与当前选项预览 enumOptionsPreview。',

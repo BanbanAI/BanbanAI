@@ -7,6 +7,7 @@ import type {
   AiThreadModelSelectionSource,
 } from '@common/types/ai-provider'
 import type { AiAttachmentReference } from '@common/types/aiAttachment'
+import type { ConfigInspectionLiveSnapshot } from '@common/types/configInspection'
 import type { WorkbenchAiFormFillContextSnapshot } from '@common/utils/workbenchAiFormFill'
 import type {
   AppBuilderCreationMode,
@@ -290,6 +291,7 @@ export type AiChatRequest = {
   maxActionRounds?: number
   metadata?: Record<string, any>
   scenePayload?: AiScenePayload
+  configInspectionSnapshot?: ConfigInspectionLiveSnapshot
 }
 
 export type AiScene = 'workbench-chat' | 'nocode-editor'
@@ -326,6 +328,7 @@ export type AiDefaultFormulaContext = {
     defaultArgTail?: string
     summary?: string
   }>
+  fieldListTruncated?: boolean
 }
 
 export type AiDefaultFormulaTargetContext = {
@@ -352,6 +355,7 @@ export type AiScenePayload = {
   nocodeId?: string
   activeFormId?: string
   activeFormName?: string
+  processVersion?: number
   currentActiveId?: string
   mode?: AiEditorMode
   taskContextType?: AiEditorSettingContextType

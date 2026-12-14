@@ -763,7 +763,7 @@ const normalizeArtifactBlock = (value: unknown): AiAssistantArtifactBlock | null
   }
 
   const kind = String(rawBlock.kind || '').trim()
-  if (!['nocode-app', 'app-plan', 'form-plan', 'content-plan', 'formula-plan', 'flow-scheme', 'flow-plan', 'blueprint'].includes(kind)) {
+  if (!['nocode-app', 'app-plan', 'form-plan', 'content-plan', 'formula-plan', 'flow-scheme', 'flow-plan', 'blueprint', 'config-inspection'].includes(kind)) {
     return null
   }
 

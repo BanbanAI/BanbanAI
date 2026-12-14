@@ -272,6 +272,9 @@ watch(
       block: 'center',
       behavior: 'smooth',
     });
+    if (designValidationIssueHighlight.value?.autoOpen) {
+      optionDOM.value.querySelector<HTMLElement>('.btn')?.click();
+    }
   },
 )
 </script>
