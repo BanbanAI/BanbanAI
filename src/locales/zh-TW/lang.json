@@ -6101,7 +6101,7 @@
     "superAdmin": "admin(超級管理員)",
     "sameApproverAndSubmitter": "審批人與提交人爲同一人時",
     "submitterApproveSelf": "由提交人對自己審批",
-    "transferToDeptLeader": "轉交給部門負責人審批",
+    "transferToDeptLeader": "轉交給部門主管審批",
     "autoSkip": "自動跳過",
     "formPermission": "表單權限",
     "operationPermission": "操作權限",

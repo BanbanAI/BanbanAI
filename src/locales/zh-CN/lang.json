@@ -6125,7 +6125,7 @@
     "superAdmin": "admin(超级管理员)",
     "sameApproverAndSubmitter": "审批人与提交人为同一人时",
     "submitterApproveSelf": "由提交人对自己审批",
-    "transferToDeptLeader": "转交给部门负责人审批",
+    "transferToDeptLeader": "转交给部门主管审批",
     "autoSkip": "自动跳过",
     "formPermission": "表单权限",
     "operationPermission": "操作权限",
