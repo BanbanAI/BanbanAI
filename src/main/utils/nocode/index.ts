@@ -3,6 +3,7 @@ import { getRuntime } from "@main/runtime";
 import { DepolyFile } from "@main/utils";
 import { basename, extname, join } from "path";
 import { cp, mkdir } from "fs/promises";
+import { bumpAggregateBucketVersion } from "@main/utils/aggregate-bucket-version";
 import { writeFile, readFile, readdir, rm, rename } from "fs/promises";
 import { existsSync } from 'fs';
 import { unique } from '@common/utils/unique';
@@ -535,6 +536,7 @@ export async function writeNocodeBody(nocodeDir: string, nocodeBody: NocodeBody)
   await mkdir(nocodeDir, { recursive: true });
   await writeFile(jsonDir, content, "utf-8");
   nocodeBodyCache.delete(nocodeDir);
+  bumpAggregateBucketVersion(id);
 
   return nocodeBody.sign;
 }
@@ -661,6 +663,7 @@ export async function restoreBrokenNocodeBodyFromOldVersions(nocodesDir: string,
     await backupCurrentNocodeMainFiles(nocodeDir);
     await cp(candidate.path, join(nocodeDir, MAIN_JSON_FILENAME));
     nocodeBodyCache.delete(nocodeDir);
+    bumpAggregateBucketVersion(nocodeId);
 
     const body = await _getNocodeBody(nocodeDir);
     if (body) {
