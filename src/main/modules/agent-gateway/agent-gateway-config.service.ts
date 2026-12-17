@@ -28,6 +28,8 @@ const MINUTES_PER_HOUR = 60;
 const DAY = 24 * 60 * MINUTE;
 
 export type ResolvedAgentGatewayConfig = {
+  enabled: boolean;
+  mcpPort: number;
   employeeAccessEnabled: boolean;
   employeeWriteEnabled: boolean;
   agentApprovalModesEnabled: boolean;
@@ -52,6 +54,8 @@ export type ResolvedAgentGatewayConfig = {
 };
 
 export const AGENT_GATEWAY_DEFAULT_CONFIG: ResolvedAgentGatewayConfig = {
+  enabled: true,
+  mcpPort: 16667,
   employeeAccessEnabled: false,
   employeeWriteEnabled: true,
   agentApprovalModesEnabled: true,
@@ -107,6 +111,11 @@ const TASK_ACTIONS_ENV = "AGENT_GATEWAY_TASK_ACTIONS";
 
 @Injectable()
 export class AgentGatewayConfigService {
+  // Undefined means a legacy platform. An empty string means no worker is ready.
+  desktopEndpoint?: string;
+  desktopError?: string;
+  onChange?: () => void;
+
   get(): ResolvedAgentGatewayConfig {
     const source: AgentGatewayConfig = serverConfig.agentGateway || {};
     const envEmployeeAccess = process.env[EMPLOYEE_ACCESS_ENV];
@@ -175,6 +184,9 @@ export class AgentGatewayConfigService {
     );
 
     return {
+      enabled: source.enabled !== false,
+      mcpPort: Number.isInteger(source.mcpPort) && source.mcpPort! > 0 && source.mcpPort! <= 65535
+        ? source.mcpPort! : AGENT_GATEWAY_DEFAULT_CONFIG.mcpPort,
       employeeAccessEnabled,
       employeeWriteEnabled,
       agentApprovalModesEnabled,
@@ -232,14 +244,18 @@ export class AgentGatewayConfigService {
       next.maxWriteProposalsPerHour = maxWriteProposalsPerHour;
     }
     await updateConfig("agentGateway", next);
+    this.onChange?.();
     return this.get();
   }
 
-  toPublicConfig(config = this.get(), publicBaseUrl?: string) {
+  toPublicConfig(config = this.get(), publicBaseUrl?: string, local = true) {
     const origin = publicBaseUrl ? publicBaseUrl.replace(/\/+$/, "") : "";
-    const mcpUrl = origin ? `${origin}/mcp` : "";
-    const isLocalAddress = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(origin);
+    const mcpUrl = !config.enabled || this.desktopEndpoint === "" ? ""
+      : local && this.desktopEndpoint ? this.desktopEndpoint : origin ? `${origin}/mcp` : "";
+    const isLocalAddress = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(local && this.desktopEndpoint ? new URL(this.desktopEndpoint).origin : origin);
     return {
+      enabled: config.enabled,
+      agentError: this.desktopError,
       employeeAccessEnabled: config.employeeAccessEnabled,
       
       employeeWriteEnabled: config.employeeAccessEnabled && config.employeeWriteEnabled,

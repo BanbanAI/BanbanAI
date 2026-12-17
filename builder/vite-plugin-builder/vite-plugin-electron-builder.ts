@@ -204,7 +204,7 @@ async function handleDev(options: ResolvedViteElectronBuilderOptions) {
   if (assetsDir) {
     await copyAssets(assetsDir, mainFile);
   }
-  filterAgentDaemonArtifacts(mainFile);
+  filterAgentDaemonArtifacts(mainFile, process.platform, process.arch, true);
 
   let child: ChildProcess;
   build({
@@ -233,7 +233,7 @@ async function handleBuild(options: ResolvedViteElectronBuilderOptions) {
   if (assetsDir) {
     await copyAssets(assetsDir, mainFile);
   }
-  filterAgentDaemonArtifacts(mainFile);
+  filterAgentDaemonArtifacts(mainFile, process.platform, process.arch, true);
   packageConfig.main = `main/${main}.js`;
   if (!existsSync(appDir)) {
     mkdirSync(appDir, {recursive:true});

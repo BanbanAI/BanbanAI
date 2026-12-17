@@ -3,14 +3,15 @@ import type { AgentGatewayErrorCode, AgentGatewayRequestContext } from "@common/
 import type { AgentGatewayConfig } from "@main/config";
 import { AgentGatewayError } from "../agent-gateway.error";
 
-export const AGENT_DAEMON_PROTOCOL_VERSION = 4;
+export const AGENT_DAEMON_PROTOCOL_VERSION = 7;
+export const AGENT_BROKER_PROTOCOL_VERSION = 8;
 
 export const AGENT_DAEMON_HOST_CALL_TIMEOUT_MS = 240_000;
 export const AGENT_DAEMON_MCP_ROUNDTRIP_TIMEOUT_MS = 290_000;
 export const AGENT_DAEMON_REQUEST_TIMEOUT_MS = 300_000;
 export const AGENT_DAEMON_MAX_ENVELOPE_CHARS = 64 * 1024 * 1024;
 
-export type AgentDaemonOp = "ping" | "tools.call" | "capabilities.describe" | "mcp.handle" | "quota.describe";
+export type AgentDaemonOp = "ping" | "tools.call" | "capabilities.describe" | "mcp.handle" | "quota.describe" | "quota.reconcile";
 
 export type AgentDaemonCapabilitiesOptions = {
   detail?: "compact" | "full";
@@ -27,22 +28,26 @@ export type AgentDaemonAccountFlags = {
 export type AgentDaemonRequestPayloads = {
   ping: { config?: AgentGatewayConfig };
   "tools.call": {
+    authorization?: string;
     context: AgentGatewayRequestContext;
     body: Record<string, unknown>;
     ip?: string;
     config: AgentGatewayConfig;
   };
   "capabilities.describe": {
+    authorization?: string;
     context: AgentGatewayRequestContext;
     options?: AgentDaemonCapabilitiesOptions;
     config: AgentGatewayConfig;
   };
   "mcp.handle": {
+    authorization?: string;
     context: AgentGatewayRequestContext;
     message: unknown;
     ip?: string;
     config: AgentGatewayConfig;
   };
+  "quota.reconcile": { config?: AgentGatewayConfig };
   "quota.describe": {
     context: AgentGatewayRequestContext;
     config?: AgentGatewayConfig;
@@ -58,10 +63,10 @@ export type SerializedAgentError = {
 };
 
 export type AgentDaemonEnvelope =
-  | { kind: "ready"; protocolVersion: number; pid: number }
+  | { kind: "ready"; protocolVersion: number; pid: number; endpoint?: string }
   | { kind: "daemon-request"; id: number; op: AgentDaemonOp; payload: string }
   | { kind: "daemon-response"; id: number; ok: boolean; payload?: string; error?: SerializedAgentError }
-  | { kind: "host-request"; id: number; service: string; method: string; payload: string }
+  | { kind: "host-request"; scope?: AgentQuotaScope; id: number; service: string; method: string; payload: string }
   | { kind: "host-response"; id: number; ok: boolean; payload?: string; error?: SerializedAgentError };
 
 export const encodeDaemonPayload = (value: unknown): string => {
@@ -107,4 +112,9 @@ export const deserializeAgentError = (error: SerializedAgentError | undefined): 
   const instance = new Error(error.message);
   instance.name = error.name || "Error";
   return instance;
+};
+export type AgentQuotaScope = {
+  operationId: string; deploymentId: string; accountId: string; principal: string;
+  clientId: string; grantId: string; tool: string; estimate: number; inputHash: string;
+  action: string; resource: string; hostAction: string; manual?: boolean;
 };

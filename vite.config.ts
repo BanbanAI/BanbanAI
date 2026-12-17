@@ -180,6 +180,19 @@ export default defineConfig(async ({ command, mode }) => {
   return {
     root: join(__dirname, "src/renderer"),
     plugins: [
+      {
+        name: "banban-dev-port",
+        apply: "serve",
+        async config({ server }) {
+          // Electron 通过后端代理访问页面，HMR 要直连 Vite；在客户端脚本生成前选定同一个端口。
+          const { default: getPort, portNumbers } = await import("get-port");
+          const preferred = server?.port ?? Number(process.env.PORT || 30000);
+          const port = server?.strictPort ? preferred : await getPort({
+            port: preferred >= 1024 ? portNumbers(preferred, 65535) : preferred,
+          });
+          return { server: { port, strictPort: true, hmr: { clientPort: port } } };
+        },
+      },
       VitePluginWidgetI18n(),
       vue({
         template: {
@@ -291,8 +304,6 @@ export default defineConfig(async ({ command, mode }) => {
     },
     server: {
       host: "0.0.0.0",
-      port: +(process.env.PORT || 30000),
-      hmr: { port: +(process.env.PORT || 30000) },
     } satisfies ServerOptions,
   };
 });

@@ -2121,8 +2121,8 @@ export class ProjectService implements OnApplicationBootstrap {
     return null;
   }
 
-  public async saveNocodeBodyById(nocodeId: string, body: NocodeBody) {
-    return await saveNocodeBody(this.nocodesDir, nocodeId, body);
+  public async saveNocodeBodyById(nocodeId: string, body: NocodeBody, version?: string) {
+    return await saveNocodeBody(this.nocodesDir, nocodeId, body, version);
   }
 
   public async createNocodeAppVersionSnapshot(

@@ -26,12 +26,6 @@ export type AgentAuditRecordInput = {
   quotaCost?: number;
 };
 
-export type AgentAuditUsageFloorRow = {
-  accountId: string;
-  cost: number;
-  createdAt: number;
-};
-
 export type AgentAuditListFilters = {
   principalAccountId?: string;
   agentClientId?: string;
@@ -45,8 +39,6 @@ export type AgentAuditListFilters = {
   to?: number;
   onlyFailures?: boolean;
 };
-
-const AGENT_AUDIT_FLOOR_MAX_ROWS = 20_000;
 
 @Injectable()
 export class AgentAuditService {
@@ -121,32 +113,6 @@ export class AgentAuditService {
 
   async count(input: AgentAuditListFilters = {}): Promise<number> {
     return this.repository.count(this.buildListQuery(input));
-  }
-
-  // 审计用量底线：返回窗口内已计费的审计行（quotaCost > 0），
-  // 供 daemon 在额度账本缺失/回滚时把已用点数抬回真实值。
-  async quotaUsageFloor(input: { from: number; to: number }): Promise<AgentAuditUsageFloorRow[]> {
-    const from = Number(input?.from);
-    const to = Number(input?.to);
-    if (!Number.isFinite(from) || !Number.isFinite(to) || to < from) return [];
-    const rows = await this.repository.find(
-      {
-        createdAt: { $gte: from, $lte: to },
-        quotaCost: { $gt: 0 },
-      },
-      {
-        fields: ["accountId", "quotaCost", "createdAt"],
-        limit: AGENT_AUDIT_FLOOR_MAX_ROWS,
-      },
-    );
-    if (rows.length >= AGENT_AUDIT_FLOOR_MAX_ROWS) {
-      this.logger.warn(`agent audit usage floor truncated at ${AGENT_AUDIT_FLOOR_MAX_ROWS} rows`);
-    }
-    return rows.map(row => ({
-      accountId: String(row.accountId || ""),
-      cost: Math.max(0, Math.floor(Number(row.quotaCost) || 0)),
-      createdAt: Number(row.createdAt) || 0,
-    }));
   }
 
   async countByRunIds(runIds: string[], scope: AgentAuditListFilters = {}): Promise<Record<string, number>> {

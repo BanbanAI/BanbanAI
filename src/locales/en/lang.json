@@ -11432,6 +11432,7 @@
     "accessDisabledDescription": "Members cannot create or adjust Agent authorizations. Ask your administrator to enable \"Allow members to connect\" in Admin → Agent Access. Existing authorizations can still be viewed and revoked."
   },
   "workbenchHomeAgentGateway": {
+    "agentService": "Agent service",
     "pageTitle": "External Agent Access",
     "pageDescription": "Manage AI Agent switches, member permissions and connection status. Members connect and review usage records from their own External AI Agent Authorizations page.",
     "refresh": "Refresh",

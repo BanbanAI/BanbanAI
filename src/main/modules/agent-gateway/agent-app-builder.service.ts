@@ -1,3 +1,4 @@
+import { bindQuota } from "./agent-quota-receipts";
 import { Injectable, Logger } from "@nestjs/common";
 import { EntityManager } from "@mikro-orm/core";
 import AsyncLock from "async-lock";
@@ -882,7 +883,8 @@ export class AgentAppBuilderService {
       context.clientId,
       input.idempotencyKey,
     );
-    if (existing?.requestHash === requestHash && !input.retryOfRunId) {
+    if (existing?.requestHash === requestHash && !input.retryOfRunId && input.dryRun !== true) {
+      await bindQuota(this.entityManager, { run: existing }, true);
       return {
         ...this.toUpdateResult(existing, { reused: true, retried: false }, context.publicBaseUrl),
         approvalMode,
@@ -1014,6 +1016,7 @@ export class AgentAppBuilderService {
       retryOfRunId: input.retryOfRunId,
       appId,
       operation: "update",
+      updateCheckpoints: this.buildUpdateCheckpoints(undefined, execution),
       normalizedPlan: { flows: execution.patchFlows } as unknown as Record<string, unknown>,
     });
     const run = created.run;
@@ -1025,9 +1028,6 @@ export class AgentAppBuilderService {
       };
     }
 
-    await this.runService.patchRun(run.id, {
-      objectCheckpoints: this.buildUpdateCheckpoints(run, execution),
-    });
     if (!input.retryOfRunId && input.previewToken) {
       this.updatePreviews.delete(String(input.previewToken));
     }
@@ -1824,11 +1824,11 @@ export class AgentAppBuilderService {
   }
 
   private buildUpdateCheckpoints(
-    run: AgentRun,
+    run: AgentRun | undefined,
     execution: UpdateExecution,
   ): Record<string, unknown> {
     return {
-      ...(run.objectCheckpoints || {}),
+      ...(run?.objectCheckpoints || {}),
       operation: "update",
       baseSign: execution.baseSign,
       patchHash: execution.requestHash,
@@ -2569,7 +2569,60 @@ export class AgentAppBuilderService {
     );
   }
 
-  async executeRun(runId: string): Promise<AgentRun> {
+  private async checkResume(run: AgentRun, attempt: number) {
+    const cp = run.objectCheckpoints || {};
+    const pause = () => new AgentGatewayError("RUN_STATE_INVALID", "应用版本、执行步骤或人工接管状态待核对。");
+    if (!run.appId || run.attempt !== attempt || cp.manualTakeover) throw pause();
+    const active = run.steps.find(s => s.status === "running")?.step;
+    const safe = new Set<string>([AGENT_RUN_STEP.VALIDATING, AGENT_RUN_STEP.NORMALIZING]);
+    const meta = await this.projectService.getNocodeMeta(run.appId);
+    if (run.status === AGENT_RUN_STATUS.VERIFYING && meta?.buildState === "ready" && meta.buildRunId === run.id) {
+      const body = await this.projectService.getNocodeBody(run.appId);
+      const sign = cp.operation === "update" ? cp.resultSign : cp.resumeSign;
+      if (!sign || body?.sign !== sign || (cp.operation === "update" && !cp.verified)) throw pause();
+      if (active === AGENT_RUN_STEP.VERIFYING) await this.runService.completeStep(run.id, active);
+      else if (!this.isStepDone(run, AGENT_RUN_STEP.VERIFYING)) throw pause();
+      return this.runService.updateStatus(run.id, AGENT_RUN_STATUS.COMPLETED);
+    }
+    if (cp.operation === "update") {
+      if (!meta || !cp.updatePatch || !cp.baseSign || (active && !safe.has(active))
+        || run.steps.some(s => s.status === "completed" && !safe.has(s.step))) throw pause();
+      const body = await this.projectService.getNocodeBody(run.appId);
+      if (body?.sign !== cp.baseSign) throw pause();
+      return;
+    }
+    const marker = active === AGENT_RUN_STEP.APPLYING_FORMS ? "formsApplied"
+      : active === AGENT_RUN_STEP.APPLYING_PAGES ? "pagesApplied"
+        : active === AGENT_RUN_STEP.APPLYING_FLOWS ? "flowsApplied" : undefined;
+    if (active && !safe.has(active) && active !== AGENT_RUN_STEP.CREATING_APP
+      && active !== AGENT_RUN_STEP.VERIFYING && !marker) throw pause();
+    if (!meta) {
+      if (cp.appCreated || marker || this.isStepDone(run, AGENT_RUN_STEP.CREATING_APP)) throw pause();
+      return;
+    }
+    if (meta.buildRunId !== run.id || meta.buildState !== "building") throw pause();
+    const body = await this.projectService.getNocodeBody(run.appId);
+    if (!body?.sign || (cp.manualGuardSign && cp.manualGuardSign !== body.sign)) throw pause();
+    // The intent and the committed body share a unique version. A different
+    // version may belong to a person; never overwrite it during recovery.
+    if (marker && active && cp.writingStep === active && cp.writingSign === body.sign) {
+      if (marker === "pagesApplied" && cp.writingPages && !cp.pagesApplied) throw pause();
+      await this.runService.patchRun(run.id, {
+        objectCheckpoints: { ...cp, [marker]: true, resumeSign: body.sign },
+      });
+      await this.runService.completeStep(run.id, active);
+      return;
+    }
+    if (cp.resumeSign && cp.resumeSign !== body.sign) throw pause();
+    if (marker && cp[marker]) throw pause();
+    if (active === AGENT_RUN_STEP.CREATING_APP) {
+      // Creation committed before its step marker: adopt only this run's preallocated object.
+      await this.runService.patchRun(run.id, { objectCheckpoints: { ...cp, appCreated: true, resumeSign: body.sign } });
+      await this.runService.completeStep(run.id, active, { outputSummary: "app created" });
+    } else if (!cp.appCreated || !cp.resumeSign) throw pause();
+  }
+
+  async executeRun(runId: string, recoveryAttempt?: number): Promise<AgentRun> {
     return this.runLock.acquire(`agent-run-execute:${runId}`, async () => {
       const run = await this.runService.getRun(runId);
       if (!run) {
@@ -2586,6 +2639,10 @@ export class AgentAppBuilderService {
         );
       }
 
+      if (recoveryAttempt !== undefined) {
+        const finished = await this.checkResume(run, recoveryAttempt);
+        if (finished) return finished;
+      }
       const operation = run.objectCheckpoints?.operation === "update" ? "update" : "create";
       const steps = operation === "update" ? UPDATE_STEPS : BUILD_STEPS;
       let content: AgentAppPlanContent | undefined;
@@ -2619,6 +2676,11 @@ export class AgentAppBuilderService {
             content,
             execution,
           });
+          if (operation === "create" && run.appId && step !== AGENT_RUN_STEP.VERIFYING
+            && step !== AGENT_RUN_STEP.VALIDATING && step !== AGENT_RUN_STEP.NORMALIZING) {
+            const body = await this.projectService.getNocodeBody(run.appId).catch(() => null);
+            if (body?.sign) run.objectCheckpoints = { ...run.objectCheckpoints, resumeSign: body.sign };
+          }
           await this.runService.completeStep(run.id, step, { outputSummary });
         }
 
@@ -2632,6 +2694,8 @@ export class AgentAppBuilderService {
         }
         return (await this.runService.getRun(run.id)) || run;
       } catch (error) {
+        const current = await this.runService.getRun(run.id);
+        if (current?.status === AGENT_RUN_STATUS.COMPLETED || current?.status === AGENT_RUN_STATUS.CANCELLED) return current;
         const step = (await this.getCurrentStep(run.id)) || AGENT_RUN_STEP.VALIDATING;
         let finalError = error;
         if (operation === "update" && snapshot) {
@@ -3006,6 +3070,18 @@ export class AgentAppBuilderService {
     return merged;
   }
 
+  private async saveBuildStep(run: AgentRun, body: NocodeBody, pages: number) {
+    const cp = run.objectCheckpoints || {};
+    if (cp.resumeSign && cp.resumeSign !== body.sign) {
+      throw new AgentGatewayError("APPLY_SIGN_CONFLICT", "应用版本已变化，构建步骤待核对。");
+    }
+    const writingSign = `${unique(32)}_${Date.now()}`;
+    await this.runService.patchRun(run.id, {
+      objectCheckpoints: { ...cp, writingStep: run.currentStep, writingSign, writingPages: pages },
+    });
+    await this.projectService.saveNocodeBodyById(run.appId as string, body, writingSign);
+  }
+
   private async applyForms(runId: string, content: AgentAppPlanContent) {
     const run = await this.getRunOrThrow(runId);
     const appId = run.appId as string;
@@ -3028,7 +3104,7 @@ export class AgentAppBuilderService {
           },
         };
       }
-      await this.projectService.saveNocodeBodyById(appId, body);
+      await this.saveBuildStep(run, body, content.pages.length);
     });
     await this.runService.patchRun(runId, {
       objectCheckpoints: {
@@ -3051,7 +3127,7 @@ export class AgentAppBuilderService {
         ...(content.agentPlan ? { agentPlan: content.agentPlan } : {}),
       };
       body.settings = settings;
-      await this.projectService.saveNocodeBodyById(appId, body);
+      await this.saveBuildStep(run, body, content.pages.length);
       for (const page of content.pages) {
         await this.projectService.saveProjectBody(appId, page.pageId, page.body);
       }
@@ -3087,7 +3163,7 @@ export class AgentAppBuilderService {
         formOptions[tableUID] = { ...formOption, process };
       }
       body.formData = { ...body.formData, formOptions };
-      await this.projectService.saveNocodeBodyById(appId, body);
+      await this.saveBuildStep(run, body, content.pages.length);
     });
     await this.runService.patchRun(runId, {
       objectCheckpoints: {
@@ -4222,6 +4298,9 @@ export class AgentAppBuilderService {
         meta.buildRunId = snapshot.meta.buildRunId;
         meta.buildState = snapshot.buildState as NocodeMeta["buildState"];
         await this.projectService.setNocodeMeta(meta);
+      });
+      await this.runService.patchRun(run.id, {
+        objectCheckpoints: { ...checkpoints, rolledBackAttempt: run.attempt, rollbackFailed: false },
       });
       return error;
     } catch (rollbackError) {

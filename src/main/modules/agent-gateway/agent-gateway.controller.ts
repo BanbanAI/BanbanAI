@@ -53,7 +53,7 @@ import {
 import { AgentGatewayConfigService } from "./agent-gateway-config.service";
 import { AgentGatewayError } from "./agent-gateway.error";
 import { AgentGatewayTestDataService } from "./agent-gateway-test-data.service";
-import { getGatewayOAuthBaseUrl, getGatewayPublicBaseUrl } from "./agent-gateway-url";
+import { getGatewayOAuthBaseUrl, getGatewayPublicBaseUrl, isLocalGatewayRequest } from "./agent-gateway-url";
 import { AgentOAuthService } from "./agent-oauth.service";
 import { AgentRunEventService } from "./agent-run-event.service";
 import { AgentRunService } from "./agent-run.service";
@@ -1216,10 +1216,10 @@ ${hasRangeForm ? "" : `<a class="button" href="${escapeHtml(input.confirmUrl)}">
       throw new AgentGatewayError("AUTH_PRINCIPAL_DENIED", "请先登录后再查看 Agent 授权选项。");
     }
     const account = await this.employeeAccess.loadEligibleAccount(req.account.id);
-    const connection = this.configService.toPublicConfig(undefined, getGatewayPublicBaseUrl(req));
+    const connection = this.configService.toPublicConfig(undefined, getGatewayPublicBaseUrl(req), isLocalGatewayRequest(req));
     const isAdmin = isSystemAdminAccount(account);
     const options = {
-      accessEnabled: isAdmin || connection.employeeAccessEnabled,
+      accessEnabled: connection.enabled && (isAdmin || connection.employeeAccessEnabled),
       writeEnabled: this.employeeAccess.isWriteEnabled(account),
       buildEnabled: this.employeeAccess.isBuildEnabled(account),
       taskActionsEnabled: this.employeeAccess.isTaskActionsEnabled(req.account),
@@ -1285,6 +1285,7 @@ ${hasRangeForm ? "" : `<a class="button" href="${escapeHtml(input.confirmUrl)}">
       ? query.tool.map(item => String(item || ""))
       : query.tool === undefined ? [] : [String(query.tool)];
     return await this.daemon.request("capabilities.describe", {
+      authorization: req.headers.authorization,
       context,
       options: {
         detail: firstValue(query.detail) === "full" ? "full" : "compact",
@@ -1303,6 +1304,7 @@ ${hasRangeForm ? "" : `<a class="button" href="${escapeHtml(input.confirmUrl)}">
     }
     try {
       return await this.daemon.request("tools.call", {
+        authorization: req.headers.authorization,
         context,
         body: body || {},
         ip: req.ip || "",
@@ -1819,7 +1821,7 @@ ${hasRangeForm ? "" : `<a class="button" href="${escapeHtml(input.confirmUrl)}">
     @Res() res: Response,
   ) {
     try {
-      const file = this.tempFileService.resolve(token, this.getPrincipalId(req));
+      const file = await this.tempFileService.resolve(token, this.getPrincipalId(req));
       res.download(file.filePath, file.fileName);
     } catch (error) {
       if (error instanceof AgentGatewayError) {
@@ -2159,6 +2161,12 @@ ${hasRangeForm ? "" : `<a class="button" href="${escapeHtml(input.confirmUrl)}">
     return records.map(record => this.serializeAudit(record));
   }
 
+  @Post("agent/v1/admin/quota/reconcile")
+  async reconcileAgentQuota(@Req() req: AgentRequest) {
+    this.getAdminAccount(req);
+    return this.daemon.request("quota.reconcile", {});
+  }
+
   @Get("agent/v1/admin/usage/overview")
   @NoLocalAuthGuard()
   @UseGuards(AgentGatewayAdminOrTokenGuard)
@@ -2254,13 +2262,14 @@ ${hasRangeForm ? "" : `<a class="button" href="${escapeHtml(input.confirmUrl)}">
   @Get("agent/v1/config")
   async getConfig(@Req() req: AgentRequest) {
     this.getAdminAccount(req);
-    return this.configService.toPublicConfig(undefined, getGatewayPublicBaseUrl(req));
+    return this.configService.toPublicConfig(undefined, getGatewayPublicBaseUrl(req), isLocalGatewayRequest(req));
   }
 
   @Put("agent/v1/config")
   async updateConfig(@Req() req: AgentRequest, @Body() body: Record<string, unknown>) {
     this.getAdminAccount(req);
     const patch: Record<string, unknown> = {};
+    if (typeof body.enabled === "boolean") patch.enabled = body.enabled;
     if (typeof body.employeeAccessEnabled === "boolean") patch.employeeAccessEnabled = body.employeeAccessEnabled;
     if (typeof body.employeeWriteEnabled === "boolean") patch.employeeWriteEnabled = body.employeeWriteEnabled;
     if (typeof body.agentEmployeeBuildEnabled === "boolean") {
@@ -2277,7 +2286,7 @@ ${hasRangeForm ? "" : `<a class="button" href="${escapeHtml(input.confirmUrl)}">
       patch.maxWriteProposalsPerHour = Number(firstValue(body.maxWriteProposalsPerHour));
     }
     const updated = await this.configService.update(patch);
-    return this.configService.toPublicConfig(updated, getGatewayPublicBaseUrl(req));
+    return this.configService.toPublicConfig(updated, getGatewayPublicBaseUrl(req), isLocalGatewayRequest(req));
   }
 
   @Get("agent/v1/maintenance/test-data")

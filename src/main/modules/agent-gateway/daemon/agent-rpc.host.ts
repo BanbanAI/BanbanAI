@@ -1,4 +1,10 @@
+import { randomUUID } from "crypto";
+import { AgentTokenService } from "../agent-token.service";
+import { AgentGatewayConfigService } from "../agent-gateway-config.service";
 import { Injectable, Logger, type Type } from "@nestjs/common";
+import { AgentQuotaHost } from "./agent-quota.host";
+import type { AgentQuotaScope } from "./agent-daemon.protocol";
+import { EntityManager } from "@mikro-orm/core";
 import { ModuleRef } from "@nestjs/core";
 import type { Account } from "@common/types/account";
 import type { AgentGatewayRole, AgentGatewayScope } from "@common/types/agentGateway";
@@ -45,9 +51,17 @@ export class AgentRpcHost {
   private readonly logger = new Logger("AgentRpcHost");
   private readonly instances = new Map<string, unknown>();
 
-  constructor(private readonly moduleRef: ModuleRef) {}
+  readonly quota: AgentQuotaHost;
 
-  async call(service: string, method: string, args: unknown[]): Promise<unknown> {
+  constructor(private readonly moduleRef: ModuleRef, em: EntityManager) {
+    this.quota = new AgentQuotaHost(em, (id, attempt) => (this.getInstance("builder") as AgentAppBuilderService).executeRun(id, attempt));
+  }
+
+  async call(service: string, method: string, args: unknown[], scope?: AgentQuotaScope): Promise<unknown> {
+    return this.quota.call(scope, service, method, args, () => this.invoke(service, method, args));
+  }
+
+  private async invoke(service: string, method: string, args: unknown[]): Promise<unknown> {
     const allowed = Object.prototype.hasOwnProperty.call(AGENT_DAEMON_HOST_METHODS, service)
       ? AGENT_DAEMON_HOST_METHODS[service]
       : undefined;
@@ -55,6 +69,17 @@ export class AgentRpcHost {
       throw new AgentGatewayError("AGENT_DAEMON_UNAVAILABLE", `Agent 进程请求了未授权的宿主方法：${service}.${method}`);
     }
     const argv = Array.isArray(args) ? args : [];
+    if (service === "access" && method === "authorize") {
+      const config = this.moduleRef.get(AgentGatewayConfigService, { strict: false }).get();
+      if (!config.enabled || argv.length !== 1 || typeof argv[0] !== "string" || !argv[0] || argv[0].length > 8192) {
+        throw new AgentGatewayError("AUTH_TOKEN_INVALID", "访问令牌无效。");
+      }
+      const verified = await this.moduleRef.get(AgentTokenService, { strict: false }).verifyToken(argv[0], { tokenType: "access" });
+      const { tokenId, clientId, principalAccountId, runAsAccountId, sessionId, grantId, scopes, tokenType,
+        executionMode, runAsAccountType, riskLevel, approvalMode } = verified;
+      return { context: { tokenId, clientId, principalAccountId, runAsAccountId, sessionId, grantId, scopes, tokenType,
+        executionMode, runAsAccountType, riskLevel, approvalMode, traceId: randomUUID() }, config };
+    }
     if (service === "employeeAccess" && method === "loadEligibleAccountSnapshot") {
       const employeeAccess = this.getInstance("employeeAccess") as AgentEmployeeAccessService;
       const account = await employeeAccess.loadEligibleAccount(String(argv[0] || ""));

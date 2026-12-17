@@ -1,3 +1,5 @@
+import { AgentQuotaReceipt } from "./entities";
+import { bindQuota } from "./agent-quota-receipts";
 import { Injectable } from "@nestjs/common";
 import { EntityManager } from "@mikro-orm/core";
 import md5 from "md5";
@@ -974,10 +976,9 @@ export class AgentWriteProposalService {
       }
       const current = await this.expireIfNeeded(existing, now);
       if (current.status === AGENT_WRITE_PROPOSAL_STATUS.EXPIRED) {
-        return {
-          proposal: await this.reopenExpiredProposal(current, payload, fieldIds, now, ttlMs),
-          reused: true,
-        };
+        const proposal = await this.reopenExpiredProposal(current, payload, fieldIds, now, ttlMs);
+        await bindQuota(this.entityManager, { proposal }, true);
+        return { proposal, reused: true };
       }
       if (current.status === AGENT_WRITE_PROPOSAL_STATUS.REJECTED
         || current.status === AGENT_WRITE_PROPOSAL_STATUS.CANCELLED) {
@@ -987,6 +988,7 @@ export class AgentWriteProposalService {
           { details: { proposalId: current.id, status: current.status } },
         );
       }
+      await bindQuota(this.entityManager, { proposal: current }, true);
       return { proposal: current, reused: true };
     }
 
@@ -1057,6 +1059,7 @@ export class AgentWriteProposalService {
     proposal.updatedAt = now;
 
     try {
+      await bindQuota(this.entityManager, { proposal }, false);
       await this.repository.persistAndFlush(proposal);
     } catch (error) {
       const conflict = await this.repository.findOne({
@@ -1065,6 +1068,7 @@ export class AgentWriteProposalService {
         idempotencyKey,
       }, { refresh: true });
       if (conflict?.payloadHash === payloadHash) {
+        await bindQuota(this.entityManager.fork(), { proposal: conflict }, true);
         return { proposal: conflict, reused: true };
       }
       throw error;
@@ -1711,15 +1715,20 @@ export class AgentWriteProposalService {
     if (!canTransitionAgentWriteProposalStatus(proposal.status, to)) {
       throw invalidState(proposal);
     }
-    const changed = await this.repository.nativeUpdate(
+    const update = (em: EntityManager) => em.nativeUpdate(AgentWriteProposal,
       { id: proposal.id, status: proposal.status },
-      {
-        status: to,
-        ...(isAgentWriteTerminalStatus(to) ? { payload: null } : {}),
-        ...patch,
-      },
+      { status: to, ...(isAgentWriteTerminalStatus(to) ? { payload: null } : {}), ...patch },
     );
-    return changed > 0;
+    if (proposal.confirmedBy !== "policy" || !isAgentWriteTerminalStatus(to)) {
+      return (await update(this.entityManager)) > 0;
+    }
+    return this.entityManager.transactional(async em => {
+      if (!await update(em)) return false;
+      await em.nativeUpdate(AgentQuotaReceipt, { proposalId: proposal.id, outcome: "" }, {
+        outcome: to === "succeeded" ? "completed" : to === "cancelled" ? "cancelled" : "failed",
+      });
+      return true;
+    });
   }
 
   private async resolveConcurrentState(

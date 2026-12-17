@@ -74,6 +74,11 @@ export const electronBuilderConfig = (config: BuilderConfig): Configuration => {
     files: [
       "**/*",
     ],
+    // 原生模块无法从 asar 内 dlopen，必须解包到 app.asar.unpacked。
+    asarUnpack: [
+      "**/assets/agent-daemon/agent-executor-*",
+      "**/assets/agent-daemon/broker/*.exe",
+    ],
     fileAssociations: config.fileAssociations || [
       {
         ext: "bb",

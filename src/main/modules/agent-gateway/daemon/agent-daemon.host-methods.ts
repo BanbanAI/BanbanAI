@@ -1,4 +1,5 @@
 export const AGENT_DAEMON_HOST_METHODS: Record<string, readonly string[]> = {
+  access: ["authorize"],
   builder: [
     "activateFlow",
     "createApp",
@@ -11,7 +12,7 @@ export const AGENT_DAEMON_HOST_METHODS: Record<string, readonly string[]> = {
     "updateApp",
   ],
   runtimeVerifier: ["validateAppRuntime"],
-  auditService: ["record", "quotaUsageFloor"],
+  auditService: ["record"],
   organizeCache: ["getAdmin", "getAllDepartments", "getAllRoles", "getAllUsers"],
   readCapability: ["invoke"],
   runService: ["createReadRun", "completeReadRun"],
@@ -37,7 +38,7 @@ export const AGENT_DAEMON_HOST_METHODS: Record<string, readonly string[]> = {
   recordInsight: ["getFlowRecords", "getRecordHistory"],
   viewRead: ["readViewData"],
   adminService: ["exportAuditLogs", "getAuditLogs", "getOrgStructure"],
-  fileService: ["exportAppPackage", "exportRecordsExcel", "getAttachment", "uploadAttachment"],
+  fileService: ["exportAppPackage", "exportRecordsExcel", "deliverRecordsExcel", "getAttachment", "uploadAttachment"],
   sessionService: ["getValidSession"],
   grantService: ["getValidGrant"],
 };

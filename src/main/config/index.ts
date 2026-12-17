@@ -4,6 +4,8 @@ import { readFileSync, writeFileSync } from "fs";
 import JSON5 from "json5";
 
 export type AgentGatewayConfig = {
+  enabled?: boolean;
+  mcpPort?: number;
   employeeAccessEnabled?: boolean;
   employeeWriteEnabled?: boolean;
   agentApprovalModesEnabled?: boolean;

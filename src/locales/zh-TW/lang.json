@@ -11421,6 +11421,7 @@
     "accessDisabledDescription": "目前部署未開啟成員使用，無法新建或調整 Agent 授權。請聯絡管理員在「管理後台 → Agent 接入 → 允許成員接入」中開啟；既有授權仍可檢視與撤銷。"
   },
   "workbenchHomeAgentGateway": {
+    "agentService": "Agent 服務",
     "pageTitle": "外部 Agent 接入",
     "pageDescription": "管理 AI Agent 的接入開關、成員權限與連線狀態；成員在自己的「外部 AI Agent 授權」中完成連接並檢視使用記錄。",
     "refresh": "重新整理",

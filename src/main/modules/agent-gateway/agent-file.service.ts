@@ -1,10 +1,10 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { createHash } from "crypto";
 import { existsSync } from "fs";
-import { mkdir, stat, writeFile } from "fs/promises";
+import { copyFile, mkdir, readFile, stat, writeFile } from "fs/promises";
 import os from "os";
 import path from "path";
-import * as XLSX from "xlsx";
+import { quotaContext } from "./agent-quota-receipts";
 import type { Account } from "@common/types/account";
 import { isSystemAdminAccount } from "@common/types/account";
 import {
@@ -266,26 +266,27 @@ export class AgentFileService {
       const fields = (table.fields || []).filter(field => !field.meta?.extra?.primaryTable);
       const header = fields.map(field => field.alias || field.uid);
       const dataRows = rows.map(row => fields.map(field => formatCellValue(row[field.uid])));
-      const sheet = XLSX.utils.aoa_to_sheet([header, ...dataRows]);
-      const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, sheet, "data");
-      const buffer = XLSX.write(workbook, { bookType: "xlsx", type: "buffer" });
       const fileName = `${replaceIllegalChars(meta?.name || appId)}_${replaceIllegalChars(table.alias || table.uid)}_${Date.now()}.xlsx`;
-      const staticDir = path.join(os.tmpdir(), "static");
-      await mkdir(staticDir, { recursive: true });
-      const filePath = path.join(staticDir, fileName);
-      await writeFile(filePath, buffer);
-      const link = this.tempFileService.issue(account.id!, filePath, fileName);
-      return {
-        appId,
-        tableId,
-        fileName,
-        rowCount: rows.length,
-        limit,
-        downloadPath: link.path,
-        expiresAt: link.expiresAt,
-      };
+      return { appId, tableId, fileName, limit, header, dataRows };
     });
+  }
+
+  async deliverRecordsExcel(delivery: { path: string; token: string; sha256: string; rows: number }, fileName: string, expiresAt: number) {
+    const scope = quotaContext.getStore();
+    if (!scope?.accountId || scope.tool !== "export_records_excel" || !/^[a-f0-9]{32}$/.test(delivery.token)
+      || path.basename(delivery.path) !== `${delivery.token}.xlsx` || path.basename(path.dirname(delivery.path)) !== "executor-exports"
+      || path.basename(fileName) !== fileName || !fileName.endsWith(".xlsx")) {
+      throw new AgentGatewayError("AGENT_DAEMON_UNAVAILABLE", "导出交付凭据无效。");
+    }
+    const staticDir = path.join(os.tmpdir(), "static");
+    await mkdir(staticDir, { recursive: true });
+    const filePath = path.join(staticDir, `${delivery.token}.xlsx`);
+    await copyFile(delivery.path, filePath);
+    if (createHash("sha256").update(await readFile(filePath)).digest("hex") !== delivery.sha256) {
+      throw new AgentGatewayError("AGENT_DAEMON_UNAVAILABLE", "导出文件校验失败。");
+    }
+    const link = this.tempFileService.issue(scope.accountId, filePath, fileName, undefined, { token: delivery.token, expiresAt });
+    return { rowCount: delivery.rows, downloadPath: link.path, expiresAt: link.expiresAt };
   }
 
   async exportAppPackage(

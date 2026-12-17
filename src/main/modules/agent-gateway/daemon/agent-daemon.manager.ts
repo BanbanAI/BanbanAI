@@ -1,3 +1,4 @@
+import { AgentBrokerClient, useDesktopBroker } from "./agent-broker.client";
 import { Injectable, Logger, type OnModuleDestroy } from "@nestjs/common";
 import { fork } from "child_process";
 import { join } from "path";
@@ -37,6 +38,9 @@ const delay = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolv
 @Injectable()
 export class AgentDaemonManager implements OnModuleDestroy {
   private readonly logger = new Logger("AgentDaemonManager");
+  private broker?: AgentBrokerClient;
+  private origin = "";
+  private closing = false;
   private child: ChildPort | null = null;
   private ready = false;
   private starting: Promise<void> | null = null;
@@ -58,8 +62,12 @@ export class AgentDaemonManager implements OnModuleDestroy {
     op: K,
     payload: Omit<AgentDaemonRequestPayloads[K], "config">,
   ): Promise<unknown> {
-    await this.ensureStarted();
-    const child = this.child;
+    const config = this.configService.get();
+    if (this.closing || (!config.enabled && op !== "quota.describe" && op !== "quota.reconcile")) {
+      throw new AgentGatewayError("AGENT_DAEMON_UNAVAILABLE", "Agent 服务已关闭。");
+    }
+    if (!useDesktopBroker) await this.ensureStarted();
+    const child = this.broker || this.child;
     if (!child) {
       throw new AgentGatewayError("AGENT_DAEMON_UNAVAILABLE", "Agent 进程不可用。");
     }
@@ -70,7 +78,7 @@ export class AgentDaemonManager implements OnModuleDestroy {
       op,
       payload: encodeDaemonPayload({
         ...payload,
-        config: this.configService.get(),
+        config,
       }),
     };
     return await new Promise<unknown>((resolve, reject) => {
@@ -80,7 +88,10 @@ export class AgentDaemonManager implements OnModuleDestroy {
       }, AGENT_DAEMON_REQUEST_TIMEOUT_MS);
       this.pendingRequests.set(id, { resolve, reject, timer });
       try {
-        child.send(envelope);
+        if (this.broker) {
+          const context = (payload as Partial<AgentDaemonRequestPayloads["quota.describe"]>).context;
+          this.broker.send(envelope, context?.runAsAccountId || context?.principalAccountId);
+        } else child.send(envelope);
       } catch (error) {
         this.pendingRequests.delete(id);
         clearTimeout(timer);
@@ -89,7 +100,65 @@ export class AgentDaemonManager implements OnModuleDestroy {
     });
   }
 
-  onModuleDestroy() {
+  private recoveryTimer?: ReturnType<typeof setInterval>;
+  private recovering = false;
+  private recoveryNeeded = true;
+
+  private settings() {
+    const config = this.configService.get();
+    return { enabled: !!this.origin && config.enabled, port: config.mcpPort, origin: this.origin };
+  }
+
+  setDesktopOrigin(url: string) {
+    this.origin = new URL(url).origin;
+    this.broker?.configure(this.settings());
+  }
+
+  async onApplicationBootstrap() {
+    if (useDesktopBroker) {
+      this.configService.desktopEndpoint = "";
+      this.broker = new AgentBrokerClient(
+        frame => void this.handleEnvelope(frame).catch(error => this.logger.warn("Agent IPC", error)),
+        (endpoint, reason) => {
+          this.configService.desktopEndpoint = endpoint;
+          this.configService.desktopError = reason && !/^(reconfigure|disabled)/.test(reason) ? reason : undefined;
+          if (this.configService.desktopError) this.logger.warn(this.configService.desktopError);
+          if (reason) this.rejectPending();
+        },
+        error => {
+          this.logger.error(error.message);
+          void import("electron").then(({ app }) => app.exit(1));
+        },
+      );
+      await this.broker.start(this.settings());
+      this.configService.onChange = () => this.broker?.configure(this.settings());
+      return;
+    }
+    const reconcile = async () => {
+      if (this.recovering) return;
+      this.recovering = true;
+      try {
+        if (this.recoveryNeeded || this.ready || await this.rpcHost.quota.hasPending()) {
+          await this.request("quota.reconcile", {});
+          this.recoveryNeeded = false;
+        }
+      } catch (error) {
+        this.logger.warn("Agent 额度核对暂不可用", error);
+      } finally {
+        this.recovering = false;
+      }
+    };
+    void reconcile();
+    this.recoveryTimer = setInterval(() => void reconcile(), 30000);
+    (this.recoveryTimer as unknown as NodeJS.Timeout).unref?.();
+  }
+
+  async onModuleDestroy() {
+    this.closing = true;
+    this.configService.onChange = undefined;
+    clearInterval(this.recoveryTimer);
+    await this.broker?.stop();
+    this.rejectPending();
     this.disposeChild();
   }
 
@@ -125,6 +194,7 @@ export class AgentDaemonManager implements OnModuleDestroy {
     });
     child.onExit((code) => {
       if (this.child !== child) return;
+      this.recoveryNeeded = true;
       this.handleExit(code);
     });
     await new Promise<void>((resolve, reject) => {
@@ -209,7 +279,7 @@ export class AgentDaemonManager implements OnModuleDestroy {
     });
   }
 
-  private async handleEnvelope(envelope: AgentDaemonEnvelope) {
+  private async handleEnvelope(envelope: AgentDaemonEnvelope & { session?: string; snapshot?: unknown }) {
     if (!envelope || typeof envelope !== "object") return;
     if (envelope.kind === "ready") {
       const waiter = this.readyWaiter;
@@ -233,12 +303,12 @@ export class AgentDaemonManager implements OnModuleDestroy {
       if (!pending) return;
       this.pendingRequests.delete(envelope.id);
       clearTimeout(pending.timer);
-      if (envelope.ok) pending.resolve(decodeDaemonPayload(envelope.payload));
+      if (envelope.ok) pending.resolve(envelope.snapshot ?? decodeDaemonPayload(envelope.payload));
       else pending.reject(deserializeAgentError(envelope.error));
       return;
     }
     if (envelope.kind === "host-request") {
-      const child = this.child;
+      const child = this.broker || this.child;
       if (!child) return;
       const requestId = envelope.id;
       const sendResponse = (ok: boolean, value?: unknown, error?: unknown) => {
@@ -251,7 +321,8 @@ export class AgentDaemonManager implements OnModuleDestroy {
           response = { kind: "host-response", id: requestId, ok: false, error: serializeAgentError(encodeError) };
         }
         try {
-          child.send(response);
+          if (this.broker) this.broker.send({ ...response, session: envelope.session });
+          else child.send(response);
         } catch (sendError) {
           this.logger.warn("agent daemon host response failed", sendError);
         }
@@ -261,6 +332,7 @@ export class AgentDaemonManager implements OnModuleDestroy {
           envelope.service,
           envelope.method,
           decodeDaemonPayload<unknown[]>(envelope.payload) || [],
+          envelope.scope,
         );
         sendResponse(true, value);
       } catch (error) {
@@ -279,6 +351,10 @@ export class AgentDaemonManager implements OnModuleDestroy {
       this.readyWaiter = null;
       waiter.reject(new AgentGatewayError("AGENT_DAEMON_UNAVAILABLE", "Agent 进程启动失败。"));
     }
+    this.rejectPending();
+  }
+
+  private rejectPending() {
     for (const [id, pending] of this.pendingRequests) {
       clearTimeout(pending.timer);
       pending.reject(new AgentGatewayError("AGENT_DAEMON_UNAVAILABLE", "Agent 进程已退出。"));

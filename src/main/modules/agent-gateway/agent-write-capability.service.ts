@@ -1,3 +1,4 @@
+import { quotaContext } from "./agent-quota-receipts";
 import { Injectable } from "@nestjs/common";
 import { EntityManager } from "@mikro-orm/core";
 import {
@@ -493,6 +494,8 @@ export class AgentWriteCapabilityService {
     const itemCount = payload.recordUuids?.length || payload.items?.length || 1;
     const policyConfirmed = operationConfirmation === "policy"
       && this.canExecuteDirectly(action, writeContext.approvalMode, itemCount);
+    const scope = quotaContext.getStore();
+    if (scope) scope.manual = !policyConfirmed;
     const { proposal, reused } = await this.proposalService.create({
       tokenId: context.tokenId,
       traceId: context.traceId,
@@ -602,6 +605,12 @@ export class AgentWriteCapabilityService {
         mapping,
         subformMappings,
       };
+      const operation = findAgentOperation(AGENT_GATEWAY_TOOL.IMPORT_RECORDS_EXCEL);
+      const confirmation = operation
+        ? resolveAgentOperationConfirmation(operation, writeContext.approvalMode)
+        : "workbench";
+      const scope = quotaContext.getStore();
+      if (scope) scope.manual = confirmation !== "policy";
       const created = await this.proposalService.create({
         tokenId: context.tokenId,
         traceId: context.traceId,
@@ -630,10 +639,6 @@ export class AgentWriteCapabilityService {
         await removeStagedAgentUpload(staged.stagedPath);
         return created;
       }
-      const operation = findAgentOperation(AGENT_GATEWAY_TOOL.IMPORT_RECORDS_EXCEL);
-      const confirmation = operation
-        ? resolveAgentOperationConfirmation(operation, writeContext.approvalMode)
-        : "workbench";
       if (confirmation !== "policy") {
         return created;
       }
@@ -1029,8 +1034,6 @@ export class AgentWriteCapabilityService {
     const account = isImport
       ? (await this.assertAppChangeActor(context)).account
       : await this.assertAppChangeContext(context, normalizeText(input.appId));
-    const created = await this.appChange.propose(context, account, input);
-    if (created.reused) return created;
     const operation = findAgentOperation(
       AGENT_GATEWAY_TOOL.PROPOSE_APP_CHANGE,
       action,
@@ -1038,9 +1041,13 @@ export class AgentWriteCapabilityService {
     const confirmation = operation
       ? resolveAgentOperationConfirmation(operation, context.approvalMode)
       : "workbench";
-    
+
     const restoreNeedsWorkbench = action === AGENT_WRITE_ACTION.RESTORE_APP
       && normalizeAgentApprovalMode(context.approvalMode) !== AGENT_APPROVAL_MODE.FULL;
+    const scope = quotaContext.getStore();
+    if (scope) scope.manual = confirmation !== "policy" || restoreNeedsWorkbench;
+    const created = await this.appChange.propose(context, account, input);
+    if (created.reused) return created;
     if (confirmation !== "policy" || restoreNeedsWorkbench) return created;
     const executed = await this.confirmManagedProposal(created.proposal, account, "app", "policy");
     return { proposal: executed.proposal, reused: created.reused };
@@ -1054,8 +1061,6 @@ export class AgentWriteCapabilityService {
     if (!isSystemAdminAccount(account)) {
       throw new AgentGatewayError("OPERATION_NOT_SUPPORTED", "仅系统管理员可以管理应用分组。");
     }
-    const created = await this.appChange.proposeGroupChange(context, account, input);
-    if (created.reused) return created;
     const operation = findAgentOperation(
       AGENT_GATEWAY_TOOL.MANAGE_APP_GROUP,
       normalizeText(input.action),
@@ -1063,6 +1068,10 @@ export class AgentWriteCapabilityService {
     const confirmation = operation
       ? resolveAgentOperationConfirmation(operation, context.approvalMode)
       : "workbench";
+    const scope = quotaContext.getStore();
+    if (scope) scope.manual = confirmation !== "policy";
+    const created = await this.appChange.proposeGroupChange(context, account, input);
+    if (created.reused) return created;
     if (confirmation !== "policy") return created;
     const executed = await this.confirmManagedProposal(created.proposal, account, "app", "policy");
     return { proposal: executed.proposal, reused: created.reused };
@@ -1075,6 +1084,8 @@ export class AgentWriteCapabilityService {
   ): Promise<AgentWriteProposalView> {
     const principalAccountId = normalizeText(context.principalAccountId);
     const account = await this.employeeAccess.loadEligibleAccount(principalAccountId);
+    const scope = quotaContext.getStore();
+    if (scope) scope.manual = true;
     return await this.adminService.proposeOrgChange(context, account, input);
   }
 
@@ -1123,6 +1134,12 @@ export class AgentWriteCapabilityService {
       tableId,
       printTemplateUID,
     );
+    const operation = findAgentOperation(AGENT_GATEWAY_TOOL.RENDER_PRINT_PDF);
+    const confirmation = operation
+      ? resolveAgentOperationConfirmation(operation, context.approvalMode)
+      : "workbench";
+    const scope = quotaContext.getStore();
+    if (scope) scope.manual = confirmation !== "policy";
     const created = await this.proposalService.create({
       tokenId: context.tokenId,
       traceId: context.traceId,
@@ -1153,10 +1170,6 @@ export class AgentWriteCapabilityService {
       approvalMode: context.approvalMode,
     });
     if (created.reused) return created;
-    const operation = findAgentOperation(AGENT_GATEWAY_TOOL.RENDER_PRINT_PDF);
-    const confirmation = operation
-      ? resolveAgentOperationConfirmation(operation, context.approvalMode)
-      : "workbench";
     if (confirmation !== "policy") return created;
     const executed = await this.confirmManagedProposal(created.proposal, account, "print", "policy");
     return { proposal: executed.proposal, reused: created.reused };
@@ -1199,8 +1212,6 @@ export class AgentWriteCapabilityService {
     const account = await this.employeeAccess.loadEligibleAccount(
       normalizeText(context.principalAccountId),
     );
-    const created = await this.taskService.propose(context, account, input);
-    if (created.reused) return created;
     const operation = findAgentOperation(
       AGENT_GATEWAY_TOOL.PROPOSE_TASK_DECISION,
       AGENT_WRITE_ACTION.TASK_DECIDE,
@@ -1208,6 +1219,10 @@ export class AgentWriteCapabilityService {
     const confirmation = operation
       ? resolveAgentOperationConfirmation(operation, context.approvalMode)
       : "workbench";
+    const scope = quotaContext.getStore();
+    if (scope) scope.manual = confirmation !== "policy";
+    const created = await this.taskService.propose(context, account, input);
+    if (created.reused) return created;
     if (confirmation !== "policy") return created;
     const executed = await this.confirmManagedProposal(created.proposal, account, "task", "policy");
     return { proposal: executed.proposal, reused: created.reused };

@@ -521,7 +521,7 @@ export async function removeNocodeRuntimeState(nocodesDir: string, nocodeId: str
   await removeRuntimeState(nocodeDir);
 }
 
-export async function writeNocodeBody(nocodeDir: string, nocodeBody: NocodeBody) {
+export async function writeNocodeBody(nocodeDir: string, nocodeBody: NocodeBody, version?: string) {
   normalizeNocodeBodySystemFields(nocodeBody);
   const jsonDir = join(nocodeDir, "main.json");
   const id = basename(nocodeDir);
@@ -535,7 +535,7 @@ export async function writeNocodeBody(nocodeDir: string, nocodeBody: NocodeBody)
     await rename(jsonDir, oldJsonDir);
   }
 
-  nocodeBody.sign = createMainVersion();
+  nocodeBody.sign = version || createMainVersion();
   nocodeBody.license = "Community";
   const content = serializeNocodeBody(nocodeBody);
 
@@ -585,12 +585,12 @@ export function clearNocodeBodyCache(nocodeDir: string) {
   nocodeBodyCache.delete(nocodeDir);
 }
 
-export async function saveNocodeBody(nocodesDir: string, nocodeId: string, nocodeBody: NocodeBody) {
+export async function saveNocodeBody(nocodesDir: string, nocodeId: string, nocodeBody: NocodeBody, version?: string) {
   const nocodeDir = join(nocodesDir, nocodeId);
   try {
     // 这里先保存 nocodeBody， 防止nocodeBody没保存成功，而出现projectMeta却修改成功 的情况
     await migrateLegacyRuntimeState(nocodeDir, nocodeBody);
-    const sign = await writeNocodeBody(nocodeDir, stripRuntimeStateFromNocodeBody(nocodeBody));
+    const sign = await writeNocodeBody(nocodeDir, stripRuntimeStateFromNocodeBody(nocodeBody), version);
     SignContext.set(sign);
     return sign
   } catch (err) {

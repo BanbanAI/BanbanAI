@@ -18,6 +18,7 @@ import {
   AgentAuthorizationCode,
   AgentClient,
   AgentDelegationGrant,
+  AgentQuotaReceipt,
   AgentRun,
   AgentSession,
   AgentToken,
@@ -188,8 +189,15 @@ export class AgentRetentionService implements OnApplicationBootstrap, OnApplicat
       limit: AGENT_GATEWAY_RETENTION_BATCH_SIZE,
     });
     if (!rows.length) return 0;
-    if (this.dryRun) return rows.length;
-    return repository.nativeDelete({ id: { $in: rows.map(row => row.id) } } as FilterQuery<AnyEntity>);
+    let ids = rows.map(row => row.id);
+    if (entity === AgentWriteProposal || entity === AgentRun || entity === AgentAudit) {
+      const field = entity === AgentWriteProposal ? "proposalId" : entity === AgentRun ? "runId" : "auditId";
+      const pending = await em.find(AgentQuotaReceipt, { acknowledged: false, [field]: { $in: ids } });
+      const protectedIds = new Set(pending.map(row => row[field]));
+      ids = ids.filter(id => !protectedIds.has(id));
+    }
+    if (this.dryRun || !ids.length) return ids.length;
+    return repository.nativeDelete({ id: { $in: ids } } as FilterQuery<AnyEntity>);
   }
 
   private async deleteRevokedClients(em: EntityManager, cutoff: number): Promise<number> {

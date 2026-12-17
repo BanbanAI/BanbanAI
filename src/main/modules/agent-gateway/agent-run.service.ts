@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { EntityManager, FilterQuery } from "@mikro-orm/core";
+import { bindQuota, completeAttempt } from "./agent-quota-receipts";
 import AsyncLock from "async-lock";
 import { createHash } from "crypto";
 import {
@@ -25,7 +26,7 @@ import {
 } from "@common/types/agentGateway";
 import { AGENT_GATEWAY_IDEMPOTENCY_KEY_MAX_LENGTH } from "./agent-gateway.constants";
 import { AgentGatewayError } from "./agent-gateway.error";
-import { AgentRun } from "./entities";
+import { AgentQuotaReceipt, AgentRun } from "./entities";
 
 export type CreateAgentRunResult = {
   run: AgentRun;
@@ -71,6 +72,7 @@ export class AgentRunService {
     retryOfRunId?: string;
     appId?: string;
     operation?: "create" | "update";
+    updateCheckpoints?: Record<string, unknown>;
     normalizedPlan?: Record<string, unknown> | null;
     now?: number;
   }): Promise<CreateAgentRunResult> {
@@ -120,10 +122,17 @@ export class AgentRunService {
         );
       }
       if (decision.action === "reuse" && existing) {
+        await bindQuota(this.entityManager, { run: existing }, true);
         return { run: existing, reused: true, retried: false };
       }
       if (decision.action === "retry" && existing) {
+        const pending = await this.entityManager.findOne(AgentQuotaReceipt, {
+          runId: existing.id, attempt: existing.attempt, outcome: "",
+        });
+        if (pending) throw new AgentGatewayError("RUN_STATE_INVALID", "上一尝试的业务效果待核对，暂不能重试。");
         this.resetRunForRetry(existing, now);
+        if (input.updateCheckpoints) Object.assign(existing.objectCheckpoints, input.updateCheckpoints);
+        await bindQuota(this.entityManager, { run: existing }, false);
         await this.getRepository().flush();
         return { run: existing, reused: false, retried: true };
       }
@@ -152,12 +161,13 @@ export class AgentRunService {
       run.currentStep = AGENT_RUN_STATUS.VALIDATING;
       run.normalizedPlan = input.normalizedPlan || null;
       run.objectCheckpoints = input.operation === "update"
-        ? { operation: "update" }
+        ? { operation: "update", ...input.updateCheckpoints }
         : { failOnWarning: input.failOnWarning !== false };
       run.createdAt = now;
       run.updatedAt = now;
 
       try {
+        await bindQuota(this.entityManager, { run }, false);
         await this.getRepository().persistAndFlush(run);
         return { run, reused: false, retried: false };
       } catch (error) {
@@ -184,6 +194,7 @@ export class AgentRunService {
             { details: { runId: raced.id, idempotencyKey } },
           );
         }
+        await bindQuota(this.entityManager.fork(), { run: raced }, true);
         return { run: raced, reused: true, retried: false };
       }
     });
@@ -575,6 +586,7 @@ export class AgentRunService {
     if (isAgentRunTerminalStatus(status)) {
       run.completedAt = now;
       this.finishCurrentAttempt(run, status, patch.error, now);
+      await completeAttempt(this.entityManager, run);
     }
     await this.getRepository().flush();
     return run;
@@ -647,6 +659,7 @@ export class AgentRunService {
     run.updatedAt = now;
     run.completedAt = now;
     this.finishCurrentAttempt(run, AGENT_RUN_STATUS.FAILED, error, now);
+    await completeAttempt(this.entityManager, run);
     await this.getRepository().flush();
     return run;
   }
@@ -660,6 +673,7 @@ export class AgentRunService {
     run.updatedAt = now;
     run.completedAt = now;
     this.finishCurrentAttempt(run, AGENT_RUN_STATUS.CANCELLED, null, now);
+    await completeAttempt(this.entityManager, run);
     await this.getRepository().flush();
     return run;
   }

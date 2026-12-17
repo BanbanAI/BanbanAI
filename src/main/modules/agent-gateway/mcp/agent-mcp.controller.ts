@@ -26,6 +26,7 @@ export class AgentMcpController {
 
     try {
       const result = await this.daemon.request("mcp.handle", {
+        authorization: req.headers.authorization,
         context,
         message: body,
         ip: req.ip || "",

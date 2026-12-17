@@ -22,6 +22,9 @@ const isVenRequest = (req: Request): boolean => {
 };
 
 
+export const isLocalGatewayRequest = (req: Request) => isVenRequest(req)
+  || /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(firstValue(req.headers["x-forwarded-host"]) || req.get("host") || "");
+
 const getVenWorkbenchBaseUrl = (): string | undefined => {
   try {
     const started = getElectronServerLifecycle()?.getStartedServer?.();

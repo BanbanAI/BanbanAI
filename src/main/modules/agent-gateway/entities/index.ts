@@ -4,6 +4,7 @@ export * from "./agent-delegation-grant.entity";
 export * from "./agent-token.entity";
 export * from "./agent-authorization-code.entity";
 export * from "./agent-run.entity";
+export * from "./agent-quota-receipt.entity";
 export * from "./agent-audit.entity";
 export * from "./agent-app-binding.entity";
 export * from "./agent-write-proposal.entity";

@@ -75,6 +75,8 @@ export async function initServer(options: ServerLaunchConfig): Promise<{ app: Ne
   const rootModule = AppModule.register(importModules);
   const expressApp = createExpressApp();
   const app = await NestFactory.create<NestExpressApplication>(rootModule, new ExternalServerAdapter(expressApp), {
+    // Electron 中由启动入口处理初始化异常，避免继续使用未完成注入的服务。
+    abortOnError: !process.versions.electron,
     bufferLogs: true,
     bodyParser: false,
   });

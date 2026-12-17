@@ -15,6 +15,10 @@
             <div class="section">
               <div class="section-title">{{ $t('workbenchHomeAgentGateway.serviceTitle') }}</div>
               <el-form label-width="120px" label-position="left" class="config-form">
+                <el-form-item :label="$t('workbenchHomeAgentGateway.agentService')">
+                  <el-switch v-model="configForm.enabled" :loading="saving" @change="value => saveSwitch('enabled', Boolean(value))" />
+                  <span v-if="config?.agentError" class="status-text">{{ config.agentError }}</span>
+                </el-form-item>
                 <el-form-item :label="$t('workbenchHomeAgentGateway.employeeAccess')">
                   <el-switch
                     v-model="configForm.employeeAccessEnabled"
@@ -205,6 +209,8 @@ import { AGENT_TOOL_GROUPS, AGENT_TOOL_LABEL_MAP } from './agentToolOptions';
 import type { AgentGatewayConnectionClient } from './agentGatewayClientProfiles';
 
 type GatewayConfig = {
+  enabled: boolean;
+  agentError?: string;
   employeeAccessEnabled: boolean;
   employeeWriteEnabled: boolean;
   agentEmployeeBuildEnabled: boolean;
@@ -261,6 +267,7 @@ const WRITE_PROPOSAL_TTL_HOURS_STEP = 0.5;
 
 const config = ref<GatewayConfig | null>(null);
 const configForm = reactive({
+  enabled: true,
   employeeAccessEnabled: false,
   employeeWriteEnabled: true,
   maxWriteProposalsPerHour: 100,
@@ -422,6 +429,7 @@ function applyWriteProposalTtlHours() {
 
 function applyConfigToForm(data: GatewayConfig) {
   config.value = data;
+  configForm.enabled = data.enabled !== false;
   configForm.employeeAccessEnabled = data.employeeAccessEnabled;
   configForm.employeeWriteEnabled = data.employeeWriteEnabled;
   configForm.maxWriteProposalsPerHour = data.maxWriteProposalsPerHour;
@@ -477,6 +485,7 @@ async function refreshActiveSection() {
 }
 
 type SwitchKey =
+  | 'enabled'
   | 'employeeAccessEnabled'
   | 'employeeWriteEnabled'
   | 'agentEmployeeBuildEnabled'
