@@ -168,6 +168,7 @@
     "chardet": "^1.4.0",
     "check-disk-space": "^3.4.0",
     "chinese-days": "1.5.9",
+    "compression": "^1.8.1",
     "conf": "^10.1.2",
     "dayjs": "^1.11.2",
     "docx-merger": "^1.2.2",
