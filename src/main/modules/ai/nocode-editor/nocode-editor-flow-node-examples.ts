@@ -435,7 +435,7 @@ const approvalExample: NocodeEditorFlowNodeExample = {
       exampleValue: '<admin_user_id>',
     },
     approverSameAsSubmitter: {
-      description: '审批人与提交人为同一人时的处理方式, 提交人自己审批: self, 转交给部门负责人审批: department-manager, 自动跳过: auto-skip',
+      description: '审批人与提交人为同一人时的处理方式, 提交人自己审批: self, 转交给部门主管审批: department-manager, 自动跳过: auto-skip',
       type: 'string',
       requiredWhen: '必填',
       exampleValue: 'self',
