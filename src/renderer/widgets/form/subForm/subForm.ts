@@ -188,6 +188,7 @@ export class SubForm extends AbstractSubForm implements RelatedData {
   private _runtimeVersion = ref(0);
   private _runtimeStoreStop: (() => boolean) | undefined;
   private _runtimeExternalFormulaStop: (() => void) | undefined;
+  private _runtimeMemberFillStop: (() => void) | undefined;
   private _runtimeExternalFormulaRun = createCoalescedDataFillRunner(async () => {
     const runtime = this._runtime;
     if (!runtime) return;
@@ -2217,6 +2218,89 @@ export class SubForm extends AbstractSubForm implements RelatedData {
     this._runtimeExternalFormulaStop = stop;
   }
 
+  private getRuntimeMemberFillBindings() {
+    const bindings: Array<{ fieldId: string; multiple: boolean; source: FormElement }> = [];
+    for (const child of this.children) {
+      if (child.type !== FormWidgetType.MEMBER_SELECT) continue;
+      if (child.getOption("auto-fill") !== "fill") continue;
+      const fillField = child.getOption<string>("fill-field");
+      if (!fillField || typeof fillField !== "string") continue;
+      const source = (this.topForm?.getChildElement(fillField)
+        ?? (this.topForm?.container?.getChildWidgets(true) as FormElement[] | undefined)?.find(widget => widget.uid === fillField)) as FormElement | undefined;
+      if (!source || source.type !== FormWidgetType.MEMBER_SELECT) continue;
+      const fieldId = child.fieldId || this.getSubWidgetFieldId(child) || child.uid;
+      if (!fieldId) continue;
+      bindings.push({ fieldId, multiple: child.getOption("multiple-select") === "multiple", source });
+    }
+    return bindings;
+  }
+
+  private resolveRuntimeMemberFillValues() {
+    const values: Record<string, string[]> = {};
+    for (const binding of this.getRuntimeMemberFillBindings()) {
+      const sourceValue = binding.source.inputValue;
+      const ids = Array.isArray(sourceValue)
+        ? [...new Set(sourceValue.filter((id: unknown) => typeof id === "string" && id !== ""))] as string[]
+        : [];
+      values[binding.fieldId] = binding.multiple ? ids : ids.slice(0, 1);
+    }
+    return values;
+  }
+
+  private applyRuntimeMemberFillToRows(rows: Record<string, any>[]) {
+    if (!rows.length) return;
+    const values = this.resolveRuntimeMemberFillValues();
+    const fieldIds = Object.keys(values);
+    if (!fieldIds.length) return;
+    for (const row of rows) {
+      for (const fieldId of fieldIds) {
+        const value = values[fieldId];
+        if (!value.length && isEmpty(row[fieldId])) continue;
+        if (equals(row[fieldId], value)) continue;
+        row[fieldId] = deepClone(value);
+      }
+    }
+  }
+
+  private watchRuntimeMemberAutoFill() {
+    this._runtimeMemberFillStop?.();
+    this._runtimeMemberFillStop = undefined;
+    const bindings = this.getRuntimeMemberFillBindings();
+    if (!bindings.length || !this._runtime) return;
+    const stop = watch(
+      () => JSON.stringify(bindings.map(binding => binding.source.inputValue ?? null)),
+      () => { void this.syncRuntimeMemberFillRows(); },
+      { flush: "post" },
+    );
+    this._runtimeMemberFillStop = stop;
+  }
+
+  private async syncRuntimeMemberFillRows() {
+    const runtime = this._runtime;
+    if (!runtime) return;
+    await this.enqueueRuntimeMutation(async () => {
+      if (this._runtime !== runtime) return;
+      const values = this.resolveRuntimeMemberFillValues();
+      const fieldIds = Object.keys(values);
+      if (!fieldIds.length) return;
+      const patches: Array<{ rowId: string; values: Record<string, unknown> }> = [];
+      for (const rowId of runtime.store.rowIds) {
+        const row = runtime.store.getRow(rowId);
+        if (!row) continue;
+        const patch: Record<string, unknown> = {};
+        for (const fieldId of fieldIds) {
+          const value = values[fieldId];
+          if (!value.length && isEmpty(row.data[fieldId])) continue;
+          if (equals(row.data[fieldId], value)) continue;
+          patch[fieldId] = deepClone(value);
+        }
+        if (Object.keys(patch).length) patches.push({ rowId, values: patch });
+      }
+      if (!patches.length) return;
+      await runtime.patchRows(patches, "linkage");
+    });
+  }
+
   /**
    * Return rows currently held by a form/subform before they are submitted.
    * Linkage fill must be able to use these rows because getTableData only
@@ -2741,6 +2825,7 @@ export class SubForm extends AbstractSubForm implements RelatedData {
       if (!row[UUID]) row[UUID] = unique();
     }
     this.applyRowFieldDefaults(rows as Record<string, any>[]);
+    this.applyRuntimeMemberFillToRows(rows as Record<string, any>[]);
     this.sanitizeDateRangeRowValues(rows as Record<string, unknown>[]);
     const runtime = this.getOrCreateRuntime(rows as Record<string, any>[]);
     this._runtimeInitialRowsReady = this.enqueueRuntimeMutation(async () => {
@@ -3041,6 +3126,7 @@ export class SubForm extends AbstractSubForm implements RelatedData {
     const serialNumberTask = this.ensureSubSerialNumberFields(row);
 
     (this as any).applyManualAddRowDefaults?.(row);
+    this.applyRuntimeMemberFillToRows([row]);
 
     if (this.hasRuntime && this._runtime) {
       const insertIndex = index === undefined ? this._rows.value.length : index;
@@ -3147,6 +3233,7 @@ export class SubForm extends AbstractSubForm implements RelatedData {
       (this as any).applyManualAddRowDefaults?.(row);
       return row;
     });
+    this.applyRuntimeMemberFillToRows(nextRows);
     this.sanitizeDateRangeRowValues(nextRows);
     await Promise.all(nextRows.map(row => this.ensureSubSerialNumberFields(row)));
 
@@ -3468,6 +3555,7 @@ export class SubForm extends AbstractSubForm implements RelatedData {
       });
       this._runtimeActive.value = true;
       this.watchRuntimeExternalFormulaDependencies(schema.externalDependencies);
+      this.watchRuntimeMemberAutoFill();
     }
     return this._runtime;
   }
@@ -3706,6 +3794,8 @@ export class SubForm extends AbstractSubForm implements RelatedData {
     this._runtimeStoreStop = undefined;
     this._runtimeExternalFormulaStop?.();
     this._runtimeExternalFormulaStop = undefined;
+    this._runtimeMemberFillStop?.();
+    this._runtimeMemberFillStop = undefined;
     this._runtimeDataFillOptions.clear();
     this._runtime?.dispose();
     this._runtimeRelatedDataService?.dispose();
