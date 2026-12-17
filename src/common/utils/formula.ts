@@ -2079,11 +2079,13 @@ mathjs.import({
     }
   },
   "TRIM": function (text) {
+    if (Array.isArray(text)) {
+      return text.map(item => typeof item === 'string' ? item.trim() : item);
+    }
     if (typeof text === 'string') {
       return text.trim();
-    } else {
-      return null;
     }
+    return null;
   },
   "UNION": function (...args) {
     if (args.length === 0) {
