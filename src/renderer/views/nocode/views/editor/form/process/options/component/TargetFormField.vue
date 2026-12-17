@@ -54,6 +54,7 @@
               :class="{ lost: !isTargetFieldValid(field.fieldUID) }"
               :no-data-text="$t('TargetFormField.noField')"
               :placeholder="$t('TargetFormField.selectField')"
+              :persistent="false"
               @change="handleTargetFieldChange(field)"
             >
               <el-option
@@ -80,6 +81,7 @@
           v-model="field.type"
           @change="field.value = null"
           :disabled="isFillTypeDisabled(field)"
+          :persistent="false"
         >
           <slot name="fillType" :field="field">
             <template v-for="value,key in TargetFieldFillType" :key="key">
@@ -215,6 +217,7 @@
               filterable
               :class="{ lost: !!getInvalidDataOwnerFieldOption(field.value) }"
               :placeholder="$t('TargetFormField.selectField')"
+              :persistent="false"
             >
               <el-option
                 v-for="item in getDataOwnerFieldSelectOptions(field.value)"
@@ -844,7 +847,13 @@ const getFieldOption = (table: Table, parent?: FormTreeOption, filter?: (field: 
   })
 }
 
+let formSelectOptionsCache = new WeakMap<object, { lang: string; fieldUID?: string | null; options: FormSelectGroupOption[] }>()
+
 const getFormSelectOptions = (field: TargetFieldFillRule) => {
+  const cached = formSelectOptionsCache.get(field)
+  if (cached && cached.lang === i18next.language && cached.fieldUID === field.fieldUID) {
+    return cached.options
+  }
   const groups: FormSelectGroupOption[] = (props.defaultTables || [table.value])?.map(t => {
     return {
       label: t['label'] || `${i18next.t('TargetFormField.currentForm')}-${i18next.t('TargetFormField.thisData')}`,
@@ -865,6 +874,7 @@ const getFormSelectOptions = (field: TargetFieldFillRule) => {
       }
     })
   })
+  formSelectOptionsCache.set(field, { lang: i18next.language, fieldUID: field.fieldUID, options: groups })
   return groups;
 }
 const conditionFuncInfoMap = reactive(new Map())
@@ -1244,6 +1254,10 @@ const getFieldAlias = (fieldUID) => {
     return i18next.t('TargetFormField.fieldDeleted')
   }
 }
+
+watch([defaultTables, sourceTablesLocal, tables], () => {
+  formSelectOptionsCache = new WeakMap()
+})
 
 watch(() => props.tableUID, () => {
   updateTargetFields();
