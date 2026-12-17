@@ -38,6 +38,7 @@ import { extendConnectionsWithTableAggregateFields, mergeBucketsWithTableAggrega
 import { buildMainAndSubSearchCondition, buildSubTableDisplaySearchCondition } from "./search-filter";
 import type { FormDataFindFilterNode, FormDataFindResponse } from "@common/types/form-data-find";
 import { combineFormDataFindFilters, convertWhereConditionToFormDataFindFilter, isFormDataFindCapabilityError, normalizeFormDataFindResponse } from "./form-data-find";
+import { findIdByFormula, getFormulaStr } from "@common/utils/formula";
 
 export type Column = {
   uid: FieldUID,
@@ -1335,9 +1336,12 @@ export class Table implements RelatedData {
     appendConditionFields(this.tableProps.preFilterRule?.conditions);
     (this.tableProps.preViewFilterRules || []).forEach(rule => appendConditionFields(rule?.conditions));
     appendConditionFields(this.searchValue);
-    const fields = table.fields
-      .filter(field => !hidden.has(field.uid) || required.has(field.uid) || isSystemField(field))
-      .map(field => field.uid);
+    const visibleFields = table.fields
+      .filter(field => !hidden.has(field.uid) || required.has(field.uid) || isSystemField(field));
+    const fields = Array.from(new Set([
+      ...visibleFields.map(field => field.uid),
+      ...this.collectFormulaDependencyFieldUIDs(table, visibleFields.map(field => field.uid)),
+    ]));
     const subForms: Record<FieldUID, FieldUID[]> = {};
     const requestedSubTableFieldUIDs = new Set(this.getRequestedSubTableFieldUIDs());
     for (const parentFieldUID of this._subTableUIDs.keys()) {
@@ -1349,12 +1353,41 @@ export class Table implements RelatedData {
       const subTableUID = this._subTableUIDs.get(parentFieldUID)?.[1];
       const subTable = subTableUID ? this.getTable(subTableUID) : undefined;
       if (!subTable) continue;
-      const subFields = subTable.fields
-        .filter(field => !hidden.has(field.uid) || required.has(field.uid) || isSystemField(field))
-        .map(field => field.uid);
+      const visibleSubFields = subTable.fields
+        .filter(field => !hidden.has(field.uid) || required.has(field.uid) || isSystemField(field));
+      const subFields = Array.from(new Set([
+        ...visibleSubFields.map(field => field.uid),
+        ...this.collectFormulaDependencyFieldUIDs(subTable, visibleSubFields.map(field => field.uid)),
+      ]));
       if (subFields.length) subForms[parentFieldUID] = subFields;
     }
     return { fields, ...(Object.keys(subForms).length ? { subForms } : {}) };
+  }
+
+  private collectFormulaDependencyFieldUIDs(table: _Table | undefined, includedFieldUIDs: FieldUID[]) {
+    if (!table) return new Set<FieldUID>();
+
+    const includedFieldUIDSet = new Set(includedFieldUIDs);
+    const dependencyFieldUIDs = new Set<FieldUID>();
+    const pendingFieldUIDs = [...includedFieldUIDs];
+
+    while (pendingFieldUIDs.length) {
+      const fieldUID = pendingFieldUIDs.shift();
+      const field = table.fields.find(item => item.uid === fieldUID);
+      const extra = field?.meta?.extra;
+      if (!extra || extra.widgetType !== "widget.form.autoCompute" || extra.computeType !== "formula") continue;
+
+      for (const id of findIdByFormula(getFormulaStr(extra.formula))) {
+        const referencedId = id.split(".").at(-1);
+        const referencedField = table.fields.find(item => item.uid === referencedId || item.meta?.uid === referencedId);
+        if (!referencedField || includedFieldUIDSet.has(referencedField.uid)) continue;
+        includedFieldUIDSet.add(referencedField.uid);
+        dependencyFieldUIDs.add(referencedField.uid);
+        pendingFieldUIDs.push(referencedField.uid);
+      }
+    }
+
+    return dependencyFieldUIDs;
   }
 
   private applyFindResponse(response: FormDataFindResponse) {
