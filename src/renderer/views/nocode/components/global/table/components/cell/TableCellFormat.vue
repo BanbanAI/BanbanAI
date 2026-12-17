@@ -595,7 +595,7 @@ if (subType.value === 'autoCompute') {
     if (subType.value !== 'autoCompute') return;
     const { isNumber, decimalPlaces, aggregateType, otherTableFieldUID, dataFilter, computeType, formula } = extra.value;
     const currentRow = props.params.tableUID === props.widget.formTableUID && props.row?.[props.widget.rowKey]
-      ? props.widget.getRow(props.row[props.widget.rowKey])
+      ? props.widget.getRow(props.row[props.widget.rowKey], props.row)
       : props.row;
     const currentTableFields = props.widget.getTable(props.params.tableUID)?.fields || [];
     if (computeType === 'formula') {

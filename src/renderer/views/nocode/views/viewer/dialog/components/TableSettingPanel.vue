@@ -51,6 +51,7 @@ import type { FieldUID, Table as ProjectTable } from '@common/types/project'
 import { ElMessage, ElMessageBox } from 'element-plus';
 import axios from "axios";
 import { Events } from '../../main/formDataViewerEmitter';
+import { enqueueNocodeMutation, enqueueNocodeTocSave, getNocodeTocSaveQueueKey } from '../../main/nocodeTocSave';
 import { Column } from '../../../../components/global/table/table';
 import { equals, isEmpty } from '@common/utils/object';
 import { cloneDeep } from 'lodash';
@@ -473,53 +474,72 @@ const confirmCloseIfNeeded = async () => {
 
 const saveTabData = async (data = nocode.value.body.views[props.table.uid]) => {
   if (!checkNocodeSyncBeforeRequest(nocodeSignIsLatest)) return false;
-  return await axios
-    .post("/project/save-nocode-toc", {
-      nocodeId: toRaw(nocode.value.meta.id),
-      tableId: props.table.uid,
-      data,
-    }, {
-      headers: {
-        'x-sign': nocode.value.body.sign,
-      },
-    })
-    .then(({ headers }) => {
+  const nocodeId = toRaw(nocode.value.meta.id);
+  const tableId = props.table.uid;
+  const sign = nocode.value.body.sign;
+  const nextViews = cloneDeep(data);
+  const previousViews = cloneDeep(nocode.value.body.views?.[tableId] || []);
+  nocode.value.body.views[tableId] = nextViews;
+  const restoreIfUnchanged = () => {
+    if (equals(nocode.value.body.views?.[tableId], nextViews)) {
+      nocode.value.body.views[tableId] = previousViews;
+    }
+  };
+  return await enqueueNocodeTocSave(getNocodeTocSaveQueueKey(nocodeId), sign, async (currentSign) => {
+    try {
+      const { headers } = await axios.post("/project/save-nocode-toc", {
+        nocodeId,
+        tableId,
+        data: cloneDeep(nocode.value.body.views?.[tableId] || []),
+      }, {
+        headers: {
+          'x-sign': currentSign,
+        },
+      });
       const mainSign = Array.isArray(headers?.['x-sign']) ? headers['x-sign'][0] : headers?.['x-sign'];
       if (mainSign) {
         nocode.value.body.sign = mainSign;
       }
-      return true;
-    })
-    .catch((err) => {
-      if (handleNocodeSyncConflictError(err, nocodeSignIsLatest)) return false;
-      ElMessage.error(err.message);
-      return false;
-    });
+      return { value: true, sign: mainSign };
+    } catch (err: unknown) {
+      if (handleNocodeSyncConflictError(err, nocodeSignIsLatest)) {
+        restoreIfUnchanged();
+        return { value: false, abort: true };
+      }
+      restoreIfUnchanged();
+      ElMessage.error(err instanceof Error ? err.message : String(err));
+      return { value: false };
+    }
+  });
 };
 const saveOperationPermissions = async (permissions: OperationPermission) => {
   if (!checkNocodeSyncBeforeRequest(nocodeSignIsLatest)) return false;
-  return await axios
-    .post("/project/save-nocode-permissions", {
-      nocodeId: toRaw(nocode.value.meta.id),
-      permissions,
-      permissionType: "operation",
-    }, {
-      headers: {
-        'x-sign': nocode.value.body.sign,
-      },
-    })
-    .then(({ headers }) => {
-      const mainSign = Array.isArray(headers?.['x-sign']) ? headers['x-sign'][0] : headers?.['x-sign'];
-      if (mainSign) {
-        nocode.value.body.sign = mainSign;
+  return await enqueueNocodeMutation(
+    getNocodeTocSaveQueueKey(toRaw(nocode.value.meta.id)),
+    nocode.value.body.sign,
+    async (currentSign) => {
+      try {
+        const { headers } = await axios.post("/project/save-nocode-permissions", {
+          nocodeId: toRaw(nocode.value.meta.id),
+          permissions,
+          permissionType: "operation",
+        }, {
+          headers: {
+            'x-sign': currentSign,
+          },
+        });
+        const mainSign = Array.isArray(headers?.['x-sign']) ? headers['x-sign'][0] : headers?.['x-sign'];
+        if (mainSign) {
+          nocode.value.body.sign = mainSign;
+        }
+        return { value: true, sign: mainSign };
+      } catch (err: unknown) {
+        if (handleNocodeSyncConflictError(err, nocodeSignIsLatest)) return { value: false, abort: true };
+        ElMessage.error(err instanceof Error ? err.message : String(err));
+        return { value: false };
       }
-      return true;
-    })
-    .catch((err) => {
-      if (handleNocodeSyncConflictError(err, nocodeSignIsLatest)) return false;
-      ElMessage.error(err.message);
-      return false;
-    });
+    },
+  );
 };
 
 // 数据恢复原来

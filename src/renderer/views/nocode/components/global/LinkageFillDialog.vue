@@ -848,6 +848,9 @@ const handleFieldTypeChange = async (condition) => {
   } else {
     condition.fixedValue = "";
   }
+  if (condition.type === FormConditionValueType.CUSTOM) {
+    condition.value = null;
+  }
   isChangeOptions.value = !isChangeOptions.value;
 }
 

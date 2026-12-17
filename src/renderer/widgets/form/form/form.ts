@@ -624,6 +624,7 @@ export class Form extends AbstractForm {
         // 收集所有条件字段的值
         return {
           value:rule.conditions.reduce<Record<string, any>>((prev, item) => {
+            if (item.type === FormConditionValueType.CUSTOM) return prev;
             prev[item.id] = this.getFieldsFillValue(item.value);
             // 根据关联表单的数据进行筛选
             if (item.comparisonOfForm && item.comparisonOfForm === SelectIdOfForm.LINKAGE) {
@@ -643,6 +644,7 @@ export class Form extends AbstractForm {
           }, {}),
           trigger: this.forceWatch.value,
           lastChangeTime: rule.conditions.reduce<Record<string, any>>((prev, item) => {
+            if (item.type === FormConditionValueType.CUSTOM) return prev;
             const lastChangeTime = this.getFieldsFillLastChangeTime(item.value);
             if (!lastChangeTime) return prev;
             prev[item.id] = lastChangeTime;
@@ -809,7 +811,7 @@ export class Form extends AbstractForm {
 
     const widget = this.getChildElement(item.fillWidget);
     if (!widget) return;
-    if(rows.length === 0 && !skipClearOnEmpty) {
+    if(rows.length === 0 && !skipClearOnEmpty && !widget.isEmpty()) {
       widget.clearValue();
     };
     if (skipClearOnEmpty && isSubForm(widget)) {
@@ -969,8 +971,10 @@ export class Form extends AbstractForm {
       widget.onFillData(data);
     } else {
       if (skipClearOnEmpty) return;
-      const value = rows?.[0]?.[item.linkageField];
-      widget.trySetInputValue(this.normalizeLinkageFillValue(widget, value));
+      const value = this.normalizeLinkageFillValue(widget, rows?.[0]?.[item.linkageField]);
+      if (!equals(widget.inputValue ?? null, value ?? null)) {
+        widget.trySetInputValue(value);
+      }
     }
   }
 

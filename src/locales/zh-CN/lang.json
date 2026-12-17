@@ -2450,6 +2450,8 @@
     "docView": "文档视图",
     "categoryView": "分类视图",
     "albumView": "画册视图",
+    "ganttView": "甘特图视图",
+    "hierarchyView": "层级视图",
     "view": "查看",
     "permissionRange": "权限范围:",
     "allViewMember": "可查看应用的全部成员",
@@ -3627,10 +3629,10 @@
     "cancelText": "取消"
   },
   "WorkbenchAiNavBatchDropdown": {
-    "deleteUnshared": "删除未分享对话",
+    "deleteUnshared": "删除全部对话",
     "showAllConversations": "显示全部对话",
-    "deleteUnsharedTitle": "删除未分享对话",
-    "deleteUnsharedTip": "将删除所有未分享对话，已分享对话会保留，删除后不可恢复",
+    "deleteUnsharedTitle": "删除全部对话",
+    "deleteUnsharedTip": "将删除全部对话，删除后不可恢复，请谨慎操作",
     "deleteUnsharedConfirm": "删除",
     "showAllTitle": "显示全部对话",
     "showAllTip": "将把所有已隐藏对话重新显示到列表中。",
@@ -4920,7 +4922,7 @@
     "confirmAndRestart": "确认并重启",
     "migrationSuccessText": "迁移成功",
     "migrationFailedText": "迁移失败",
-    "folderPathInvalid": "将数据存储路径设在软件安装目录内会导致数据丢失，请重新选择！",
+    "folderPathInvalid": "所选路径「{{path}}」位于软件安装目录「{{installPath}}」内，软件升级或卸载会导致数据丢失，请重新选择！",
     "loadingTip": "当前状态下不允许关闭弹窗"
   },
   "StorageSetting": {
@@ -5403,13 +5405,147 @@
     "docView": "文档视图",
     "categoryView": "分类视图",
     "albumView": "画册视图",
+    "ganttView": "甘特图视图",
+    "hierarchyView": "层级视图",
     "form": "表单",
     "dataTable": "数据管理表",
     "renameSuccess": "重命名成功！",
     "copy": "(副本",
     "warnReminderText": "【温馨提示】直接修改和批量修改单元格的数据不会触发流程，通过添加、导入及编辑单条数据可以触发流程！",
     "viewSort": "视图排序",
-    "viewPermission": "视图权限"
+    "viewPermission": "视图权限",
+    "saveFailed": "保存失败"
+  },
+  "GanttSettingPanel": {
+    "viewName": "视图名称",
+    "fieldManagement": "字段管理",
+    "viewSettings": "视图设置",
+    "displayFields": "显示字段",
+    "addDisplayField": "添加显示字段",
+    "removeDisplayField": "移除显示字段",
+    "noAvailableFields": "暂无可添加字段",
+    "dataSource": "甘特数据来源",
+    "mainTable": "主表",
+    "startDate": "开始时间",
+    "endDate": "结束时间",
+    "progress": "进度",
+    "dataLabel": "数据标签",
+    "taskBarLabel": "任务条标签",
+    "group": "分组",
+    "groupFields": "默认分组字段",
+    "addGroupField": "添加分组字段",
+    "maxGroupFields": "最多添加 3 个分组字段",
+    "removeGroupField": "移除分组字段",
+    "zoom": "缩放",
+    "defaultZoom": "默认时间刻度",
+    "day": "日",
+    "week": "周",
+    "month": "月",
+    "quarter": "季",
+    "year": "年",
+    "color": "配色",
+    "colorStyle": "配色样式",
+    "uniformColor": "统一配色",
+    "fieldColor": "跟随字段配色",
+    "colorField": "配色字段",
+    "selectField": "请选择字段",
+    "display-fields-required": "请选择显示字段",
+    "mixed-subforms": "字段来源不一致",
+    "time-fields-required": "请选择开始和结束日期",
+    "time-fields-must-differ": "开始和结束日期不能相同",
+    "time-fields-invalid": "日期字段无效",
+    "field-source-mismatch": "字段来源不一致",
+    "progress-field-invalid": "进度字段必须为数字字段",
+    "group-field-invalid": "所选字段不支持分组",
+    "color-field-required": "请选择配色字段",
+    "color-field-invalid": "配色字段必须开启选项颜色",
+    "invalidConfig": "甘特图配置无效",
+    "isSave": "当前设置内容有修改，是否保存？",
+    "tips": "提示",
+    "save": "保存",
+    "notSaveText": "不保存",
+    "saveSuccess": "保存成功",
+    "saveFailed": "保存失败"
+  },
+  "GanttView": {
+    "configureHint": "请先配置甘特图字段",
+    "noTasks": "暂无可排期任务",
+    "unscheduled": "有 {{ count }} 条未排期数据",
+    "startTime": "开始时间",
+    "endTime": "结束时间",
+    "progress": "进度",
+    "groupSetting": "分组设置",
+    "timeScale": "时间刻度",
+    "addGroupField": "添加分组字段",
+    "maxGroupFields": "最多添加 3 个分组字段",
+    "removeGroupField": "移除分组字段",
+    "expandAll": "展开全部",
+    "collapseAll": "收起全部",
+    "emptyGroup": "空",
+    "day": "日",
+    "week": "周",
+    "month": "月",
+    "quarter": "季",
+    "year": "年",
+    "monthLabel": "{{ year }}年{{ month }}月",
+    "axisDay": "{{ day }}",
+    "axisWeek": "{{ week }}周",
+    "axisMonth": "{{ month }}月",
+    "axisQuarter": "第{{ quarter }}季度",
+    "axisYear": "{{ year }}年",
+    "updateFailed": "任务日期更新失败",
+    "loadAllFailed": "分组数据加载失败，请稍后重试"
+  },
+  "GanttVirtualTable": {
+    "loadingRelatedDetail": "正在加载关联数据...",
+    "relatedDetailLoadFailed": "关联数据详情加载失败，请稍后重试",
+    "recordNotFound": "当前记录不存在或已被删除",
+    "relatedDetailNoPermission": "当前无权限查看该关联数据"
+  },
+  "HierarchyVirtualTable": {
+    "loadingRelatedDetail": "正在加载关联数据...",
+    "relatedDetailLoadFailed": "关联数据详情加载失败，请稍后重试",
+    "recordNotFound": "当前记录不存在或已被删除",
+    "relatedDetailNoPermission": "当前无权限查看该关联数据"
+  },
+  "HierarchySettingPanel": {
+    "defaultViewName": "层级视图",
+    "basicConfig": "基础配置",
+    "fieldManagement": "字段管理",
+    "viewName": "视图名称",
+    "parentField": "层级依据",
+    "displayFields": "显示字段",
+    "rowHeight": "行高",
+    "sort": "默认排序",
+    "sortField": "请选择排序字段",
+    "addSort": "添加排序规则",
+    "clearSort": "清空",
+    "asc": "升序",
+    "desc": "降序",
+    "filter": "筛选条件",
+    "parentRequired": "请选择有效的层级依据",
+    "fieldsNotReady": "字段正在加载，请稍后再试",
+    "small": "低",
+    "medium": "中",
+    "large": "高",
+    "saveFailed": "保存层级视图配置失败",
+    "mostFive": "最多添加五个排序条件",
+    "unsavedMessage": "当前内容有修改，是否保存？",
+    "unsavedTitle": "温馨提示",
+    "save": "保存",
+    "discard": "不保存"
+  },
+  "HierarchyView": {
+    "configureHint": "请先配置层级来源",
+    "expandAll": "展开全部",
+    "collapseAll": "折叠全部",
+    "expandTo": "展开至第 {{ level }} 层",
+    "total": "共 {{ count }} 条数据",
+    "updateFailed": "保存视图设置失败",
+    "loadFailed": "层级数据加载失败，请稍后重试"
+  },
+  "NocodeVirtualHeaderCell": {
+    "groupByField": "按此字段分组"
   },
   "FormDraftList": {
     "draftBox": "草稿箱",
@@ -6125,7 +6261,7 @@
     "superAdmin": "admin(超级管理员)",
     "sameApproverAndSubmitter": "审批人与提交人为同一人时",
     "submitterApproveSelf": "由提交人对自己审批",
-    "transferToDeptLeader": "转交给部门负责人审批",
+    "transferToDeptLeader": "转交给部门主管审批",
     "autoSkip": "自动跳过",
     "formPermission": "表单权限",
     "operationPermission": "操作权限",
@@ -6744,6 +6880,7 @@
     "homePageSetting": "设置",
     "backToApp": "返回应用",
     "editorInteractionLockedTip": "正在按蓝图生成，编辑区已临时锁定，请等待完成。",
+    "configInspectionLockedTip": "AI 正在检查配置，编辑区已临时锁定，请等待检查完成。",
     "editorInteractionLockedRefreshHint": "若长时间无响应，可点此刷新页面",
     "page": "页面",
     "layer": "图层",
@@ -7556,6 +7693,7 @@
     "approveNode": "审批节点",
     "autoApprove": "自动通过",
     "autoReject": "自动拒绝",
+    "approvalTypeUnselected": "未选择审批类型",
     "approverLabel": "审批人：",
     "cc": "抄送",
     "ccNode": "抄送节点",
@@ -9461,6 +9599,35 @@
     "additionalNotesPlaceholder": "补充这项的具体规则、边界或例外情况…",
     "additionalNotes": "补充说明"
   },
+  "nocodeEditorAiConfigInspectionCard": {
+    "title": "配置检查结果",
+    "scopeCurrentForm": "已检查当前表单《{{formName}}》",
+    "scopeApp": "已检查整个应用",
+    "unknownForm": "未命名表单",
+    "summary": "{{scope}}，共 {{total}} 个问题",
+    "errorGroup": "错误",
+    "warningGroup": "警告",
+    "errorCount": "错误 {{count}}",
+    "warningCount": "警告 {{count}}",
+    "locate": "定位字段",
+    "locateAria": "定位到字段：{{field}}",
+    "locateUnsupported": "该问题没有可定位的字段。",
+    "locateNode": "定位节点",
+    "locateNodeAria": "定位到流程节点：{{node}}",
+    "locateNodeUnsupported": "该问题没有可定位的流程节点。",
+    "locateConfig": "定位配置",
+    "locateConfigAria": "定位到配置项：{{target}}",
+    "locateFormNotFound": "无法打开该字段所在表单，可能表单已被删除或尚未保存。",
+    "locateFieldNotFound": "在当前表单中未找到该字段，可能字段已被删除。",
+    "locateRuntimeUnavailable": "当前流程编辑器尚未准备好。",
+    "originRelease": "发布副本",
+    "fixHintLabel": "建议：",
+    "remaining": "本次展示 {{shown}}/{{total}} 条，剩余 {{remaining}} 条",
+    "viewAllIssues": "查看全部 {{count}} 项",
+    "collapse": "收起",
+    "unnamedField": "未命名字段",
+    "unnamedNode": "未命名节点"
+  },
   "nocodeEditorAiDraftIssueActionList": {
     "allDraftIssuesCompletedTip": "本轮待补配置已全部补齐，可以继续保存、预览或发布。",
     "locate": "定位",
@@ -10555,6 +10722,8 @@
     "clearBlueprintFailed": "清空蓝图失败",
     "generateFromBlueprintFailed": "按蓝图生成失败",
     "readFormSummaryFailed": "读取当前表单摘要失败",
+    "inspectConfigFailed": "检查应用配置失败",
+    "inspectConfigCompleted": "配置检查完成：共 {{total}} 个问题（错误 {{errors}}，警告 {{warnings}}）。问题明细已由系统卡片展示；回复只需用一两句话总结检查范围和分布，禁止使用表格或逐条列举字段。",
     "readRelationContextFailed": "读取关系上下文失败",
     "readTargetFormSummariesFailed": "读取定向表单摘要失败",
     "readAppFormSummariesFailed": "读取应用表单摘要失败",
@@ -11349,6 +11518,319 @@
   },
   "SubmitFormLayer": {
     "loading": "加载中..."
+  },
+  "configInspection": {
+    "configNotSaved": "当前应用还没有保存配置，无法进行配置检查。请先保存应用后再试。",
+    "noActiveForm": "当前没有打开的表单，无法检查配置。请先打开并保存表单。",
+    "currentFormNotSaved": "当前表单还没有保存到应用配置中，无法按表单检查。请先保存应用后再试。",
+    "inspectFailed": "检查应用配置失败。",
+    "timeout": "配置检查超时，请稍后重试，或缩小检查范围。",
+    "callBudgetExhausted": "单轮配置检查调用次数已达上限，请基于当前结果作答；如仍需更多条目，请缩小检查范围或下一轮继续。",
+    "readOnlyBlocked": "本轮用户只要求检查配置，未执行任何修改。请基于巡检结果说明问题和修复建议；如需修复，请让用户明确说明要修复的字段。",
+    "formulaKind": {
+      "defaultValue": "默认值公式",
+      "compute": "计算公式",
+      "config": "配置"
+    },
+    "listSeparator": "、",
+    "duplicateUIDLabel": "{{labels}}（{{uid}}）",
+    "idLabels": {
+      "field": "字段",
+      "widget": "控件",
+      "rule": "规则",
+      "item": "{{typeLabel}} ID：{{id}}",
+      "referenceWithName": "{{typeLabel}}「{{name}}」（{{idLabel}}）",
+      "referenceWithoutName": "{{typeLabel}}（{{idLabel}}）"
+    },
+    "subformRuleLabels": {
+      "aggregationRules": "聚合设置",
+      "dataFillRules": "被填充规则",
+      "deduplicationField": "去重字段",
+      "subFieldsVisibleConditions": "子字段显隐条件",
+      "subFieldsVisibleWidgetIds": "子字段显隐目标字段"
+    },
+    "flowNodeConfigLabels": {
+      "changeType": "触发方式",
+      "method": "定时方式",
+      "approvalType": "审批类型",
+      "branches": "分支条件",
+      "targetTableUID": "目标表"
+    },
+    "flowNodeReferenceLabels": {
+      "revertRange": "退回范围",
+      "rejectSkipNodeIds": "拒绝后跳过节点",
+      "timeoutBackNode": "节点限时处理回退节点"
+    },
+    "flowFieldReferenceLabels": {
+      "fallbackLocation": "节点配置中"
+    },
+    "flowFormulaLabels": {
+      "targetField": "目标表单字段「{{fieldName}}」",
+      "batchField": "批量添加字段「{{fieldName}}」",
+      "condition": "触发或分支条件",
+      "finishCondition": "完成条件",
+      "filterCondition": "筛选条件"
+    },
+    "notices": {
+      "crossAppReferencesSkipped": "有 {{count}} 处跨应用引用未展开，已跳过检查。",
+      "liveSnapshotIncluded": "本次检查使用编辑器里的实时配置，包含尚未保存的改动。",
+      "releaseFormUnavailable": "发布副本 {{tableUID}} 读取失败，已跳过。",
+      "resultTruncated": "结果超出长度预算，已截断问题列表。"
+    },
+    "codeLabels": {
+      "FLOW_STRUCTURE_INVALID": "流程结构异常",
+      "FLOW_FIELD_REFERENCE_INVALID": "流程字段引用失效",
+      "FLOW_NODE_FORMULA_SYNTAX_ERROR": "流程节点公式语法错误",
+      "FLOW_NODE_FORMULA_UNKNOWN_FUNCTION": "流程节点公式函数未知",
+      "FLOW_NODE_REFERENCE_INVALID": "流程节点引用失效",
+      "FLOW_APPROVER_EMPTY": "流程处理人为空",
+      "FLOW_BRANCH_EMPTY": "流程分支条件为空",
+      "FLOW_MESSAGE_FIELD_BINDING_INVALID": "消息字段绑定失效",
+      "FLOW_TIMEOUT_INVALID": "流程超时配置无效",
+      "FLOW_NODE_CONFIG_MISSING": "流程节点配置缺失",
+      "FIELD_LABEL_EMPTY": "字段标题为空",
+      "FIELD_SUBFORM_EMPTY": "子表单为空",
+      "FIELD_SUBFORM_COLUMN_MISSING": "子表列字段缺失",
+      "FIELD_SUBFORM_RULE_REFERENCE_NOT_FOUND": "子表规则引用缺失",
+      "FIELD_RANGE_INVALID": "范围配置不合法",
+      "FIELD_CHOICE_OPTIONS_DUPLICATE": "选项重复",
+      "FIELD_SERIAL_RULE_INCOMPLETE": "编号规则不完整",
+      "FIELD_DISPLAY_CONTENT_EMPTY": "展示内容为空",
+      "FIELD_FILE_LIMIT_INVALID": "文件限制不合法",
+      "amount_uppercase_missing_lower_amount": "大写金额未关联小写金额",
+      "amount_uppercase_invalid_lower_amount": "大写金额关联无效",
+      "select_data_missing_source": "选择数据未选来源",
+      "select_data_invalid_source": "选择数据来源失效",
+      "related_data_missing_source": "关联表单未选来源",
+      "related_data_invalid_source": "关联表单来源失效",
+      "search_form_missing_source": "查询表单未选来源",
+      "search_form_invalid_source": "查询表单来源失效",
+      "enum_options_missing": "选项为空",
+      "enum_source_field_missing": "未选选项来源字段",
+      "enum_source_field_invalid": "选项来源字段失效",
+      "auto_compute_missing_field": "未选快速计算字段",
+      "auto_compute_invalid_field": "快速计算字段失效",
+      "auto_compute_missing_formula": "计算公式为空",
+      "FORM_WIDGET_SCHEMA_MISMATCH": "布局与字段不一致",
+      "FORM_FIELD_UID_DUPLICATE": "字段UID重复",
+      "FORM_FIELD_LABEL_DUPLICATE": "字段标题重复",
+      "FORM_SUBMIT_RULE_EMPTY": "提交校验为空",
+      "FORM_LINKAGE_SOURCE_INVALID": "联动来源失效",
+      "FORM_LINKAGE_REFERENCE_NOT_FOUND": "联动引用缺失",
+      "FORM_LINKAGE_CIRCULAR": "联动循环引用",
+      "FORM_VISIBILITY_RULE_INVALID": "显示规则引用失效",
+      "FORM_NO_INPUT_FIELDS": "表单没有可输入字段",
+      "FORMULA_SYNTAX_ERROR": "公式语法错误",
+      "FORMULA_REFERENCE_NOT_FOUND": "引用字段不存在",
+      "REFERENCE_IN_RECYCLE_BIN": "引用回收站字段",
+      "FORMULA_SELF_REFERENCE": "公式引用自身",
+      "FORMULA_CIRCULAR_REFERENCE": "公式循环引用",
+      "FORMULA_EMPTY": "公式内容为空",
+      "FORMULA_UNKNOWN_FUNCTION": "未知公式函数",
+      "UNKNOWN": "配置问题"
+    },
+    "rules": {
+      "FLOW_STRUCTURE_INVALID": {
+        "message": "流程「{{tableName}}」存在节点结构问题。",
+        "fixHint": "请检查流程的开始/结束节点、分支和节点 uid 是否完整且唯一。"
+      },
+      "FLOW_FIELD_REFERENCE_INVALID": {
+        "message": "流程节点「{{nodeName}}」在{{locationLabel}}引用了不存在的表单或字段：{{referenceName}}。",
+        "fixHint": "请在该节点重新选择字段，或删除失效的引用。"
+      },
+      "FLOW_NODE_FORMULA_SYNTAX_ERROR": {
+        "message": "流程节点「{{nodeName}}」的{{locationLabel}}存在公式语法错误：{{detail}}",
+        "fixHint": "请打开该节点的公式编辑器修正语法，重点检查括号、引号和运算符是否完整。"
+      },
+      "FLOW_NODE_FORMULA_UNKNOWN_FUNCTION": {
+        "message": "流程节点「{{nodeName}}」的{{locationLabel}}使用了未知函数：{{functionName}}",
+        "fixHint": "请改用函数列表中的函数，或修正函数名拼写。"
+      },
+      "FLOW_NODE_REFERENCE_INVALID": {
+        "message": "流程节点「{{nodeName}}」的「{{configKeyLabel}}」引用了不存在的节点：{{referenceName}}",
+        "fixHint": "请在「{{configKeyLabel}}」中重新选择节点，或清除失效引用。"
+      },
+      "FLOW_APPROVER_EMPTY": {
+        "message": "流程节点「{{nodeName}}」没有配置处理人。",
+        "fixHint": "请配置处理人，并确认运行时的回退行为。"
+      },
+      "FLOW_BRANCH_EMPTY": {
+        "message": "流程节点「{{nodeName}}」的分支没有配置条件。",
+        "fixHint": "请补充分支条件，或删除该分支。"
+      },
+      "FLOW_MESSAGE_FIELD_BINDING_INVALID": {
+        "message": "流程节点「{{nodeName}}」的消息内容引用了不存在的字段：{{referenceName}}",
+        "fixHint": "请重新选择消息绑定的字段。"
+      },
+      "FLOW_TIMEOUT_INVALID": {
+        "message": "流程节点「{{nodeName}}」的超时配置无效。",
+        "fixHint": "请检查超时截止字段和回退节点配置。"
+      },
+      "FLOW_NODE_CONFIG_MISSING": {
+        "message": "流程节点「{{nodeName}}」缺少必要配置：{{configKeyLabel}}。",
+        "fixHint": "请补全该节点的{{configKeyLabel}}配置。"
+      },
+      "FIELD_LABEL_EMPTY": {
+        "message": "字段「{{fieldName}}」没有标题。",
+        "fixHint": "请填写字段标题，或在布局中隐藏该字段。"
+      },
+      "FIELD_SUBFORM_EMPTY": {
+        "message": "子表单「{{fieldName}}」没有任何列。",
+        "fixHint": "请为子表单添加至少一列。"
+      },
+      "FIELD_SUBFORM_COLUMN_MISSING": {
+        "message": "子表单「{{fieldName}}」的列「{{columnName}}」引用了不存在的子字段。",
+        "fixHint": "请重新选择该列对应的子字段，或删除该列。"
+      },
+      "FIELD_SUBFORM_RULE_REFERENCE_NOT_FOUND": {
+        "message": "子表单「{{fieldName}}」的配置「{{configKeyLabel}}」引用了不存在的字段：{{referenceName}}",
+        "fixHint": "请重新选择规则中的字段，或删除该规则。"
+      },
+      "FIELD_RANGE_INVALID": {
+        "message": "字段「{{fieldName}}」的范围配置「{{configKey}}」不合法：{{min}} ~ {{max}}。",
+        "fixHint": "请调整范围配置，确保下限不大于上限且没有非法负值。"
+      },
+      "FIELD_CHOICE_OPTIONS_DUPLICATE": {
+        "message": "字段「{{fieldName}}」的选项存在重复：{{duplicateOptions}}。",
+        "fixHint": "请删除重复的选项值或选项标签。"
+      },
+      "FIELD_SERIAL_RULE_INCOMPLETE": {
+        "message": "自动编号「{{fieldName}}」的编号规则不完整。",
+        "fixHint": "请补全编号段，或检查日期段的格式配置。"
+      },
+      "FIELD_DISPLAY_CONTENT_EMPTY": {
+        "message": "「{{fieldName}}」的展示内容为空。",
+        "fixHint": "请补充展示内容，或删除该展示项。"
+      },
+      "FIELD_FILE_LIMIT_INVALID": {
+        "message": "「{{fieldName}}」的文件限制配置不合法。",
+        "fixHint": "请检查文件数量、大小或类型限制。"
+      },
+      "amount_uppercase_missing_lower_amount": {
+        "message": "大写金额「{{fieldName}}」未关联小写金额字段。",
+        "fixHint": "请选择对应的小写金额字段。"
+      },
+      "amount_uppercase_invalid_lower_amount": {
+        "message": "大写金额「{{fieldName}}」关联的小写金额字段无效。",
+        "fixHint": "请重新选择有效的小写金额字段。"
+      },
+      "select_data_missing_source": {
+        "message": "选择数据「{{fieldName}}」未选择来源表。",
+        "fixHint": "请选择来源表。"
+      },
+      "select_data_invalid_source": {
+        "message": "选择数据「{{fieldName}}」的来源表不存在或不可用。",
+        "fixHint": "请重新选择有效的来源表。"
+      },
+      "related_data_missing_source": {
+        "message": "关联表单「{{fieldName}}」未选择来源表。",
+        "fixHint": "请选择关联表。"
+      },
+      "related_data_invalid_source": {
+        "message": "关联表单「{{fieldName}}」的来源表不存在或不可用。",
+        "fixHint": "请重新选择有效的关联表。"
+      },
+      "search_form_missing_source": {
+        "message": "查询表单「{{fieldName}}」未选择来源表。",
+        "fixHint": "请选择查询表。"
+      },
+      "search_form_invalid_source": {
+        "message": "查询表单「{{fieldName}}」的来源表不存在或不可用。",
+        "fixHint": "请重新选择有效的查询表。"
+      },
+      "enum_options_missing": {
+        "message": "字段「{{fieldName}}」没有配置选项。",
+        "fixHint": "请添加至少一个选项。"
+      },
+      "enum_source_field_missing": {
+        "message": "字段「{{fieldName}}」的选项来源未选择字段。",
+        "fixHint": "请选择选项来源字段。"
+      },
+      "enum_source_field_invalid": {
+        "message": "字段「{{fieldName}}」的选项来源字段不存在或不可用。",
+        "fixHint": "请重新选择有效的选项来源字段。"
+      },
+      "auto_compute_missing_field": {
+        "message": "实时计算「{{fieldName}}」未选择快速计算字段。",
+        "fixHint": "请选择快速计算字段。"
+      },
+      "auto_compute_invalid_field": {
+        "message": "实时计算「{{fieldName}}」的快速计算字段不存在或不可用。",
+        "fixHint": "请重新选择有效的快速计算字段。"
+      },
+      "auto_compute_missing_formula": {
+        "message": "实时计算「{{fieldName}}」的计算公式为空。",
+        "fixHint": "请补充计算公式，或切换计算方式。"
+      },
+      "FORM_WIDGET_SCHEMA_MISMATCH": {
+        "message": "表单「{{tableName}}」存在布局与字段不一致：{{referenceDisplay}}。",
+        "fixHint": "请重新保存表单布局，确认字段是否被误删或只存在于回收站。"
+      },
+      "FORM_FIELD_UID_DUPLICATE": {
+        "message": "表单「{{tableName}}」存在重复的字段 UID：{{duplicateUIDLabel}}（{{count}} 处）。",
+        "fixHint": "请重新生成 UID 或删除重复项。"
+      },
+      "FORM_FIELD_LABEL_DUPLICATE": {
+        "message": "表单「{{tableName}}」存在重复的字段标题：{{duplicateLabel}}（{{count}} 处）。",
+        "fixHint": "请修改重复的字段标题以便区分。"
+      },
+      "FORM_SUBMIT_RULE_EMPTY": {
+        "message": "表单「{{tableName}}」的提交校验规则没有配置条件。",
+        "fixHint": "请补充校验条件，或删除该规则。"
+      },
+      "FORM_LINKAGE_SOURCE_INVALID": {
+        "message": "表单「{{tableName}}」的联动规则（联动填充控制，{{ruleIDLabel}}）引用了不存在的联动表。",
+        "fixHint": "请重新选择联动表。"
+      },
+      "FORM_LINKAGE_REFERENCE_NOT_FOUND": {
+        "message": "表单「{{tableName}}」的联动规则（联动填充控制，{{ruleIDLabel}}）引用了不存在的配置：{{referenceDisplay}}",
+        "fixHint": "请重新选择字段或删除该联动填充控制规则。"
+      },
+      "FORM_LINKAGE_CIRCULAR": {
+        "message": "表单「{{tableName}}」的联动规则（联动填充控制，{{ruleIDLabel}}）存在循环引用。",
+        "fixHint": "请断开联动填充控制规则中的循环。"
+      },
+      "FORM_VISIBILITY_RULE_INVALID": {
+        "message": "表单「{{tableName}}」的显示规则（显示隐藏控制，{{ruleIDLabel}}）引用了不存在的字段或组件：{{referenceDisplay}}",
+        "fixHint": "请重新选择字段或删除该显示隐藏控制规则。"
+      },
+      "FORM_NO_INPUT_FIELDS": {
+        "message": "表单「{{tableName}}」没有任何可输入字段。",
+        "fixHint": "如果该表单只用于展示可以忽略；否则请添加字段。"
+      },
+      "FORMULA_SYNTAX_ERROR": {
+        "message": "字段「{{fieldName}}」的{{formulaKindLabel}}存在语法错误：{{detail}}",
+        "fixHint": "请打开该字段的公式编辑器修正语法，重点检查括号、引号和运算符是否完整。"
+      },
+      "FORMULA_REFERENCE_NOT_FOUND": {
+        "message": "字段「{{fieldName}}」的{{formulaKindLabel}}引用了不存在的字段：{{referenceName}}",
+        "fixHint": "请重新选择被引用的字段；如果字段已被删除，需要先恢复字段或修改公式。"
+      },
+      "REFERENCE_IN_RECYCLE_BIN": {
+        "message": "字段「{{fieldName}}」的{{formulaKindLabel}}引用了回收站中的字段：{{referenceName}}",
+        "fixHint": "该字段仍在回收站中。请恢复字段，或把公式改成引用其他字段。"
+      },
+      "FORMULA_SELF_REFERENCE": {
+        "message": "字段「{{fieldName}}」的{{formulaKindLabel}}引用了自身：{{referenceName}}",
+        "fixHint": "请移除对自身的引用，避免公式无法计算。"
+      },
+      "FORMULA_CIRCULAR_REFERENCE": {
+        "message": "字段「{{fieldName}}」的{{formulaKindLabel}}存在循环依赖：{{cyclePath}}",
+        "fixHint": "请检查这些字段的公式引用链，至少移除一处循环依赖。"
+      },
+      "FORMULA_EMPTY": {
+        "message": "字段「{{fieldName}}」已启用{{formulaKindLabel}}，但公式内容为空。",
+        "fixHint": "请补充公式内容，或关闭公式计算并改用其他默认值。"
+      },
+      "FORMULA_UNKNOWN_FUNCTION": {
+        "message": "字段「{{fieldName}}」的{{formulaKindLabel}}使用了不支持的函数：{{functionName}}",
+        "fixHint": "请改用公式编辑器支持的函数，或检查函数名是否拼写错误。"
+      },
+      "UNKNOWN": {
+        "message": "配置检查发现一个问题。",
+        "fixHint": "请根据字段路径检查对应配置。"
+      }
+    }
   },
   "organizeCache": {
     "loadFailed": "组织架构加载失败"

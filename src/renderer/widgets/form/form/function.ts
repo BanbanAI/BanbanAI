@@ -154,7 +154,15 @@ function preprocessingSpecialValue(widget: FormElement | undefined) { // 处理�
     value = time.isValid() ? time.format("HH:mm:ss") : value;
   }
   else {
-    if ((widget.type === "widget.form.image-uploader" || widget.type === "widget.form.file-uploader") && value) {
+    if (widget.type === "widget.form.switch") {
+      const formSetting = widget.resolveFormSetting();
+      const labels = formSetting?.extra?.format;
+      if (value === true || value === "true" || (Array.isArray(labels) && value === labels[0])) {
+        value = true;
+      } else if (value === false || value === "false" || (Array.isArray(labels) && value === labels[1])) {
+        value = false;
+      }
+    } else if ((widget.type === "widget.form.image-uploader" || widget.type === "widget.form.file-uploader") && value) {
       value = value.map(item => item.name);
     }
   }

@@ -6,6 +6,11 @@ import type {
   NocodeEditorFormulaContextSnapshot,
   NocodeEditorFormulaPlan,
 } from './nocodeEditorFormula'
+import type {
+  ConfigInspectionLayer,
+  ConfigInspectionScope,
+  ConfigInspectionTargetForm,
+} from './configInspection'
 
 export type AiAssistantMarkdownBlock = {
   type: 'markdown'
@@ -281,6 +286,56 @@ export type AiAssistantBlueprintArtifactBlock = {
   draftPersistenceState?: Record<string, any> | null
 }
 
+export type AiAssistantConfigInspectionIssue = {
+  key: string
+  code: string
+  severity: 'error' | 'warning'
+  origin: 'draft' | 'release'
+  layer?: ConfigInspectionLayer
+  message: string
+  fixHint: string
+  evidence?: string
+  tableUID: string
+  tableName: string
+  fieldUID?: string
+  widgetUID?: string
+  fieldName?: string
+  nodeUID?: string
+  nodeName?: string
+}
+
+export type AiAssistantConfigInspectionArtifactBlock = {
+  type: 'artifact'
+  kind: 'config-inspection'
+  status?: AiAssistantArtifactBlockStatus
+  version?: string
+  revision?: number
+  stagedAt?: number
+  title?: string
+  summary?: string
+  message?: string
+  error?: string
+  scope: ConfigInspectionScope
+  targetForm?: ConfigInspectionTargetForm | null
+  counts: {
+    total: number
+    errorCount: number
+    warningCount: number
+  }
+  pagination?: {
+    offset: number
+    limit: number
+    total: number
+    hasMore: boolean
+    nextOffset: number
+  }
+  truncated?: boolean
+  notices?: string[]
+  issues: AiAssistantConfigInspectionIssue[]
+  generatedAt?: number
+  configVersion?: string
+}
+
 export type AiAssistantArtifactBlock =
   | AiAssistantNocodeAppArtifactBlock
   | AiAssistantAppPlanArtifactBlock
@@ -290,6 +345,7 @@ export type AiAssistantArtifactBlock =
   | AiAssistantFlowSchemeArtifactBlock
   | AiAssistantFlowPlanArtifactBlock
   | AiAssistantBlueprintArtifactBlock
+  | AiAssistantConfigInspectionArtifactBlock
 
 export type AiAssistantChartBlock = {
   type: 'chart'

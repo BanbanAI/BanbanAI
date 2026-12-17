@@ -70,6 +70,11 @@ const dealAnimationFun = (value: boolean) => {
   try {
     if (!animate.value || !viewDrawerRef.value) {
       pendingAnimationState.value = value;
+      if (!animate.value) {
+        console.warn("animate.value element not found!");
+      } else {
+        console.warn("viewDrawerRef.value element not found!");
+      }
       return;
     }
     isAnimation.value = true;
@@ -158,7 +163,6 @@ const init = () => {
     } else {
       animate.value.cancel(); // 回到起始位置
     }
-
     const pendingState = pendingAnimationState.value;
     pendingAnimationState.value = null;
     if (pendingState !== null) {

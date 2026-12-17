@@ -16,6 +16,7 @@
       :disabled="disabled"
       :placeholder="placeholder"
       :no-data-text="noDataText"
+      :persistent="false"
     >
       <template #prefix v-if="$slots.prefix">
         <slot name="prefix"></slot>
@@ -146,7 +147,6 @@ const filterGroups = computed(() => {
 })
 
 const filterNode: FilterNodeMethodFunction = (value, data) => {
-  console.log(value, data, searchValue.value, treeRefs)
   if (!searchValue.value) return true
   return data.label.toLowerCase().includes(searchValue.value.trim().toLowerCase());
 }

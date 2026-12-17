@@ -17,6 +17,8 @@ type InternalFieldUIDsMap = Record<string, string[]>;
 
 type InternalReadConnectionOptions = ReadConnectionOptions & {
   fieldUIDsMap?: InternalFieldUIDsMap,
+  skipCount?: boolean,
+  skipOrganizeFields?: boolean,
 }
 
 
@@ -125,6 +127,7 @@ export class ConnectionUtils {
     tableNames?: string[],
     pagingOptions?: PagingOptions,
     fieldUIDsMap?: InternalFieldUIDsMap,
+    skipCount?: boolean,
   ) {
 
     const options = deepClone(connection.options);
@@ -141,6 +144,7 @@ export class ConnectionUtils {
       paging: pagingOptions,
       format: pagingOptions?.formatData,
       fieldUIDsMap,
+      skipCount,
     };
     return await IConnector.readOptions(options, readOptions);
   }
@@ -171,7 +175,7 @@ export class ConnectionUtils {
 
     let tables = connection.tables;
     let tableNames: string[] = null;
-    const { tableUIDs, isReset, queryOptions, fieldUIDsMap } = options;
+    const { tableUIDs, isReset, queryOptions, fieldUIDsMap, skipCount } = options;
     if(!isEmpty(tableUIDs)) {
       tables = tables.filter(table => tableUIDs.includes(table.uid));
 
@@ -217,7 +221,7 @@ export class ConnectionUtils {
       }
     }
 
-    const rawData = await this.readRawData(IConnector, connection as Connection, projectId, clientId, projectParams, tableNames, pagingOptions, fieldUIDsMap);
+    const rawData = await this.readRawData(IConnector, connection as Connection, projectId, clientId, projectParams, tableNames, pagingOptions, fieldUIDsMap, skipCount);
     const isFormData = isNocodeFormData(connection);
     if (updateTables) {
       let newTables: any = await IConnector.parseTables(rawData);  // 一个没有id的table结构
@@ -240,7 +244,7 @@ export class ConnectionUtils {
       }
     }
     const data = await IConnector.transformData(rawData, tables);
-    const buckets = await this.getBuckets(tables, data, options.transformFormData);
+    const buckets = await this.getBuckets(tables, data, options.transformFormData, options.skipOrganizeFields);
 
     return {
       tables,
@@ -275,7 +279,7 @@ export class ConnectionUtils {
     return value;
   }
 
-  private async getBuckets(tables: Table[], tableData: TableData[], transformFormData = false): Promise<Bucket[]> {
+  private async getBuckets(tables: Table[], tableData: TableData[], transformFormData = false, skipOrganizeFields = false): Promise<Bucket[]> {
     const buckets = [];
 
     for (let i = 0; i < tables.length; i++) {
@@ -288,29 +292,33 @@ export class ConnectionUtils {
       } else {
         count = data.length;
       }
-      const accountIds = new Set<string>();
-      const departmentIds = new Set<string>();
-      const organizeFields = table.fields.flatMap((field, index) => {
-        const isAccount = (isSystemField(field)
-          && [SystemField.CREATE_OWNER, SystemField.DATA_OWNER, SystemField.UPDATE_OWNER, SystemField.CURRENT_OWNER].includes(field.meta.name as any))
-          || field.meta?.subType === "account";
-        if (isAccount) return [{ index, target: accountIds }];
-        if (field.meta?.subType === "department") return [{ index, target: departmentIds }];
-        return [];
-      });
-      for (const item of data) {
-        for (const { index, target } of organizeFields) {
-          const rawValue = item[index];
-          const values: unknown[] = Array.isArray(rawValue) ? rawValue : [rawValue];
-          for (const value of values) {
-            if (value !== undefined && value !== null && value !== "") target.add(String(value));
+      let accountNameById: ReadonlyMap<string, string> = new Map();
+      let departmentNameById: ReadonlyMap<string, string> = new Map();
+      if (!skipOrganizeFields) {
+        const accountIds = new Set<string>();
+        const departmentIds = new Set<string>();
+        const organizeFields = table.fields.flatMap((field, index) => {
+          const isAccount = (isSystemField(field)
+            && [SystemField.CREATE_OWNER, SystemField.DATA_OWNER, SystemField.UPDATE_OWNER, SystemField.CURRENT_OWNER].includes(field.meta.name as any))
+            || field.meta?.subType === "account";
+          if (isAccount) return [{ index, target: accountIds }];
+          if (field.meta?.subType === "department") return [{ index, target: departmentIds }];
+          return [];
+        });
+        for (const item of data) {
+          for (const { index, target } of organizeFields) {
+            const rawValue = item[index];
+            const values: unknown[] = Array.isArray(rawValue) ? rawValue : [rawValue];
+            for (const value of values) {
+              if (value !== undefined && value !== null && value !== "") target.add(String(value));
+            }
           }
         }
+        [accountNameById, departmentNameById] = await Promise.all([
+          this.organizeCache.resolveUserDisplayNames(Array.from(accountIds)),
+          this.organizeCache.resolveDepartmentNames(Array.from(departmentIds)),
+        ]);
       }
-      const [accountNameById, departmentNameById] = await Promise.all([
-        this.organizeCache.resolveUserDisplayNames(Array.from(accountIds)),
-        this.organizeCache.resolveDepartmentNames(Array.from(departmentIds)),
-      ]);
       const rows = data.map(item => {
         // row [ 1, '张三', true]
         const row = {};
@@ -340,9 +348,12 @@ export class ConnectionUtils {
           //   break;
           }
 
-          const valueOfEntity = this.transformFormData(field, value, accountNameById, departmentNameById);
-          const needAddEntity = (isSystemField(field) && [SystemField.CREATE_OWNER, SystemField.DATA_OWNER, SystemField.UPDATE_OWNER, SystemField.CURRENT_OWNER].includes(field.meta.name as any))
-            || (field.meta?.subType === 'account' || field.meta?.subType === 'department');
+          const valueOfEntity = skipOrganizeFields
+            ? value
+            : this.transformFormData(field, value, accountNameById, departmentNameById);
+          const needAddEntity = !skipOrganizeFields && (
+            (isSystemField(field) && [SystemField.CREATE_OWNER, SystemField.DATA_OWNER, SystemField.UPDATE_OWNER, SystemField.CURRENT_OWNER].includes(field.meta.name as any))
+            || (field.meta?.subType === 'account' || field.meta?.subType === 'department'));
           if (needAddEntity) {
             row[`${key}_entity`] = valueOfEntity;
           }

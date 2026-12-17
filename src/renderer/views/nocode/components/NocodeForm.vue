@@ -2940,6 +2940,9 @@ defineExpose({
   prepareSubmitRow: async () => {
     return await prepareSubmitRow();
   },
+  ensureSubformsReady: async () => {
+    await formWidget.value?.ensureSubformsReady?.();
+  },
   confirmSubmitValidationNotice: async () => {
     return await confirmSubmitValidationNotice();
   },

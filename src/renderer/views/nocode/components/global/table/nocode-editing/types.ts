@@ -48,6 +48,13 @@ export type CommitNocodeTableCellEditOptions = {
   tableProps?: NocodeTableEditingTableProps;
 };
 
+export type CommitNocodeTableCellEditsOptions = Omit<
+  CommitNocodeTableCellEditOptions,
+  "column" | "previousValue" | "nextValue"
+> & {
+  edits: Array<Pick<CommitNocodeTableCellEditOptions, "column" | "previousValue" | "nextValue">>;
+};
+
 export type UseNocodeTableEditingOptions = {
   widget: Table;
   rowHeightLevel: FormTableRowHeight;

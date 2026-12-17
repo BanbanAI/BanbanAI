@@ -504,7 +504,9 @@ export enum ViewPermissionCategory {
   TABLE = 'table',
   DOCUMENT = 'document',
   CATEGORY = 'category',
-  ALBUM = 'album'
+  ALBUM = 'album',
+  GANTT = 'gantt',
+  HIERARCHY = 'hierarchy'
 }
 export type ViewPermissionItem = {
   [PermissionCategory.GET]: {
@@ -961,15 +963,43 @@ export type FormViewConfig = {
   },
 }
 
+export type GanttZoomLevel = 'day' | 'week' | 'month' | 'quarter' | 'year';
+
+export type GanttViewConfig = {
+  displayFieldUIDs: FieldUID[];
+  sourceMode?: 'main' | 'subform';
+  sourceSubTableFieldUID?: FieldUID;
+  startDateFieldUID?: FieldUID;
+  endDateFieldUID?: FieldUID;
+  progressFieldUID?: FieldUID;
+  labelFieldUID?: FieldUID;
+  groupFieldUIDs?: FieldUID[];
+  groupFieldUID?: FieldUID;
+  zoomLevel?: GanttZoomLevel;
+  colorMode?: 'uniform' | 'field';
+  uniformColor?: string;
+  colorFieldUID?: FieldUID;
+}
+
+export type HierarchyViewConfig = {
+  parentFieldUID?: FieldUID;
+  displayFieldUIDs: FieldUID[];
+  rowHeight?: FormTableRowHeight;
+  sort?: FormSortField[];
+}
+
 export interface ViewSetting {
   uid: string,
   name: string,
-  type: 'form' | 'table' | 'document' | 'category' | 'album',
+  type: 'form' | 'table' | 'document' | 'category' | 'album' | 'gantt' | 'hierarchy',
+  tableViewMeta?: FormTableViewMeta,
   hiddenColumns?: FieldUID[],
   columnOrders?: FormTableColumnOrder,
   viewFilterRules?: FilterRule,
   actions?: ViewAction[],
   formViewConfig?: FormViewConfig,
+  ganttConfig?: GanttViewConfig,
+  hierarchyConfig?: HierarchyViewConfig,
 }
 
 export interface CatalogViewSetting extends ViewSetting {

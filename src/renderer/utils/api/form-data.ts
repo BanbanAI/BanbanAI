@@ -17,6 +17,7 @@ type GetDataOptions = {
   nocodeId: string,
   tableUIDs: string[],
   options?: QueryOptions,
+  throwOnError?: boolean,
   signal?: AbortSignal,
 }
 
@@ -232,25 +233,27 @@ export const formDataApi = {
   },
 
   async getData(options: GetDataOptions): Promise<Bucket[]> {
+    const { signal, throwOnError, ...requestData } = options;
     try {
-      const { signal, ...requestData } = options;
       const { data } = await axios.post("/form-data/get", requestData, { signal });
       return data;
     } catch (err) {
       if (axios.isCancel(err)) return [];
       console.error(err);
+      if (throwOnError) throw err;
       return [];
     }
   },
 
   async getManagedViewTableData(options: GetManagedViewTableDataOptions): Promise<Bucket[]> {
+    const { signal, throwOnError, ...requestData } = options;
     try {
-      const { signal, ...requestData } = options;
       const { data } = await axios.post("/form-data/get-managed-view-table-data", requestData, { signal });
       return data;
     } catch (err) {
       if (axios.isCancel(err)) return [];
       console.error(err);
+      if (throwOnError) throw err;
       return [];
     }
   },

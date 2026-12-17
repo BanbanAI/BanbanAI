@@ -109,10 +109,10 @@
 <script lang='ts' setup>
 import { ref, computed, shallowRef, inject } from 'vue';
 import { ElDialog, ElForm, ElMessage, FormRules } from 'element-plus';
-import { Field } from "@common/types/project";
-import axios from 'axios';
+import { Field, TableUID } from "@common/types/project";
+import { getNocodeDataSourceTableByUID, isBuiltinField } from '@common/utils/connection';
 import i18next from 'i18next';
-import { CatalogViewSetting } from '@common/types/nocode';
+import { CatalogViewSetting, FormWidgetType } from '@common/types/nocode';
 import { NOCODE } from '@renderer/types';
 import { useFormTable } from '@renderer/views/nocode/views/editor/form/hooks';
 import { unique } from '@common/utils/unique';
@@ -156,27 +156,33 @@ const catalogTitleFieldList = ref<Field[]>([]);
 const titleFieldList = ref<Field[]>([]);
 const contentFieldList = ref<Field[]>([]);
 
-const relatedTableId = computed<string>(() => catalogFieldList.value[0]?.meta.extra.relatedTableUID[1]);
-async function getFieldList(tableId: string, subType: string[] | 'text' | 'html') {
-  const resData = await axios.get(`/nocode/toc/tableFields/${nocodeId.value}/${tableId}`, {
-    params: { subType }
-  }).then(res => res.data).catch(({ response }) => {
-    ElMessage.error(response.data.message);
+const relatedTableId = computed(() => catalogFieldList.value[0]?.meta.extra.relatedTableUID[1]);
+const structureFieldTypes = [FormWidgetType.RELATED_DATA];
+const titleFieldTypes = [
+  FormWidgetType.TEXT_INPUT,
+  FormWidgetType.RADIO_GROUP,
+  FormWidgetType.SERIAL_NUMBER,
+  FormWidgetType.TREE_SELECT,
+];
+const contentFieldTypes = [FormWidgetType.RICH_TEXT_EDITOR];
+function getFieldList(tableUID: TableUID, widgetTypes: FormWidgetType[]): Field[] {
+  const targetTable = getNocodeDataSourceTableByUID(nocode.value.body, tableUID, { nocodeId: nocodeId.value }, true)?.table;
+  return (targetTable?.fields || []).filter(field => {
+    return !isBuiltinField(field) && widgetTypes.includes(field.meta?.extra?.widgetType);
   });
-  return resData;
 }
-async function getStructureFieldList() {
-  catalogFieldList.value = await getFieldList(tableId.value, ['related']);
+function getStructureFieldList() {
+  catalogFieldList.value = getFieldList(tableId.value, structureFieldTypes);
 }
-async function getPageTitleFieldList() {
-  titleFieldList.value = await getFieldList(tableId.value, 'text');
+function getPageTitleFieldList() {
+  titleFieldList.value = getFieldList(tableId.value, titleFieldTypes);
 }
-async function getPageContentFieldList() {
-  contentFieldList.value = await getFieldList(tableId.value, 'html');
+function getPageContentFieldList() {
+  contentFieldList.value = getFieldList(tableId.value, contentFieldTypes);
 }
-async function getCatalogTitleFieldList(tableId: string) {
-  if(tableId)
-    catalogTitleFieldList.value = await getFieldList(tableId, 'text');
+function getCatalogTitleFieldList(tableUID: TableUID) {
+  if(tableUID)
+    catalogTitleFieldList.value = getFieldList(tableUID, titleFieldTypes);
 }
 
 function handleCancel(): void {
@@ -213,11 +219,11 @@ function dialogDataReset(): void {
 
 const btnLoading = ref(false);
 
-async function dialogOpen(): Promise<void> {
+function dialogOpen(): void {
   dialogDataReset();
+  getStructureFieldList();
   getPageTitleFieldList();
   getPageContentFieldList();
-  await getStructureFieldList();
   getCatalogTitleFieldList(relatedTableId.value);
 }
 </script>

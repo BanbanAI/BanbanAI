@@ -1,7 +1,15 @@
 import type { Ref } from 'vue'
 import type { NocodeEditorAiConfirmPayload } from '@common/types/nocodeEditorConfirmation'
 import type { NocodeProcessAiDeferredConfigItem } from '@common/types/project'
-import type { AiAssistantConfirmationCardPresentation } from '@common/types/ai'
+import type {
+  AiAssistantConfirmationCardPresentation,
+  AiAssistantConfigInspectionIssue,
+} from '@common/types/ai'
+import type {
+  ConfigInspectionLiveSnapshot,
+  ConfigInspectionScope,
+  ConfigInspectionTargetForm,
+} from '@common/types/configInspection'
 import type { NocodeEditorIndustrySkeletonCarryover } from '@common/utils/nocodeEditorIndustrySkeleton'
 import type { FlowIssueRoutingResult } from '@common/utils/nocodeEditorFlowIssueRouter'
 import type {
@@ -88,6 +96,7 @@ export type NocodeEditorAiMessageArtifactKind =
   | 'flow-scheme'
   | 'flow-plan'
   | 'blueprint'
+  | 'config-inspection'
 export type NocodeEditorAiArtifactBlockStatus = 'loading' | 'ready' | 'error'
 export type NocodeEditorAiBoardBlueprintBlock = {
   blockKey: string
@@ -154,6 +163,7 @@ export type NocodeEditorAiHostContext = {
   currentActiveId: string
   activeFormId: string
   activeFormName: string
+  processVersion?: number
   settingVisible: boolean
   availableForms: Array<{
     tableId?: string
@@ -284,6 +294,7 @@ export type NocodeEditorAiChatRequest = {
     industrySkeletonContext?: NocodeEditorIndustrySkeletonCarryover | null
     importedHandoffContext?: NocodeEditorAiImportedHandoffContext
   }
+  configInspectionSnapshot?: ConfigInspectionLiveSnapshot
 }
 
 export type NocodeEditorAiChatStreamPayload = {
@@ -1096,6 +1107,25 @@ export type NocodeEditorAiArtifactBlock = {
   phase?: NocodeEditorAiBlueprintPhase
   applyResult?: NocodeEditorAiBlueprintApplyResult | null
   draftPersistenceState?: NocodeEditorAiDraftPersistenceState | null
+  scope?: ConfigInspectionScope
+  targetForm?: ConfigInspectionTargetForm | null
+  counts?: {
+    total: number
+    errorCount: number
+    warningCount: number
+  }
+  pagination?: {
+    offset: number
+    limit: number
+    total: number
+    hasMore: boolean
+    nextOffset: number
+  }
+  truncated?: boolean
+  notices?: string[]
+  issues?: AiAssistantConfigInspectionIssue[]
+  generatedAt?: number
+  configVersion?: string
 }
 
 export type NocodeEditorAiRuntime = {
@@ -1138,6 +1168,8 @@ export type NocodeEditorAiRuntime = {
   clearStagedAppBlueprint: () => Promise<NocodeEditorAiStagedAppBlueprint>
   locateDraftIssue: (issue: NocodeEditorAiDraftActionIssue) => Promise<NocodeEditorAiDraftIssueLocateResult>
   locateFlowIssue: (issue: NocodeEditorAiFlowActionIssue) => Promise<NocodeEditorAiFlowIssueLocateResult>
+  locateConfigInspectionIssue: (issue: AiAssistantConfigInspectionIssue) => Promise<NocodeEditorAiDraftIssueLocateResult>
+  getConfigInspectionSnapshot: () => Promise<ConfigInspectionLiveSnapshot | null>
   executeTool: (toolName: string, input?: Record<string, unknown>) => Promise<unknown>
   getFlowBlueprintStageFailureState?: () => {
     planningContextKey: string
@@ -1236,6 +1268,7 @@ export type NocodeEditorAiProjectRuntime = {
 
 export type NocodeEditorAiFormRuntime = {
   getAiEditorContext?: () => Promise<Record<string, any> | null | undefined> | Record<string, any> | null | undefined
+  getAiConfigInspectionSnapshot?: () => Promise<ConfigInspectionLiveSnapshot | null | undefined> | ConfigInspectionLiveSnapshot | null | undefined
   switchAiTab?: (tab: 'form-design' | 'process-setting') => Promise<unknown> | unknown
   getAiFormSummary?: () => Promise<NocodeEditorAiFormSummary | null | undefined> | NocodeEditorAiFormSummary | null | undefined
   getAiDefaultFormulaTaskContext?: () => Promise<NocodeEditorAiTaskContext | null | undefined> | NocodeEditorAiTaskContext | null | undefined
@@ -1261,6 +1294,10 @@ export type NocodeEditorAiFormRuntime = {
   ) => Promise<NocodeEditorNavigationPersistenceResult> | NocodeEditorNavigationPersistenceResult
   focusAiDraftIssue?: (issue: NocodeEditorAiDraftActionIssue) => Promise<NocodeEditorAiDraftIssueLocateResult> | NocodeEditorAiDraftIssueLocateResult
   focusAiFlowIssue?: (issue: NocodeEditorAiFlowActionIssue) => Promise<NocodeEditorAiFlowIssueLocateResult> | NocodeEditorAiFlowIssueLocateResult
+  focusAiConfigInspectionIssue?: (input: { widgetId: string; optionPath?: string[] }) => Promise<boolean> | boolean
+  focusAiConfigInspectionFlowIssue?: (
+    input: { nodeUID: string },
+  ) => Promise<NocodeEditorAiFlowIssueLocateResult> | NocodeEditorAiFlowIssueLocateResult
   currentFlowIssueState?: NocodeEditorAiFlowIssueState | null
   hasLocalChanges?: boolean
   isChanged?: boolean

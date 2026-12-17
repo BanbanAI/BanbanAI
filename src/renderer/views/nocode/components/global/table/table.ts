@@ -38,6 +38,7 @@ import { extendConnectionsWithTableAggregateFields, mergeBucketsWithTableAggrega
 import { buildMainAndSubSearchCondition, buildSubTableDisplaySearchCondition } from "./search-filter";
 import type { FormDataFindFilterNode, FormDataFindResponse } from "@common/types/form-data-find";
 import { combineFormDataFindFilters, convertWhereConditionToFormDataFindFilter, isFormDataFindCapabilityError, normalizeFormDataFindResponse } from "./form-data-find";
+import { findIdByFormula, getFormulaStr } from "@common/utils/formula";
 
 export type Column = {
   uid: FieldUID,
@@ -453,7 +454,12 @@ export class Table implements RelatedData {
     return buildAggregateRuntimeTables(sourceInfo.source, sourceInfo.runtimeSources).find(table => table.uid === tableId);
   }
 
-  private async getData(tableId: TableUID, options: QueryOptions, nocodeId = this.nocodeId) {
+  private async getData(
+    tableId: TableUID,
+    options: QueryOptions,
+    nocodeId = this.nocodeId,
+    throwOnError = false,
+  ) {
     if (!this.canReadLayerDataInTable(tableId)) {
       return {
         tableId,
@@ -469,20 +475,22 @@ export class Table implements RelatedData {
       ...(stage !== undefined ? { stage } : {}),
     };
     const data = this.tableProps.dataPermissionMode === "all"
-        ? await formDataApi.getManagedViewTableData({
-          nocodeId,
-          tableUIDs: [tableId],
-          options: requestOptions,
-          widgetUID: this.uid,
-          widgetNocodeId: this.widgetNocodeId || this.nocodeId,
-          signal: this._requestController.signal,
-        })
-        : await formDataApi.getData({
-          nocodeId,
-          tableUIDs: [tableId],
-          options: requestOptions,
-          signal: this._requestController.signal,
-        });
+      ? await formDataApi.getManagedViewTableData({
+        nocodeId,
+        tableUIDs: [tableId],
+        options: requestOptions,
+        widgetUID: this.uid,
+        widgetNocodeId: this.widgetNocodeId || this.nocodeId,
+        throwOnError,
+        signal: this._requestController.signal,
+      })
+      : await formDataApi.getData({
+        nocodeId,
+        tableUIDs: [tableId],
+        options: requestOptions,
+        throwOnError,
+        signal: this._requestController.signal,
+      });
     const table = this.getTable(tableId);
     return data[0] || {
       tableId,
@@ -974,6 +982,7 @@ export class Table implements RelatedData {
         return { time, currentPage, pageSize, orderBy, topLimit };
       }, (value, oldValue)=>{
         if(equals(value, oldValue)) return;
+        if (this.tableProps.skipDataLoad) return;
         clearTimeout(this._refreshDataTimer)
         this.isRefreshing.value = true;
         const refreshTask = this._refreshTask;
@@ -1335,9 +1344,12 @@ export class Table implements RelatedData {
     appendConditionFields(this.tableProps.preFilterRule?.conditions);
     (this.tableProps.preViewFilterRules || []).forEach(rule => appendConditionFields(rule?.conditions));
     appendConditionFields(this.searchValue);
-    const fields = table.fields
-      .filter(field => !hidden.has(field.uid) || required.has(field.uid) || isSystemField(field))
-      .map(field => field.uid);
+    const visibleFields = table.fields
+      .filter(field => !hidden.has(field.uid) || required.has(field.uid) || isSystemField(field));
+    const fields = Array.from(new Set([
+      ...visibleFields.map(field => field.uid),
+      ...this.collectFormulaDependencyFieldUIDs(table, visibleFields.map(field => field.uid)),
+    ]));
     const subForms: Record<FieldUID, FieldUID[]> = {};
     const requestedSubTableFieldUIDs = new Set(this.getRequestedSubTableFieldUIDs());
     for (const parentFieldUID of this._subTableUIDs.keys()) {
@@ -1349,12 +1361,41 @@ export class Table implements RelatedData {
       const subTableUID = this._subTableUIDs.get(parentFieldUID)?.[1];
       const subTable = subTableUID ? this.getTable(subTableUID) : undefined;
       if (!subTable) continue;
-      const subFields = subTable.fields
-        .filter(field => !hidden.has(field.uid) || required.has(field.uid) || isSystemField(field))
-        .map(field => field.uid);
+      const visibleSubFields = subTable.fields
+        .filter(field => !hidden.has(field.uid) || required.has(field.uid) || isSystemField(field));
+      const subFields = Array.from(new Set([
+        ...visibleSubFields.map(field => field.uid),
+        ...this.collectFormulaDependencyFieldUIDs(subTable, visibleSubFields.map(field => field.uid)),
+      ]));
       if (subFields.length) subForms[parentFieldUID] = subFields;
     }
     return { fields, ...(Object.keys(subForms).length ? { subForms } : {}) };
+  }
+
+  private collectFormulaDependencyFieldUIDs(table: _Table | undefined, includedFieldUIDs: FieldUID[]) {
+    if (!table) return new Set<FieldUID>();
+
+    const includedFieldUIDSet = new Set(includedFieldUIDs);
+    const dependencyFieldUIDs = new Set<FieldUID>();
+    const pendingFieldUIDs = [...includedFieldUIDs];
+
+    while (pendingFieldUIDs.length) {
+      const fieldUID = pendingFieldUIDs.shift();
+      const field = table.fields.find(item => item.uid === fieldUID);
+      const extra = field?.meta?.extra;
+      if (!extra || extra.widgetType !== "widget.form.autoCompute" || extra.computeType !== "formula") continue;
+
+      for (const id of findIdByFormula(getFormulaStr(extra.formula))) {
+        const referencedId = id.split(".").at(-1);
+        const referencedField = table.fields.find(item => item.uid === referencedId || item.meta?.uid === referencedId);
+        if (!referencedField || includedFieldUIDSet.has(referencedField.uid)) continue;
+        includedFieldUIDSet.add(referencedField.uid);
+        dependencyFieldUIDs.add(referencedField.uid);
+        pendingFieldUIDs.push(referencedField.uid);
+      }
+    }
+
+    return dependencyFieldUIDs;
   }
 
   private applyFindResponse(response: FormDataFindResponse) {
@@ -1798,7 +1839,11 @@ export class Table implements RelatedData {
   }
 
   private getRequestedSubTableFieldUIDs() {
-    return this.getRequestedSubTableFieldUIDsByHiddenColumns(this.hiddenColumnIds || []);
+    const requested = this.getRequestedSubTableFieldUIDsByHiddenColumns(this.hiddenColumnIds || []);
+    for (const fieldUID of this.tableProps.requiredSubTableFieldUIDs || []) {
+      if (this._subTableUIDs.has(fieldUID)) requested.add(fieldUID);
+    }
+    return requested;
   }
 
   private shouldRefreshDataForSubTableVisibilityChange(
@@ -2158,18 +2203,27 @@ export class Table implements RelatedData {
     return uuids;
   }
 
-  private async readSubTableData(rows: object[], requestedFieldUIDs: Set<FieldUID> = this.getRequestedSubTableFieldUIDs()) {
+  private async readSubTableData(
+    rows: object[],
+    requestedFieldUIDs: Set<FieldUID> = this.getRequestedSubTableFieldUIDs(),
+    updateCache = true,
+    throwOnError = false,
+  ) {
     if (!requestedFieldUIDs.size) {
-      this._subTableData.value = {};
-      this._subTableRowIndex.value = {};
+      if (updateCache) {
+        this._subTableData.value = {};
+        this._subTableRowIndex.value = {};
+      }
       return [];
     }
     const keys = rows
       .map(row => row[this.rowKey])
       .filter(key => key !== undefined && key !== null);
     if (!keys.length) {
-      this._subTableData.value = {};
-      this._subTableRowIndex.value = {};
+      if (updateCache) {
+        this._subTableData.value = {};
+        this._subTableRowIndex.value = {};
+      }
       return [];
     }
     const subRuleInfo = this.getSearchRules("sub");
@@ -2221,7 +2275,12 @@ export class Table implements RelatedData {
         this.getData(tableUID[1], {
           filters,
           orderBy: SortType.ASC,
-        }).then(({ rows, count }) => [fieldUID, { rows, total: count }] as [FieldUID, _TableData]).catch(() => null)
+        }, this.nocodeId, throwOnError)
+          .then(({ rows, count }) => [fieldUID, { rows, total: count }] as [FieldUID, _TableData])
+          .catch(error => {
+            if (throwOnError) throw error;
+            return null;
+          })
       );
     }
     const results = await Promise.all(requests);
@@ -2233,11 +2292,16 @@ export class Table implements RelatedData {
       nextData[fieldUID] = data;
       nextRowIndex[fieldUID] = this.buildSubTableRowIndex(fieldUID, data.rows);
     }
-    this._subTableData.value = nextData;
-    this._subTableRowIndex.value = nextRowIndex;
+    if (updateCache) {
+      this._subTableData.value = nextData;
+      this._subTableRowIndex.value = nextRowIndex;
+    }
     return results;
   }
-  async readRelatedTableData(rows: object[]) {
+  async readRelatedTableData(
+    rows: object[],
+    subTableData: { [fieldUID: FieldUID]: _TableData } = this._subTableData.value,
+  ) {
     if (!this._relatedTableUIDs.size) {
       return [];
     }
@@ -2246,7 +2310,7 @@ export class Table implements RelatedData {
       // TODO ids瑕佹崲鎴愬綋鍓嶅瓧娈垫墍鍦ㄧ殑琛ㄧ殑uuid
       let ids = rows.map(row=>row[fieldUID])?.flat(Infinity);
       if (primaryFieldId) {
-        const subData = this._subTableData.value[primaryFieldId];
+        const subData = subTableData[primaryFieldId];
         ids = subData?.rows?.map(row => row[fieldUID])?.flat(Infinity);
       }
       const fields = this._relatedTableFields.get(fieldUID) ?? [];
@@ -2471,6 +2535,7 @@ export class Table implements RelatedData {
   private _dataAggregation = ref<Record<FieldUID, AggregationType>>({});
   private _relatedSubForm: Ref<ReturnType<typeof getRelatedFields>> = ref({});
   refreshData(reportFailure = false){
+    if (this.tableProps.skipDataLoad) return Promise.resolve();
     if (!this._fields.value?.length) return Promise.resolve();
 
     if (this._refreshTask) {
@@ -2756,9 +2821,9 @@ export class Table implements RelatedData {
     });
   }
 
-  public async queryBucket(options: QueryOptions = {}) {
+  public async queryBucket(options: QueryOptions = {}, throwOnError = false) {
     if (!this.formTableUID) return null;
-    return await this.getData(this.formTableUID, options);
+    return await this.getData(this.formTableUID, options, this.nocodeId, throwOnError);
   }
 
   public async getTableName() {
@@ -2799,6 +2864,55 @@ export class Table implements RelatedData {
       ]
     }
   }
+  public async getAllFilteredRows(requiredSubTableFieldUIDs: FieldUID[] = []) {
+    if (!this.formTableUID) return [];
+    const filters = await this.getTableFilter();
+    const topLimit = this.normalizedTopLimit;
+    const data = await this.getData(this.formTableUID, {
+      filters,
+      orderBy: this.sortFieldsMap,
+      transformFormData: true,
+      ...(topLimit ? { start: 0, limit: topLimit } : {}),
+    }, this.nocodeId, true);
+    const rows = deepClone(data?.rows || []) as Row[];
+    const requiredSubTables = new Set(
+      requiredSubTableFieldUIDs.filter(fieldUID => this._subTableUIDs.has(fieldUID)),
+    );
+    if (requiredSubTables.size) {
+      const results = await this.readSubTableData(rows, requiredSubTables, false, true);
+      const subTableRows = new Map<FieldUID, Row[]>();
+      const filteredSubTableData: { [fieldUID: FieldUID]: _TableData } = {};
+      results.forEach(result => {
+        if (!result) return;
+        subTableRows.set(result[0], (result[1].rows || []) as Row[]);
+        filteredSubTableData[result[0]] = result[1];
+      });
+      rows.forEach(row => {
+        const rowUUID = row[this.rowKey];
+        this._subTableUIDs.forEach((tableUID, fieldUID) => {
+          if (!requiredSubTables.has(fieldUID)) return;
+          const subTable = this.getTable(tableUID[1]);
+          const relationField = subTable?.fields.find(field => field.meta?.name === SystemField.KEY);
+          if (!relationField?.uid) return;
+          row[fieldUID] = (subTableRows.get(fieldUID) || [])
+            .filter(subRow => subRow[relationField.uid] === rowUUID)
+            .map(subRow => ({ ...subRow, parentUID: fieldUID }));
+        });
+      });
+      await this.readRelatedTableData(rows, filteredSubTableData);
+    } else {
+      await this.readRelatedTableData(rows);
+    }
+    const ownerIds = this.collectOwnerIdsFromRows(rows);
+    const ownerIdSet = new Set(ownerIds);
+    const accountIds = this.collectAccountIdsFromRows(rows).filter(id => !ownerIdSet.has(id));
+    await Promise.all([
+      this.prefetchAccounts(ownerIds, { status: 'all' }),
+      this.prefetchAccounts(accountIds),
+    ]);
+    return rows;
+  }
+
   public async getRows(type) {
     if(!this.formTableUID) return [];
     let rows = [];
@@ -3363,9 +3477,10 @@ export class Table implements RelatedData {
     this.setTableViewMeta('rowHeight', value);
   }
 
-  public getRow(uuid: string): Row {
-    const row = deepClone(this._data.rows.value.find(row => row[this.rowKey] === uuid)) as Row;
-    if (!row) return;
+  public getRow(uuid: string, fallbackRow?: Row): Row {
+    const cachedRow = this._data.rows.value.find(row => row[this.rowKey] === uuid);
+    const row = deepClone(cachedRow || fallbackRow) as Row;
+    if (!row) return row;
     for(const field of Object.keys(this._subTableData.value)) {
       const subRows = this._subTableData.value[field];
       const subField = this._fields.value.find(f=>f.uid === field);
@@ -3376,8 +3491,9 @@ export class Table implements RelatedData {
     return row;
   }
 
-  public async getFullRow(uuid: string, fieldUID?: FieldUID, applyDisplayFilters = false): Promise<Row> {
-    const row = deepClone(this._data.rows.value.find(item => item[this.rowKey] === uuid)) as Row;
+  public async getFullRow(uuid: string, fieldUID?: FieldUID, applyDisplayFilters = false, fallbackRow?: Row): Promise<Row> {
+    const cachedRow = this._data.rows.value.find(item => item[this.rowKey] === uuid);
+    const row = deepClone(cachedRow || fallbackRow) as Row;
     if (!row) {
       return row;
     }

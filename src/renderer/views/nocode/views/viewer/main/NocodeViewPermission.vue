@@ -55,6 +55,8 @@
               <i-ven-nocode-view-document v-if="item.type === ViewPermissionCategory.DOCUMENT"></i-ven-nocode-view-document>
               <i-icon-park-outline-category-management v-if="item.type === ViewPermissionCategory.CATEGORY"></i-icon-park-outline-category-management>
               <i-ven-nocode-setting-permission-view v-if="item.type === ViewPermissionCategory.ALBUM"></i-ven-nocode-setting-permission-view>
+              <i-ven-icon-gantt-view v-if="item.type === ViewPermissionCategory.GANTT"></i-ven-icon-gantt-view>
+              <i-ven-icon-hierarchy-view v-if="item.type === ViewPermissionCategory.HIERARCHY"></i-ven-icon-hierarchy-view>
             </el-icon>
             <span>
               {{ item.name }}
@@ -296,7 +298,11 @@ const activeSettingView = ref(dataViewMenu.value?.[0]?.uid);
 const currentViewSetting = computed(() => {
   return dataViewMenu.value?.find(view => view.uid === activeSettingView.value);
 });
-const isTableView = computed(() => currentViewSetting.value?.type === ViewPermissionCategory.TABLE);
+const isTableView = computed(() => (
+  currentViewSetting.value?.type === ViewPermissionCategory.TABLE
+  || currentViewSetting.value?.type === ViewPermissionCategory.GANTT
+  || currentViewSetting.value?.type === ViewPermissionCategory.HIERARCHY
+));
 const handleSettingView = (item: ViewSetting) => {
   activeSettingView.value = item.uid;
 }

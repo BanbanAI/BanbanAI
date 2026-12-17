@@ -12,7 +12,7 @@
     <el-scrollbar class="filter-scrollbar" ref="filterScrollbarRef">
       <el-config-provider :locale="locale">
         <ul class="filter-rule-list">
-          <li class="filter-rule" v-for="(condition, index) in filterRule.conditions">
+          <li class="filter-rule" v-for="(condition, index) in filterRule.conditions" :key="`${condition.uid}-${index}`">
             <div class="filter-field">
               <el-select v-model="condition.uid" popper-class="table-filter-inner-popover" @change="handleFieldChange(condition)">
                 <el-option v-for="item in options" :key="item.value" :label="item.label" :value="item.value" />
@@ -65,7 +65,7 @@
 <script setup lang='ts'>
 import { FilterRule, FormCondition, LogicalOperator, RuleFunc, RuleFuncValue } from "@common/types/nocode";
 import { elementPlusLocale as locale } from "@renderer/utils/elementPlusLocale";
-import { cloneDeep } from "lodash";
+import { cloneDeep, isEqual } from "lodash";
 import { computed, nextTick, ref, watch } from "vue";
 import { Delete, CaretBottom } from "@element-plus/icons-vue";
 import i18next from "i18next";
@@ -129,10 +129,17 @@ const isShowValue = (condition: FormCondition) => {
 
 const handleAdd = (option: FilterOption) => {
   const funcs = filterMenus(option.value);
+  const func = (Object.keys(funcs)[0]) as RuleFunc || RuleFunc.EQUAL;
+  const defaultValue = getFilterDefaultValue(funcValue(option.value, func));
+  if (filterRule.value.conditions.some(condition =>
+    condition.uid === option.value
+    && condition.func === func
+    && isEqual(condition.value, defaultValue)
+  )) return;
   filterRule.value.conditions.push({
     uid: option.value,
-    func: (Object.keys(funcs)[0]) as RuleFunc || RuleFunc.EQUAL,
-    value: "",
+    func,
+    value: defaultValue,
   })
 
   nextTick(() => {

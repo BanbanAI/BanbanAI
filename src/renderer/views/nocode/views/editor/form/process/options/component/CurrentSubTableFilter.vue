@@ -25,6 +25,7 @@
             v-model="selectedFieldUID"
             :placeholder="$t('CurrentSubTableFilter.selectCurrentSubTable')"
             :no-data-text="$t('CurrentSubTableFilter.noCurrentSubTable')"
+            :persistent="false"
           >
             <el-option
               v-for="item in optionList"

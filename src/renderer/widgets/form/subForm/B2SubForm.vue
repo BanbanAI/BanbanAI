@@ -114,7 +114,7 @@ const handleSwitchMode = () => {
 </script>
 
 <style lang="scss">
-.sub-form-data-origin-warning-dialog {
+.el-dialog.sub-form-data-origin-warning-dialog {
   border-radius: 4px;
   background-color: #fff;
   padding: 0px;

@@ -2405,6 +2405,8 @@
     "docView": "文件檢視",
     "categoryView": "分類檢視",
     "albumView": "相簿檢視",
+    "ganttView": "甘特圖檢視",
+    "hierarchyView": "層級檢視",
     "view": "檢視",
     "permissionRange": "權限範圍：",
     "allViewMember": "所有應用檢視者",
@@ -3407,10 +3409,10 @@
     "cancelText": "取消"
   },
   "WorkbenchAiNavBatchDropdown": {
-    "deleteUnshared": "刪除未分享對話",
+    "deleteUnshared": "刪除全部對話",
     "showAllConversations": "顯示全部對話",
-    "deleteUnsharedTitle": "刪除未分享對話",
-    "deleteUnsharedTip": "將刪除所有未分享對話，已分享對話會保留，刪除後不可復原",
+    "deleteUnsharedTitle": "刪除全部對話",
+    "deleteUnsharedTip": "將刪除全部對話，刪除後不可復原，請謹慎操作",
     "deleteUnsharedConfirm": "刪除",
     "showAllTitle": "顯示全部對話",
     "showAllTip": "將把所有已隱藏對話重新顯示到列表中。",
@@ -4700,7 +4702,7 @@
     "confirmAndRestart": "確認並重新啟動",
     "migrationSuccessText": "遷移成功",
     "migrationFailedText": "遷移失敗",
-    "folderPathInvalid": "儲存目錄不可位於應用安裝目錄內，請選擇其他位置。",
+    "folderPathInvalid": "所選路徑「{{path}}」位於應用安裝目錄「{{installPath}}」內，請選擇其他位置。",
     "loadingTip": "目前步驟執行期間無法關閉此視窗。"
   },
   "StorageSetting": {
@@ -5379,13 +5381,147 @@
     "docView": "文檔視圖",
     "categoryView": "分類視圖",
     "albumView": "畫冊視圖",
+    "ganttView": "甘特圖視圖",
+    "hierarchyView": "層級視圖",
     "form": "表單",
     "dataTable": "數據管理表",
     "renameSuccess": "重命名成功！",
     "copy": "(副本",
     "warnReminderText": "【溫馨提示】直接修改和批量修改單元格的數據不會觸發流程，通過添加、導入及編輯單條數據可以觸發流程！",
     "viewSort": "視圖排序",
-    "viewPermission": "視圖權限"
+    "viewPermission": "視圖權限",
+    "saveFailed": "儲存失敗"
+  },
+  "GanttSettingPanel": {
+    "viewName": "視圖名稱",
+    "fieldManagement": "欄位管理",
+    "viewSettings": "視圖設定",
+    "displayFields": "顯示欄位",
+    "addDisplayField": "新增顯示欄位",
+    "removeDisplayField": "移除顯示欄位",
+    "noAvailableFields": "暫無可新增欄位",
+    "dataSource": "甘特資料來源",
+    "mainTable": "主表",
+    "startDate": "開始時間",
+    "endDate": "結束時間",
+    "progress": "進度",
+    "dataLabel": "資料標籤",
+    "taskBarLabel": "任務條標籤",
+    "group": "分組",
+    "groupFields": "預設分組欄位",
+    "addGroupField": "新增分組欄位",
+    "maxGroupFields": "最多新增 3 個分組欄位",
+    "removeGroupField": "移除分組欄位",
+    "zoom": "縮放",
+    "defaultZoom": "預設時間刻度",
+    "day": "日",
+    "week": "週",
+    "month": "月",
+    "quarter": "季",
+    "year": "年",
+    "color": "配色",
+    "colorStyle": "配色樣式",
+    "uniformColor": "統一配色",
+    "fieldColor": "跟隨欄位配色",
+    "colorField": "配色欄位",
+    "selectField": "請選擇欄位",
+    "display-fields-required": "請選擇顯示欄位",
+    "mixed-subforms": "欄位來源不一致",
+    "time-fields-required": "請選擇開始和結束日期",
+    "time-fields-must-differ": "開始和結束日期不可相同",
+    "time-fields-invalid": "日期欄位無效",
+    "field-source-mismatch": "欄位來源不一致",
+    "progress-field-invalid": "進度必須使用數字欄位",
+    "group-field-invalid": "所選欄位不支援分組",
+    "color-field-required": "請選擇配色欄位",
+    "color-field-invalid": "配色欄位必須啟用選項顏色",
+    "invalidConfig": "甘特圖配置無效",
+    "isSave": "當前設定內容有修改，是否儲存？",
+    "tips": "提示",
+    "save": "儲存",
+    "notSaveText": "不儲存",
+    "saveSuccess": "儲存成功",
+    "saveFailed": "儲存失敗"
+  },
+  "GanttView": {
+    "configureHint": "請先配置甘特圖欄位",
+    "noTasks": "暫無可排期任務",
+    "unscheduled": "有 {{ count }} 筆未排期資料",
+    "startTime": "開始時間",
+    "endTime": "結束時間",
+    "progress": "進度",
+    "groupSetting": "分組設定",
+    "timeScale": "時間刻度",
+    "addGroupField": "新增分組欄位",
+    "maxGroupFields": "最多新增 3 個分組欄位",
+    "removeGroupField": "移除分組欄位",
+    "expandAll": "展開全部",
+    "collapseAll": "收起全部",
+    "emptyGroup": "空",
+    "day": "日",
+    "week": "週",
+    "month": "月",
+    "quarter": "季",
+    "year": "年",
+    "monthLabel": "{{ year }}年{{ month }}月",
+    "axisDay": "{{ day }}",
+    "axisWeek": "{{ week }}週",
+    "axisMonth": "{{ month }}月",
+    "axisQuarter": "第{{ quarter }}季",
+    "axisYear": "{{ year }}年",
+    "updateFailed": "任務日期更新失敗",
+    "loadAllFailed": "分組資料載入失敗，請稍後重試"
+  },
+  "GanttVirtualTable": {
+    "loadingRelatedDetail": "正在載入關聯資料...",
+    "relatedDetailLoadFailed": "關聯資料詳情載入失敗，請稍後重試",
+    "recordNotFound": "目前記錄不存在或已被刪除",
+    "relatedDetailNoPermission": "目前無權限查看該關聯資料"
+  },
+  "HierarchyVirtualTable": {
+    "loadingRelatedDetail": "正在載入關聯資料...",
+    "relatedDetailLoadFailed": "關聯資料詳情載入失敗，請稍後重試",
+    "recordNotFound": "目前記錄不存在或已被刪除",
+    "relatedDetailNoPermission": "目前無權限查看該關聯資料"
+  },
+  "HierarchySettingPanel": {
+    "defaultViewName": "層級視圖",
+    "basicConfig": "基礎配置",
+    "fieldManagement": "欄位管理",
+    "viewName": "視圖名稱",
+    "parentField": "層級依據",
+    "displayFields": "顯示欄位",
+    "rowHeight": "行高",
+    "sort": "預設排序",
+    "sortField": "請選擇排序欄位",
+    "addSort": "新增排序規則",
+    "clearSort": "清除",
+    "asc": "升序",
+    "desc": "降序",
+    "filter": "篩選條件",
+    "parentRequired": "請選擇有效的層級依據",
+    "fieldsNotReady": "欄位正在載入，請稍後再試",
+    "small": "低",
+    "medium": "中",
+    "large": "高",
+    "saveFailed": "儲存層級視圖設定失敗",
+    "mostFive": "最多新增五個排序條件",
+    "unsavedMessage": "目前內容有修改，是否儲存？",
+    "unsavedTitle": "溫馨提示",
+    "save": "儲存",
+    "discard": "不儲存"
+  },
+  "HierarchyView": {
+    "configureHint": "請先配置層級來源",
+    "expandAll": "展開全部",
+    "collapseAll": "摺疊全部",
+    "expandTo": "展開至第 {{ level }} 層",
+    "total": "共 {{ count }} 筆資料",
+    "updateFailed": "儲存視圖設定失敗",
+    "loadFailed": "層級資料載入失敗，請稍後重試"
+  },
+  "NocodeVirtualHeaderCell": {
+    "groupByField": "按此欄位分組"
   },
   "FormDraftList": {
     "draftBox": "草稿箱",
@@ -6101,7 +6237,7 @@
     "superAdmin": "admin(超級管理員)",
     "sameApproverAndSubmitter": "審批人與提交人爲同一人時",
     "submitterApproveSelf": "由提交人對自己審批",
-    "transferToDeptLeader": "轉交給部門負責人審批",
+    "transferToDeptLeader": "轉交給部門主管審批",
     "autoSkip": "自動跳過",
     "formPermission": "表單權限",
     "operationPermission": "操作權限",
@@ -6720,6 +6856,7 @@
     "homePageSetting": "設定",
     "backToApp": "返回應用",
     "editorInteractionLockedTip": "正在按藍圖生成，編輯區已暫時鎖定，請等待完成。",
+    "configInspectionLockedTip": "AI 正在檢查設定，編輯區已暫時鎖定，請等待檢查完成。",
     "editorInteractionLockedRefreshHint": "若長時間無回應，可點此刷新頁面",
     "page": "頁面",
     "layer": "圖層",
@@ -7532,6 +7669,7 @@
     "approveNode": "審批節點",
     "autoApprove": "自動通過",
     "autoReject": "自動拒絕",
+    "approvalTypeUnselected": "未選擇審批類型",
     "approverLabel": "審批人：",
     "cc": "抄送",
     "ccNode": "抄送節點",
@@ -9455,6 +9593,35 @@
     "additionalNotesPlaceholder": "補充這項的具體規則、邊界或例外情況…",
     "additionalNotes": "補充說明"
   },
+  "nocodeEditorAiConfigInspectionCard": {
+    "title": "設定檢查結果",
+    "scopeCurrentForm": "已檢查目前表單《{{formName}}》",
+    "scopeApp": "已檢查整個應用程式",
+    "unknownForm": "未命名表單",
+    "summary": "{{scope}}，共 {{total}} 個問題",
+    "errorGroup": "錯誤",
+    "warningGroup": "警告",
+    "errorCount": "錯誤 {{count}}",
+    "warningCount": "警告 {{count}}",
+    "locate": "定位欄位",
+    "locateAria": "定位到欄位：{{field}}",
+    "locateUnsupported": "此問題沒有可定位的欄位。",
+    "locateNode": "定位節點",
+    "locateNodeAria": "定位到流程節點：{{node}}",
+    "locateNodeUnsupported": "此問題沒有可定位的流程節點。",
+    "locateConfig": "定位配置",
+    "locateConfigAria": "定位到配置項：{{target}}",
+    "locateFormNotFound": "無法開啟該欄位所在表單，可能表單已被刪除或尚未儲存。",
+    "locateFieldNotFound": "在目前表單中找不到該欄位，可能欄位已被刪除。",
+    "locateRuntimeUnavailable": "目前流程編輯器尚未準備好。",
+    "originRelease": "發佈副本",
+    "fixHintLabel": "建議：",
+    "remaining": "本次展示 {{shown}}/{{total}} 條，剩餘 {{remaining}} 條",
+    "viewAllIssues": "查看全部 {{count}} 項",
+    "collapse": "收合",
+    "unnamedField": "未命名欄位",
+    "unnamedNode": "未命名節點"
+  },
   "nocodeEditorAiDraftIssueActionList": {
     "allDraftIssuesCompletedTip": "本輪待補設定已全部補齊，可以繼續儲存、預覽或發佈。",
     "locate": "定位",
@@ -10573,6 +10740,8 @@
     "clearBlueprintFailed": "清除藍圖失敗",
     "generateFromBlueprintFailed": "按藍圖生成失敗",
     "readFormSummaryFailed": "讀取目前表單摘要失敗",
+    "inspectConfigFailed": "檢查應用程式設定失敗",
+    "inspectConfigCompleted": "設定檢查完成：共 {{total}} 個問題（錯誤 {{errors}}，警告 {{warnings}}）。問題明細已由系統卡片展示；回覆只需用一兩句話總結檢查範圍和分布，禁止使用表格或逐條列舉欄位。",
     "readRelationContextFailed": "讀取關聯內容失敗",
     "readTargetFormSummariesFailed": "讀取指定表單摘要失敗",
     "readAppFormSummariesFailed": "讀取應用表單摘要失敗",
@@ -11361,6 +11530,319 @@
   },
   "SubmitFormLayer": {
     "loading": "載入中..."
+  },
+  "configInspection": {
+    "configNotSaved": "目前應用程式尚未儲存設定，無法進行設定檢查。請先儲存應用程式後再試。",
+    "noActiveForm": "目前沒有開啟的表單，無法檢查設定。請先開啟並儲存表單。",
+    "currentFormNotSaved": "目前表單尚未儲存到應用程式設定中，無法進行表單層級檢查。請先儲存應用程式後再試。",
+    "inspectFailed": "檢查應用程式設定失敗。",
+    "timeout": "設定檢查逾時，請稍後重試，或縮小檢查範圍。",
+    "callBudgetExhausted": "單輪設定檢查呼叫次數已達上限，請依目前結果作答；如仍需更多項目，請縮小檢查範圍或下一輪繼續。",
+    "readOnlyBlocked": "本輪使用者只要求檢查設定，未執行任何修改。請依巡檢結果說明問題與修復建議；如需修復，請讓使用者明確說明要修復的欄位。",
+    "formulaKind": {
+      "defaultValue": "預設值公式",
+      "compute": "計算公式",
+      "config": "設定"
+    },
+    "listSeparator": "、",
+    "duplicateUIDLabel": "{{labels}}（{{uid}}）",
+    "idLabels": {
+      "field": "欄位",
+      "widget": "控件",
+      "rule": "規則",
+      "item": "{{typeLabel}} ID：{{id}}",
+      "referenceWithName": "{{typeLabel}}「{{name}}」（{{idLabel}}）",
+      "referenceWithoutName": "{{typeLabel}}（{{idLabel}}）"
+    },
+    "subformRuleLabels": {
+      "aggregationRules": "聚合設置",
+      "dataFillRules": "被填充規則",
+      "deduplicationField": "去重欄位",
+      "subFieldsVisibleConditions": "子字段顯隱條件",
+      "subFieldsVisibleWidgetIds": "子字段顯隱目標欄位"
+    },
+    "flowNodeConfigLabels": {
+      "changeType": "觸發方式",
+      "method": "定時方式",
+      "approvalType": "審批類型",
+      "branches": "分支條件",
+      "targetTableUID": "目標表"
+    },
+    "flowNodeReferenceLabels": {
+      "revertRange": "退回範圍",
+      "rejectSkipNodeIds": "拒絕後跳過節點",
+      "timeoutBackNode": "節點限時處理回退節點"
+    },
+    "flowFieldReferenceLabels": {
+      "fallbackLocation": "節點設定中"
+    },
+    "flowFormulaLabels": {
+      "targetField": "目標表單欄位「{{fieldName}}」",
+      "batchField": "批次新增欄位「{{fieldName}}」",
+      "condition": "觸發或分支條件",
+      "finishCondition": "完成條件",
+      "filterCondition": "篩選條件"
+    },
+    "notices": {
+      "crossAppReferencesSkipped": "有 {{count}} 處跨應用程式參考未展開，已跳過檢查。",
+      "liveSnapshotIncluded": "本次檢查使用編輯器裡的即時設定，包含尚未儲存的變更。",
+      "releaseFormUnavailable": "發佈副本 {{tableUID}} 讀取失敗，已跳過。",
+      "resultTruncated": "結果超出長度預算，已截斷問題清單。"
+    },
+    "codeLabels": {
+      "FLOW_STRUCTURE_INVALID": "流程結構異常",
+      "FLOW_FIELD_REFERENCE_INVALID": "流程欄位引用失效",
+      "FLOW_NODE_FORMULA_SYNTAX_ERROR": "流程節點公式語法錯誤",
+      "FLOW_NODE_FORMULA_UNKNOWN_FUNCTION": "流程節點公式函式未知",
+      "FLOW_NODE_REFERENCE_INVALID": "流程節點引用失效",
+      "FLOW_APPROVER_EMPTY": "流程處理人為空",
+      "FLOW_BRANCH_EMPTY": "流程分支條件為空",
+      "FLOW_MESSAGE_FIELD_BINDING_INVALID": "訊息欄位綁定失效",
+      "FLOW_TIMEOUT_INVALID": "流程逾時設定無效",
+      "FLOW_NODE_CONFIG_MISSING": "流程節點設定缺失",
+      "FIELD_LABEL_EMPTY": "欄位標題為空",
+      "FIELD_SUBFORM_EMPTY": "子表單為空",
+      "FIELD_SUBFORM_COLUMN_MISSING": "子表欄位遺失",
+      "FIELD_SUBFORM_RULE_REFERENCE_NOT_FOUND": "子表規則引用遺失",
+      "FIELD_RANGE_INVALID": "範圍設定不合法",
+      "FIELD_CHOICE_OPTIONS_DUPLICATE": "選項重複",
+      "FIELD_SERIAL_RULE_INCOMPLETE": "編號規則不完整",
+      "FIELD_DISPLAY_CONTENT_EMPTY": "展示內容為空",
+      "FIELD_FILE_LIMIT_INVALID": "檔案限制不合法",
+      "amount_uppercase_missing_lower_amount": "大寫金額未關聯小寫金額",
+      "amount_uppercase_invalid_lower_amount": "大寫金額關聯無效",
+      "select_data_missing_source": "選擇資料未選來源",
+      "select_data_invalid_source": "選擇資料來源失效",
+      "related_data_missing_source": "關聯表單未選來源",
+      "related_data_invalid_source": "關聯表單來源失效",
+      "search_form_missing_source": "查詢表單未選來源",
+      "search_form_invalid_source": "查詢表單來源失效",
+      "enum_options_missing": "選項為空",
+      "enum_source_field_missing": "未選選項來源欄位",
+      "enum_source_field_invalid": "選項來源欄位失效",
+      "auto_compute_missing_field": "未選快速計算欄位",
+      "auto_compute_invalid_field": "快速計算欄位失效",
+      "auto_compute_missing_formula": "計算公式為空",
+      "FORM_WIDGET_SCHEMA_MISMATCH": "版面與欄位不一致",
+      "FORM_FIELD_UID_DUPLICATE": "欄位UID重複",
+      "FORM_FIELD_LABEL_DUPLICATE": "欄位標題重複",
+      "FORM_SUBMIT_RULE_EMPTY": "提交校驗為空",
+      "FORM_LINKAGE_SOURCE_INVALID": "聯動來源失效",
+      "FORM_LINKAGE_REFERENCE_NOT_FOUND": "聯動引用遺失",
+      "FORM_LINKAGE_CIRCULAR": "聯動循環引用",
+      "FORM_VISIBILITY_RULE_INVALID": "顯示規則引用失效",
+      "FORM_NO_INPUT_FIELDS": "表單沒有可輸入欄位",
+      "FORMULA_SYNTAX_ERROR": "公式語法錯誤",
+      "FORMULA_REFERENCE_NOT_FOUND": "引用欄位不存在",
+      "REFERENCE_IN_RECYCLE_BIN": "引用資源回收筒欄位",
+      "FORMULA_SELF_REFERENCE": "公式引用自身",
+      "FORMULA_CIRCULAR_REFERENCE": "公式循環引用",
+      "FORMULA_EMPTY": "公式內容為空",
+      "FORMULA_UNKNOWN_FUNCTION": "未知公式函式",
+      "UNKNOWN": "設定問題"
+    },
+    "rules": {
+      "FLOW_STRUCTURE_INVALID": {
+        "message": "流程「{{tableName}}」存在節點結構問題。",
+        "fixHint": "請檢查流程的開始/結束節點、分支和節點 uid 是否完整且唯一。"
+      },
+      "FLOW_FIELD_REFERENCE_INVALID": {
+        "message": "流程節點「{{nodeName}}」在{{locationLabel}}引用了不存在的表單或欄位：{{referenceName}}。",
+        "fixHint": "請在該節點重新選擇欄位，或刪除失效的引用。"
+      },
+      "FLOW_NODE_FORMULA_SYNTAX_ERROR": {
+        "message": "流程節點「{{nodeName}}」的{{locationLabel}}存在公式語法錯誤：{{detail}}",
+        "fixHint": "請開啟該節點的公式編輯器修正語法，重點檢查括號、引號與運算子是否完整。"
+      },
+      "FLOW_NODE_FORMULA_UNKNOWN_FUNCTION": {
+        "message": "流程節點「{{nodeName}}」的{{locationLabel}}使用了未知函式：{{functionName}}",
+        "fixHint": "請改用函式列表中的函式，或修正函式名稱拼寫。"
+      },
+      "FLOW_NODE_REFERENCE_INVALID": {
+        "message": "流程節點「{{nodeName}}」的「{{configKeyLabel}}」引用了不存在的節點：{{referenceName}}",
+        "fixHint": "請在「{{configKeyLabel}}」中重新選擇節點，或清除失效引用。"
+      },
+      "FLOW_APPROVER_EMPTY": {
+        "message": "流程節點「{{nodeName}}」沒有設定處理人。",
+        "fixHint": "請設定處理人，並確認執行時的回退行為。"
+      },
+      "FLOW_BRANCH_EMPTY": {
+        "message": "流程節點「{{nodeName}}」的分支沒有設定條件。",
+        "fixHint": "請補充分支條件，或刪除該分支。"
+      },
+      "FLOW_MESSAGE_FIELD_BINDING_INVALID": {
+        "message": "流程節點「{{nodeName}}」的訊息內容引用了不存在的欄位：{{referenceName}}",
+        "fixHint": "請重新選擇訊息綁定的欄位。"
+      },
+      "FLOW_TIMEOUT_INVALID": {
+        "message": "流程節點「{{nodeName}}」的逾時設定無效。",
+        "fixHint": "請檢查逾時截止欄位和回退節點設定。"
+      },
+      "FLOW_NODE_CONFIG_MISSING": {
+        "message": "流程節點「{{nodeName}}」缺少必要設定：{{configKeyLabel}}。",
+        "fixHint": "請補全該節點的{{configKeyLabel}}設定。"
+      },
+      "FIELD_LABEL_EMPTY": {
+        "message": "欄位「{{fieldName}}」沒有標題。",
+        "fixHint": "請填寫欄位標題，或在版面中隱藏該欄位。"
+      },
+      "FIELD_SUBFORM_EMPTY": {
+        "message": "子表單「{{fieldName}}」沒有任何欄位。",
+        "fixHint": "請為子表單新增至少一個欄位。"
+      },
+      "FIELD_SUBFORM_COLUMN_MISSING": {
+        "message": "子表單「{{fieldName}}」的欄位「{{columnName}}」引用了不存在的子欄位。",
+        "fixHint": "請重新選擇該欄位對應的子欄位，或刪除該欄位。"
+      },
+      "FIELD_SUBFORM_RULE_REFERENCE_NOT_FOUND": {
+        "message": "子表單「{{fieldName}}」的設定「{{configKeyLabel}}」引用了不存在的欄位：{{referenceName}}",
+        "fixHint": "請重新選擇規則中的欄位，或刪除該規則。"
+      },
+      "FIELD_RANGE_INVALID": {
+        "message": "欄位「{{fieldName}}」的範圍設定「{{configKey}}」不合法：{{min}} ~ {{max}}。",
+        "fixHint": "請調整範圍設定，確保下限不大於上限且沒有非法負值。"
+      },
+      "FIELD_CHOICE_OPTIONS_DUPLICATE": {
+        "message": "欄位「{{fieldName}}」的選項存在重複：{{duplicateOptions}}。",
+        "fixHint": "請刪除重複的選項值或選項標籤。"
+      },
+      "FIELD_SERIAL_RULE_INCOMPLETE": {
+        "message": "自動編號「{{fieldName}}」的編號規則不完整。",
+        "fixHint": "請補全編號段，或檢查日期段的格式設定。"
+      },
+      "FIELD_DISPLAY_CONTENT_EMPTY": {
+        "message": "「{{fieldName}}」的展示內容為空。",
+        "fixHint": "請補充展示內容，或刪除該展示項。"
+      },
+      "FIELD_FILE_LIMIT_INVALID": {
+        "message": "「{{fieldName}}」的檔案限制設定不合法。",
+        "fixHint": "請檢查檔案數量、大小或類型限制。"
+      },
+      "amount_uppercase_missing_lower_amount": {
+        "message": "大寫金額「{{fieldName}}」未關聯小寫金額欄位。",
+        "fixHint": "請選擇對應的小寫金額欄位。"
+      },
+      "amount_uppercase_invalid_lower_amount": {
+        "message": "大寫金額「{{fieldName}}」關聯的小寫金額欄位無效。",
+        "fixHint": "請重新選擇有效的小寫金額欄位。"
+      },
+      "select_data_missing_source": {
+        "message": "選擇資料「{{fieldName}}」未選擇來源表。",
+        "fixHint": "請選擇來源表。"
+      },
+      "select_data_invalid_source": {
+        "message": "選擇資料「{{fieldName}}」的來源表不存在或不可用。",
+        "fixHint": "請重新選擇有效的來源表。"
+      },
+      "related_data_missing_source": {
+        "message": "關聯表單「{{fieldName}}」未選擇來源表。",
+        "fixHint": "請選擇關聯表。"
+      },
+      "related_data_invalid_source": {
+        "message": "關聯表單「{{fieldName}}」的來源表不存在或不可用。",
+        "fixHint": "請重新選擇有效的關聯表。"
+      },
+      "search_form_missing_source": {
+        "message": "查詢表單「{{fieldName}}」未選擇來源表。",
+        "fixHint": "請選擇查詢表。"
+      },
+      "search_form_invalid_source": {
+        "message": "查詢表單「{{fieldName}}」的來源表不存在或不可用。",
+        "fixHint": "請重新選擇有效的查詢表。"
+      },
+      "enum_options_missing": {
+        "message": "欄位「{{fieldName}}」沒有設定選項。",
+        "fixHint": "請新增至少一個選項。"
+      },
+      "enum_source_field_missing": {
+        "message": "欄位「{{fieldName}}」的選項來源未選擇欄位。",
+        "fixHint": "請選擇選項來源欄位。"
+      },
+      "enum_source_field_invalid": {
+        "message": "欄位「{{fieldName}}」的選項來源欄位不存在或不可用。",
+        "fixHint": "請重新選擇有效的選項來源欄位。"
+      },
+      "auto_compute_missing_field": {
+        "message": "即時計算「{{fieldName}}」未選擇快速計算欄位。",
+        "fixHint": "請選擇快速計算欄位。"
+      },
+      "auto_compute_invalid_field": {
+        "message": "即時計算「{{fieldName}}」的快速計算欄位不存在或不可用。",
+        "fixHint": "請重新選擇有效的快速計算欄位。"
+      },
+      "auto_compute_missing_formula": {
+        "message": "即時計算「{{fieldName}}」的計算公式為空。",
+        "fixHint": "請補充計算公式，或切換計算方式。"
+      },
+      "FORM_WIDGET_SCHEMA_MISMATCH": {
+        "message": "表單「{{tableName}}」存在版面與欄位不一致：{{referenceDisplay}}。",
+        "fixHint": "請重新儲存表單版面，確認欄位是否被誤刪或只存在於回收站。"
+      },
+      "FORM_FIELD_UID_DUPLICATE": {
+        "message": "表單「{{tableName}}」存在重複的欄位 UID：{{duplicateUIDLabel}}（{{count}} 處）。",
+        "fixHint": "請重新產生 UID 或刪除重複項。"
+      },
+      "FORM_FIELD_LABEL_DUPLICATE": {
+        "message": "表單「{{tableName}}」存在重複的欄位標題：{{duplicateLabel}}（{{count}} 處）。",
+        "fixHint": "請修改重複的欄位標題以便區分。"
+      },
+      "FORM_SUBMIT_RULE_EMPTY": {
+        "message": "表單「{{tableName}}」的提交校驗規則沒有設定條件。",
+        "fixHint": "請補充校驗條件，或刪除該規則。"
+      },
+      "FORM_LINKAGE_SOURCE_INVALID": {
+        "message": "表單「{{tableName}}」的聯動規則（聯動填充控制，{{ruleIDLabel}}）引用了不存在的聯動表。",
+        "fixHint": "請重新選擇聯動表。"
+      },
+      "FORM_LINKAGE_REFERENCE_NOT_FOUND": {
+        "message": "表單「{{tableName}}」的聯動規則（聯動填充控制，{{ruleIDLabel}}）引用了不存在的設定：{{referenceDisplay}}",
+        "fixHint": "請重新選擇欄位或刪除該聯動填充控制規則。"
+      },
+      "FORM_LINKAGE_CIRCULAR": {
+        "message": "表單「{{tableName}}」的聯動規則（聯動填充控制，{{ruleIDLabel}}）存在循環引用。",
+        "fixHint": "請斷開聯動填充控制規則中的循環。"
+      },
+      "FORM_VISIBILITY_RULE_INVALID": {
+        "message": "表單「{{tableName}}」的顯示規則（顯示隱藏控制，{{ruleIDLabel}}）引用了不存在的欄位或元件：{{referenceDisplay}}",
+        "fixHint": "請重新選擇欄位或刪除該顯示隱藏控制規則。"
+      },
+      "FORM_NO_INPUT_FIELDS": {
+        "message": "表單「{{tableName}}」沒有任何可輸入欄位。",
+        "fixHint": "如果該表單只用於展示可以忽略；否則請新增欄位。"
+      },
+      "FORMULA_SYNTAX_ERROR": {
+        "message": "欄位「{{fieldName}}」的{{formulaKindLabel}}存在語法錯誤：{{detail}}",
+        "fixHint": "請開啟該欄位的公式編輯器修正語法，重點檢查括號、引號與運算子是否完整。"
+      },
+      "FORMULA_REFERENCE_NOT_FOUND": {
+        "message": "欄位「{{fieldName}}」的{{formulaKindLabel}}參考了不存在的欄位：{{referenceName}}",
+        "fixHint": "請重新選擇被參考的欄位；如果欄位已被刪除，需要先恢復欄位或修改公式。"
+      },
+      "REFERENCE_IN_RECYCLE_BIN": {
+        "message": "欄位「{{fieldName}}」的{{formulaKindLabel}}參考了資源回收筒中的欄位：{{referenceName}}",
+        "fixHint": "該欄位仍在資源回收筒中。請恢復欄位，或把公式改成參考其他欄位。"
+      },
+      "FORMULA_SELF_REFERENCE": {
+        "message": "欄位「{{fieldName}}」的{{formulaKindLabel}}參考了自身：{{referenceName}}",
+        "fixHint": "請移除對自身的參考，避免公式無法計算。"
+      },
+      "FORMULA_CIRCULAR_REFERENCE": {
+        "message": "欄位「{{fieldName}}」的{{formulaKindLabel}}存在循環依賴：{{cyclePath}}",
+        "fixHint": "請檢查這些欄位的公式參考鏈，至少移除一處循環依賴。"
+      },
+      "FORMULA_EMPTY": {
+        "message": "欄位「{{fieldName}}」已啟用{{formulaKindLabel}}，但公式內容為空。",
+        "fixHint": "請補充公式內容，或關閉公式計算並改用其他預設值。"
+      },
+      "FORMULA_UNKNOWN_FUNCTION": {
+        "message": "欄位「{{fieldName}}」的{{formulaKindLabel}}使用了不支援的函式：{{functionName}}",
+        "fixHint": "請改用公式編輯器支援的函式，或檢查函式名稱是否拼寫錯誤。"
+      },
+      "UNKNOWN": {
+        "message": "設定檢查發現一個問題。",
+        "fixHint": "請根據欄位路徑檢查對應設定。"
+      }
+    }
   },
   "organizeCache": {
     "loadFailed": "組織架構載入失敗"

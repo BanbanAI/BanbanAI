@@ -18,7 +18,7 @@
             <span>{{title}}</span>
           </div>
           <view-action-button-group
-            v-if="detailActionItems.length && isViewing"
+            v-if="!isPublicQueryVisit && detailActionItems.length && isViewing"
             :items="detailActionItems"
             :maxVisible="2"
             size="small"
@@ -29,7 +29,10 @@
       <div class="dialog-container">
         <div class="content">
           <div class="form-container-viewing" v-if="isViewing">
-            <vn-stack class="mobile-detail-stack" v-model="activeName">
+            <div v-if="isPublicQueryVisit" class="view-form-wrap public-query-view-form-wrap">
+              <nocode-form :key="formRenderKey" ref="viewingFormRef" v-bind="resolvedNocodeFormProps" :row="mergedRow" :isViewing="isViewing" v-if="props.modelValue" @ready="handleFormReady"></nocode-form>
+            </div>
+            <vn-stack v-else class="mobile-detail-stack" v-model="activeName">
               <div class="stack-tabs">
                 <vn-stack-tab name="data">
                   {{ $t('MobileDataFormDialog.data') }}
@@ -65,13 +68,18 @@
           <mobile-form-display-fields
             v-if="resolvedShowDisplayFields"
             :preHiddenColumnIds="preHiddenColumnIds"
+            :hidePreHiddenColumns="isPublicQueryVisit"
             @update:hiddenColumnIds="updateHiddenColumnIds"
           ></mobile-form-display-fields>
           <div class="buttons">
+            <el-button v-if="isPublicQueryVisit" @click="systemPrintDialogVisible = true">
+              <el-icon><i-ep-printer /></el-icon>
+              {{ $t('DataFormCore.print') }}
+            </el-button>
             <el-button
               class="delete"
               @click="() => deleteTipDialogVisible = true"
-              v-if="canDeleteCurrentRow"
+              v-if="!isPublicQueryVisit && canDeleteCurrentRow"
               >
             {{ $t('MobileDataFormDialog.delete') }}
             </el-button>
@@ -79,14 +87,14 @@
               type="primary"
               class="edit"
               @click="handleClickEditBtn"
-              v-if="canEditCurrentRow"
+              v-if="!isPublicQueryVisit && canEditCurrentRow"
             >
             {{ $t('MobileDataFormDialog.edit') }}
             </el-button>
             <el-button
               class="finish-flow danger"
               @click="handleFinishFlow"
-              v-if="showFinishFlowButton"
+              v-if="!isPublicQueryVisit && showFinishFlowButton"
             >
               {{ $t('MobileDataFormDialog.finishFlow') }}
             </el-button>
@@ -128,12 +136,21 @@
       :cancelText="$t('MobileDataFormDialog.cancel')"
       :confirmBtnStyle="{ backgroundColor: '#f9484e' }"
     />
+    <system-print-dialog
+      v-if="isPublicQueryVisit"
+      v-model="systemPrintDialogVisible"
+      :title="$t('DataFormDialog.systemPrint')"
+      :rows="currentActionRow ? [currentActionRow] : []"
+      :hideColumns="readonlyHiddenColumnIds"
+      mode="singleRecord"
+    />
   </div>
 </template>
 
 <script lang='ts' setup>
 import { ElLoading, ElMessage } from 'element-plus';
 import { computed, ref, watch, nextTick } from 'vue';
+import { useRoute } from 'vue-router';
 import { provideFormMode, useTableProps } from "../hooks";
 import ViewActionButtonGroup from "./ViewActionButtonGroup.vue";
 
@@ -200,6 +217,8 @@ const emit = defineEmits<{
 const saveTipDialogRef = ref();
 const finishFlowTipDialogRef = ref();
 const table = useTable();
+const route = useRoute();
+const isPublicQueryVisit = computed(() => route.name === 'PublicQuery');
 const passportState = usePassportStore();
 const viewingFormRef = ref();
 const editingFormRef = ref();
@@ -210,6 +229,7 @@ const tableProps = (useTableProps() || {}) as Partial<TableProps>;
 const isSubmitContinuous = ref(false);
 const isSaveCurrentContent = ref(false);
 const isSubmitting = ref(false);
+const systemPrintDialogVisible = ref(false);
 const isShowForm = ref(true);
 const row = ref<Row | null>(null);
 const runtimeFormData = ref<NocodeFormData | undefined>(undefined);
@@ -316,7 +336,7 @@ const detailRuntimeContext = computed(() => ({
   formData: currentResolvedFormData.value,
   fieldsAuth: props.nocodeFormProps?.fieldsAuth || table?.fieldsAuth,
 }));
-const readonlyHiddenColumnIds = ref<string[]>([]);
+const readonlyHiddenColumnIds = ref<string[]>(props.preHiddenColumnIds || []);
 const showStashButton = computed(() => {
   if (isViewing.value || runtime === FormTableRuntime.FORM_EDITOR) {
     return false;
@@ -339,6 +359,7 @@ const handleFormReady = (payload: {
   runtimeTable.value = payload.table;
   runtimeFormData.value = payload.formData;
   runtimeOtherDataSources.value = payload.otherDataSources || [];
+  syncReadonlyHiddenFields();
 };
 const todoRecordKey = computed(() => `${detailRuntimeContext.value.nocodeId || ''}:${detailRuntimeContext.value.tableUID || ''}:${props.nocodeFormProps?.uuid || ''}:${mergedRow.value?.[SystemField.TODO_ID] || ''}`);
 
@@ -523,6 +544,8 @@ const resolveDeletePromise = () => {
 
 const getTodo = async () => {
   if (
+    isPublicQueryVisit.value
+    ||
     runtime === FormTableRuntime.FORM_EDITOR
     || !props.nocodeFormProps?.uuid
     || !detailRuntimeContext.value.tableUID
@@ -688,6 +711,10 @@ watch(() => ({
 watch(readonlyHiddenColumnIds, () => {
   syncReadonlyHiddenFields();
 }, { deep: true });
+
+watch(() => props.preHiddenColumnIds, (value) => {
+  readonlyHiddenColumnIds.value = value || [];
+}, { deep: true, immediate: true });
 
 watch(() => [props.modelValue, isViewing.value, formRenderKey.value], async ([visible, viewing]) => {
   if (!visible || !viewing) {
@@ -1018,6 +1045,10 @@ provideFormMode(formMode);
         .view-form-wrap {
           width: 100%;
           min-height: 100%;
+        }
+        .public-query-view-form-wrap {
+          height: 100%;
+          overflow: auto;
         }
         .footer {
           width: 100%;

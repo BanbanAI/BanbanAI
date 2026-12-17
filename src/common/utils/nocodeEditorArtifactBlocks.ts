@@ -384,38 +384,74 @@ const mergeDraftPersistenceState = (preferred: unknown, fallback: unknown) => {
   }
 }
 
-const mergeArtifactDetail = <T extends Record<string, any>>(preferred: T, fallback: T): T => ({
-  ...fallback,
-  ...preferred,
-  title: normalizeText(preferred.title) || normalizeText(fallback.title) || undefined,
-  summary: normalizeText(preferred.summary) || normalizeText(fallback.summary) || undefined,
-  sourcePlanningContextKey: isNonEmptyValue(preferred.sourcePlanningContextKey)
-    ? preferred.sourcePlanningContextKey
-    : fallback.sourcePlanningContextKey,
-  confirmation: isNonEmptyValue(preferred.confirmation) ? preferred.confirmation : fallback.confirmation,
-  confirmationCardPresentation: isNonEmptyValue(preferred.confirmationCardPresentation)
-    ? preferred.confirmationCardPresentation
-    : fallback.confirmationCardPresentation,
-  applicationStructurePreview: isNonEmptyValue(preferred.applicationStructurePreview)
-    ? preferred.applicationStructurePreview
-    : fallback.applicationStructurePreview,
-  industrySkeletonContext: isNonEmptyValue(preferred.industrySkeletonContext)
-    ? preferred.industrySkeletonContext
-    : fallback.industrySkeletonContext,
-  appPlan: isNonEmptyValue(preferred.appPlan) ? preferred.appPlan : fallback.appPlan,
-  outline: isNonEmptyValue(preferred.outline) ? preferred.outline : fallback.outline,
-  formPlanPresentation: isNonEmptyValue(preferred.formPlanPresentation)
-    ? preferred.formPlanPresentation
-    : fallback.formPlanPresentation,
-  plan: isNonEmptyValue(preferred.plan) ? preferred.plan : fallback.plan,
-  blueprint: isNonEmptyValue(preferred.blueprint) ? preferred.blueprint : fallback.blueprint,
-  applyResult: isNonEmptyValue(preferred.applyResult) ? preferred.applyResult : fallback.applyResult,
-  flowApplyResult: isNonEmptyValue(preferred.flowApplyResult) ? preferred.flowApplyResult : fallback.flowApplyResult,
-  draftPersistenceState: mergeDraftPersistenceState(
-    preferred.draftPersistenceState,
-    fallback.draftPersistenceState,
-  ),
-}) as T
+const mergeConfigInspectionIssues = (preferred: unknown, fallback: unknown) => {
+  const issues = [
+    ...(Array.isArray(fallback) ? fallback : []),
+    ...(Array.isArray(preferred) ? preferred : []),
+  ]
+  const seenKeys = new Set<string>()
+  const merged: Record<string, unknown>[] = []
+
+  for (const issue of issues) {
+    if (!issue || typeof issue !== 'object' || Array.isArray(issue)) {
+      continue
+    }
+    const record = issue as Record<string, unknown>
+    const key = normalizeText(record.key) || JSON.stringify(record)
+    if (seenKeys.has(key)) {
+      continue
+    }
+    seenKeys.add(key)
+    merged.push(record)
+  }
+
+  return merged
+}
+
+const mergeArtifactDetail = <T extends Record<string, any>>(preferred: T, fallback: T): T => {
+  const merged = {
+    ...fallback,
+    ...preferred,
+    title: normalizeText(preferred.title) || normalizeText(fallback.title) || undefined,
+    summary: normalizeText(preferred.summary) || normalizeText(fallback.summary) || undefined,
+    sourcePlanningContextKey: isNonEmptyValue(preferred.sourcePlanningContextKey)
+      ? preferred.sourcePlanningContextKey
+      : fallback.sourcePlanningContextKey,
+    confirmation: isNonEmptyValue(preferred.confirmation) ? preferred.confirmation : fallback.confirmation,
+    confirmationCardPresentation: isNonEmptyValue(preferred.confirmationCardPresentation)
+      ? preferred.confirmationCardPresentation
+      : fallback.confirmationCardPresentation,
+    applicationStructurePreview: isNonEmptyValue(preferred.applicationStructurePreview)
+      ? preferred.applicationStructurePreview
+      : fallback.applicationStructurePreview,
+    industrySkeletonContext: isNonEmptyValue(preferred.industrySkeletonContext)
+      ? preferred.industrySkeletonContext
+      : fallback.industrySkeletonContext,
+    appPlan: isNonEmptyValue(preferred.appPlan) ? preferred.appPlan : fallback.appPlan,
+    outline: isNonEmptyValue(preferred.outline) ? preferred.outline : fallback.outline,
+    formPlanPresentation: isNonEmptyValue(preferred.formPlanPresentation)
+      ? preferred.formPlanPresentation
+      : fallback.formPlanPresentation,
+    plan: isNonEmptyValue(preferred.plan) ? preferred.plan : fallback.plan,
+    blueprint: isNonEmptyValue(preferred.blueprint) ? preferred.blueprint : fallback.blueprint,
+    applyResult: isNonEmptyValue(preferred.applyResult) ? preferred.applyResult : fallback.applyResult,
+    flowApplyResult: isNonEmptyValue(preferred.flowApplyResult) ? preferred.flowApplyResult : fallback.flowApplyResult,
+    draftPersistenceState: mergeDraftPersistenceState(
+      preferred.draftPersistenceState,
+      fallback.draftPersistenceState,
+    ),
+  } as T
+
+  const mergedRecord = merged as Record<string, unknown>
+  if (normalizeText(mergedRecord.kind) === 'config-inspection') {
+    mergedRecord.issues = mergeConfigInspectionIssues(
+      (preferred as Record<string, unknown>).issues,
+      (fallback as Record<string, unknown>).issues,
+    )
+  }
+
+  return merged
+}
 
 export const mergeNocodeEditorArtifactBlocks = <T extends Record<string, any>>(
   left?: T,

@@ -154,7 +154,7 @@
 </template>
 
 <script lang='ts' setup>
-import { computed, inject, onBeforeUnmount, onUnmounted, ref, onMounted, nextTick, watch } from 'vue';
+import { computed, inject, onBeforeUnmount, onUnmounted, ref, onMounted, nextTick, watch, type PropType } from 'vue';
 import { Delete, CaretBottom } from "@element-plus/icons-vue";
 import { deepClone, equals, isEmpty } from '@common/utils/object';
 import { useTable, useTableProps } from '../hooks';
@@ -168,15 +168,14 @@ import { isMobile } from "@renderer/utils";
 import i18next from 'i18next';
 import { VIEW_SETTING_DRAWER_PANEL_STATE } from '@renderer/types';
 import { FilterOption, buildFilterOptions, createOptionFilterTarget, getFilterDefaultValue, getFilterFuncInfo, getFilterFuncTextLabel, getFilterFuncValue, isFilterValueVisible, useFilterElementResolver } from '../filter';
+import type { Column } from '../table';
 
 const isMobileDevice = isMobile();
 
-const props = withDefaults(defineProps<{
-  labelKey?: string,
-  iconOnly?: boolean,
-}>(), {
-  labelKey: 'TableFilter.filter',
-  iconOnly: false,
+const props = defineProps({
+  labelKey: { type: String, default: 'TableFilter.filter' },
+  iconOnly: Boolean,
+  columns: { type: Array as PropType<Column[]>, default: undefined },
 });
 
 const widget = useTable();
@@ -206,7 +205,7 @@ const popoverEl = computed(() => {
 const displayMode = computed(() => widget.filterDisplayMode);
 
 const options = computed<FilterOption[]>(() => {
-  return buildFilterOptions(widget.allColumns, {
+  return buildFilterOptions(props.columns ?? widget.allColumns, {
     excludeCurrentOwner: true,
   });
 })

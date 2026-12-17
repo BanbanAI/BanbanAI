@@ -2079,11 +2079,13 @@ mathjs.import({
     }
   },
   "TRIM": function (text) {
+    if (Array.isArray(text)) {
+      return text.map(item => typeof item === 'string' ? item.trim() : item);
+    }
     if (typeof text === 'string') {
       return text.trim();
-    } else {
-      return null;
     }
+    return null;
   },
   "UNION": function (...args) {
     if (args.length === 0) {
@@ -3806,6 +3808,66 @@ export const normalizeFormulaText = (formula: unknown): string => {
   }
 
   return '';
+}
+
+const inspectableFormulaFunctionNameCache = new Map<string, boolean>()
+
+const normalizeFormulaForInspection = (formula: string) => (
+  String(formula || '')
+    .replace(/([A-Za-z_][A-Za-z0-9_]*)<[a-zA-Z0-9_-]+>\s*\(/g, '$1(')
+    .replace(/\[\[[^\]]*\]\]/g, '0')
+    .replace(/<>/g, '!=')
+    .replace(/&&/g, ' and ')
+    .replace(/\|\|/g, ' or ')
+)
+
+export const parseFormulaForInspection = (
+  formula: string,
+): { ok: true } | { ok: false; message: string } => {
+  const text = String(formula || '').trim()
+  if (!text) {
+    return { ok: true }
+  }
+
+  try {
+    mathjs.parse(normalizeFormulaForInspection(text))
+    return { ok: true }
+  } catch (error) {
+    return {
+      ok: false,
+      message: error instanceof Error ? error.message : String(error),
+    }
+  }
+}
+
+export const collectFormulaFunctionNamesFromCode = (formula: string): string[] => {
+  const codeText = getFormulaCodeText(String(formula || '').replace(/\[\[[^\]]*\]\]/g, ' '))
+  const names = new Set<string>()
+  const functionRegex = /([A-Za-z_][A-Za-z0-9_]*)\s*(?:<[a-zA-Z0-9_-]+>)?\s*\(/g
+  let match: RegExpExecArray | null = null
+
+  while ((match = functionRegex.exec(codeText))) {
+    names.add(match[1])
+  }
+
+  return Array.from(names)
+}
+
+export const isKnownFormulaFunctionName = (name: string): boolean => {
+  const normalized = String(name || '').trim().toUpperCase()
+  if (!normalized) return false
+
+  const cached = inspectableFormulaFunctionNameCache.get(normalized)
+  if (cached !== undefined) return cached
+
+  const known = !!extraContextFunctions[normalized]
+    || formulaList.some(category => (
+      (category.children || []).some(item => String(item.name || '').toUpperCase() === normalized)
+    ))
+    || typeof (mathjs as unknown as Record<string, unknown>)[normalized.toLowerCase()] === 'function'
+
+  inspectableFormulaFunctionNameCache.set(normalized, known)
+  return known
 }
 
 export const HISTORY_TABLE_UID_PREFIX = "hist_";

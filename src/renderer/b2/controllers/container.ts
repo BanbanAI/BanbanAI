@@ -10,8 +10,6 @@ import { isEmpty } from "@common/utils/object";
 
 type WidgetPredicate = (widget: BaseWidget) => boolean | undefined
 
-let childWidgetsIndexEpoch = 0;
-
 /**
  * container对象是reactive的，getter出来的属性也是reactive的
  * 对getter返回值的修改会触发副作用
@@ -19,6 +17,8 @@ let childWidgetsIndexEpoch = 0;
 export class Container {
   private _widgets: BaseWidget[] = reactive([]);
   private _childWidgetsCreated = false;
+  private _childWidgetMap: Map<string, BaseWidget> | null = null;
+  private _childWidgetMapRevision = -1;
   private _skipSoulSync = false;
   private reloadingWidgets: Record<string, BaseWidget> = {};
   public dom: HTMLElement;
@@ -55,8 +55,8 @@ export class Container {
       widget.destroy();
     }
     this._widgets.splice(0, this._widgets.length);
-    childWidgetsIndexEpoch++;
     this.reloadingWidgets = {};
+    this.owner.getBoard().markWidgetTreeChanged();
   }
 
   private async syncWidgets() {
@@ -92,7 +92,7 @@ export class Container {
       widgets.push(widget);
     }
     this._widgets.splice(0, this._widgets.length, ...widgets);
-    childWidgetsIndexEpoch++;
+    this.owner.getBoard().markWidgetTreeChanged();
   }
 
   get widgets() {
@@ -229,27 +229,28 @@ export class Container {
     if (!isEmpty(this.reloadingWidgets)) throw new Error(i18next.t("containerTs.saveError"));
   }
 
-  private _childWidgetIndex: Map<string, BaseWidget>;
-  private _childWidgetIndexEpoch = -1;
-
-  private buildChildWidgetIndex(): Map<string, BaseWidget> {
-    const index = new Map<string, BaseWidget>();
+  private buildChildWidgetMap(): Map<string, BaseWidget> {
+    const map = new Map<string, BaseWidget>();
     const walk = (container: Container) => {
       for (const widget of toRaw(container.widgets)) {
-        if (!index.has(widget.uid)) index.set(widget.uid, widget);
+        const soul = (widget as any).soul;
+        const widgetUid = soul ? toRaw(soul).uid : widget.uid;
+        if (!map.has(widgetUid)) map.set(widgetUid, widget);
         if (widget.container) walk(widget.container);
       }
     };
     walk(this);
-    return index;
+    return map;
   }
 
   getChildWidget(uid: string) {
-    if (!this._childWidgetIndex || this._childWidgetIndexEpoch !== childWidgetsIndexEpoch) {
-      this._childWidgetIndex = this.buildChildWidgetIndex();
-      this._childWidgetIndexEpoch = childWidgetsIndexEpoch;
+    const board = this.owner.getBoard();
+    if (this._childWidgetMap && this._childWidgetMapRevision === board.widgetTreeRevision) {
+      return this._childWidgetMap.get(uid);
     }
-    return this._childWidgetIndex.get(uid);
+    this._childWidgetMap = this.buildChildWidgetMap();
+    this._childWidgetMapRevision = board.widgetTreeRevision;
+    return this._childWidgetMap.get(uid);
   }
 
   /**

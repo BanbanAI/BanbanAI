@@ -14,7 +14,7 @@
                 <el-dropdown-item>
                   <el-popover :disabled="isEmptyViews" placement="right" :show-arrow="false" :visible="visible"
                     :teleported="false" :persistent="false" :trigger="[]" :popper-style="{ padding: '0', minWidth: '100px' }" :offset="14"
-                    width="auto" transition="none" popper-class="viewer-sort-popover" @hide="saveTabData">
+                    width="auto" transition="none" popper-class="viewer-sort-popover" @hide="void saveTabData()">
                     <template #reference>
                       <div
                         :style="{ width: '100%', padding: '0 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }"
@@ -49,6 +49,8 @@
                                 <i-icon-park-outline-category-management
                                   v-if="element.type === 'category'"></i-icon-park-outline-category-management>
                                 <i-workbench-table v-if="element.type === 'album'"></i-workbench-table>
+                                <i-ven-icon-gantt-view v-if="element.type === 'gantt'"></i-ven-icon-gantt-view>
+                                <i-ven-icon-hierarchy-view v-if="element.type === 'hierarchy'"></i-ven-icon-hierarchy-view>
                               </el-icon>
                               <span class="tab-name">
                                 {{ getViewDisplayName(element) }}
@@ -95,6 +97,8 @@
                     <i-icon-park-outline-category-management
                       v-if="item.type === 'category'"></i-icon-park-outline-category-management>
                     <i-workbench-table v-if="item.type === 'album'"></i-workbench-table>
+                    <i-ven-icon-gantt-view v-if="item.type === 'gantt'"></i-ven-icon-gantt-view>
+                    <i-ven-icon-hierarchy-view v-if="item.type === 'hierarchy'"></i-ven-icon-hierarchy-view>
                   </el-icon>
                   <span class="tab-name">
                     {{ getViewDisplayName(item) }}
@@ -116,7 +120,7 @@
                           </el-icon>
                           {{ $t('FormDataViewer.copyView') }}
                         </li>
-                        <li @click="showSettingDrawer(item)" v-if="isViewSettingDrawerAvailable && (item.type === 'album' || item.type === 'table' || item.type === 'form')">
+                        <li @click="showSettingDrawer(item)" v-if="isViewSettingDrawerAvailable && (item.type === 'album' || item.type === 'table' || item.type === 'form' || item.type === 'gantt' || item.type === 'hierarchy')">
                           <el-icon>
                             <i-ven-setting />
                           </el-icon>
@@ -168,6 +172,8 @@
                       <i-icon-park-outline-category-management
                         v-if="element.type === 'category'"></i-icon-park-outline-category-management>
                       <i-workbench-table v-if="element.type === 'album'"></i-workbench-table>
+                      <i-ven-icon-gantt-view v-if="element.type === 'gantt'"></i-ven-icon-gantt-view>
+                      <i-ven-icon-hierarchy-view v-if="element.type === 'hierarchy'"></i-ven-icon-hierarchy-view>
                     </el-icon>
                     <span class="tab-name">
                       {{ getViewDisplayName(element) }}
@@ -207,7 +213,7 @@
             </div>
           </div>
           <submit-form-layer :active="activeTab === item.uid" :currentTOC="item" v-if="item.type === 'form' && shouldMountView(item.uid)" @draft-saved="emit('draft-saved')" @form-submitted="handleFormSubmitted" />
-          <data-management-v2 :ref="(el) => setDataManagementRef(item.uid, el)" :active="activeTab === item.uid" :uid="item.uid" :currentTOC="item" v-else-if="item.type === 'table' && shouldMountView(item.uid)" @submitted="emit('submitted')" @changeRows="emit('changeRows')" @draft-saved="emit('draft-saved')"
+          <data-management-v2 :ref="(el) => setDataManagementRef(item.uid, el)" :active="activeTab === item.uid" :uid="item.uid" :currentTOC="item" v-else-if="item.type === 'table' && shouldMountView(item.uid)" @submitted="handleDataViewSubmitted" @changeRows="handleTableRowsChange" @draft-saved="emit('draft-saved')"
             :class="{
               'has-warn-reminder-data-management-height': item.type === 'table' && warnReminderDisplay
             }"
@@ -218,9 +224,26 @@
             v-else-if="item.type === 'album' && shouldMountView(item.uid)"
             :active="activeTab === item.uid"
             :currentTOC="item"
-            @submitted="emit('submitted')"
+            @submitted="handleDataViewSubmitted"
           >
           </album-view>
+          <gantt-view
+            v-else-if="item.type === 'gantt' && shouldMountView(item.uid)"
+            :ref="(el) => setDataManagementRef(item.uid, el)"
+            :active="activeTab === item.uid"
+            :uid="item.uid"
+            :currentTOC="item"
+            @dataMutated="handleGanttDataMutated(item.uid)"
+          />
+          <hierarchy-view
+            v-if="item.type === 'hierarchy' && shouldMountView(item.uid)"
+            :ref="(el) => setHierarchyViewRef(item.uid, el)"
+            :active="activeTab === item.uid"
+            :uid="item.uid"
+            :currentTOC="item"
+            @submitted="emit('submitted')"
+            @dataMutated="handleHierarchyDataMutated(item.uid)"
+          />
         </div>
       </div>
       <div
@@ -238,6 +261,8 @@
             <i-ven-nocode-view-document v-if="item.name === 'document'"></i-ven-nocode-view-document>
             <i-icon-park-outline-category-management v-if="item.name === 'category'"></i-icon-park-outline-category-management>
             <i-workbench-table v-if="item.name === 'album'"></i-workbench-table>
+            <i-ven-icon-gantt-view v-if="item.name === 'gantt'"></i-ven-icon-gantt-view>
+            <i-ven-icon-hierarchy-view v-if="item.name === 'hierarchy'"></i-ven-icon-hierarchy-view>
           </el-icon>
           {{ item.alias }}
         </div>
@@ -275,7 +300,7 @@ import { unique } from '@common/utils/unique';
 import { cloneDeep } from 'lodash';
 import { usePassportStore } from '@renderer/stores';
 import { Permission, SettingTab } from '@common/types/project';
-import { isEmpty } from '@common/utils/object';
+import { equals, isEmpty } from '@common/utils/object';
 import { provideRuntime, isMobile } from '@renderer/utils';
 import { FormTableRuntime } from "@common/types/nocode";
 import { buildOperationPermissionsForActionCopies, cloneViewActionsForCopy } from '@common/utils/viewActionPermission';
@@ -290,6 +315,7 @@ import { useResizeObserver, useScroll } from '@vueuse/core';
 import { checkNocodeSyncBeforeRequest, handleNocodeSyncConflictError } from '@renderer/utils/nocodeSyncMessage';
 import { useRoute, useRouter } from 'vue-router';
 import { resolvePreferredFormDataViewerTabUid } from './formDataViewerViewSelection';
+import { enqueueNocodeTocSave, getNocodeTocSaveQueueKey } from './nocodeTocSave';
 
 import draggable from "vuedraggable";
 import { CaretLeft, CaretRight } from '@element-plus/icons-vue'
@@ -299,6 +325,8 @@ const DataManagementV2 = defineAsyncComponent(() => import('../../editor/form/Da
 const DocumentView = defineAsyncComponent(() => import('./DocumentView.vue'));
 const CategoryView = defineAsyncComponent(() => import('./CategoryView.vue'));
 const AlbumView = defineAsyncComponent(() => import('../../editor/form/AlbumView.vue'));
+const GanttView = defineAsyncComponent(() => import('../../editor/form/gantt/GanttView.vue'));
+const HierarchyView = defineAsyncComponent(() => import('../../editor/form/hierarchy/HierarchyView.vue'));
 const CatalogSettingDialog = defineAsyncComponent(() => import('../dialog/CatalogSettingDialog.vue'));
 const ViewDrawer = defineAsyncComponent(() => import('../dialog/components/ViewDrawer.vue'));
 const ViewRenameDialog = defineAsyncComponent(() => import('../dialog/ViewRenameDialog.vue'));
@@ -368,7 +396,7 @@ const showTableViews = computed(() => {
     permissions: nocode.value?.body?.permissions?.view,
     account: passportState.account,
     departments: organizeUtil.departments,
-  });
+  }).filter(view => !isMobile() || (view.type !== 'gantt' && view.type !== 'hierarchy'));
 })
 
 const viewSettingDrawerVisible = ref(false);
@@ -387,9 +415,10 @@ const viewSettingDrawerWidth = computed(() => {
 });
 const viewSettingDrawerHandleOtherClose = async () => {
   const allowClose = await (viewSettingDrawerCloseGuard.value?.() ?? Promise.resolve(true));
-  if (!allowClose) return;
+  if (!allowClose) return false;
   formDataViewerEmitter.emit(Events.DRAWER_OTHERCLOSE);
   viewSettingDrawerRef.value?.hide();
+  return true;
 }
 const handleCloseViewSettingDrawer = () => {
   viewSettingDrawerVisible.value = false;
@@ -544,8 +573,16 @@ const dataViewList = ref([
     name: 'album',
     get alias() { return i18next.t('FormDataViewer.albumView') },
   },
+  {
+    name: 'gantt',
+    get alias() { return i18next.t('FormDataViewer.ganttView') },
+  },
+  {
+    name: 'hierarchy',
+    get alias() { return i18next.t('FormDataViewer.hierarchyView') },
+  },
 ]);
-const dataViewMenu = computed(() => dataViewList.value);
+const dataViewMenu = computed(() => dataViewList.value.filter(item => !isMobile() || (item.name !== 'gantt' && item.name !== 'hierarchy')));
 type GuardableDocumentView = {
   canLeaveView?: (showMessage?: boolean) => boolean | Promise<boolean>,
 };
@@ -554,6 +591,7 @@ type RefreshableDataManagementView = {
 };
 const documentViewRefs = new Map<string, GuardableDocumentView>();
 const dataManagementRefs = new Map<string, RefreshableDataManagementView>();
+const hierarchyViewRefs = new Map<string, RefreshableDataManagementView>();
 
 const props = defineProps<{
   tableId: string,
@@ -581,12 +619,28 @@ const setDataManagementRef = (
     dataManagementRefs.delete(uid);
   }
 };
+const setHierarchyViewRef = (
+  uid: string,
+  instance: Element | ComponentPublicInstance | RefreshableDataManagementView | null,
+) => {
+  setDataManagementRef(uid, instance);
+  if (instance && typeof instance === "object" && "refreshData" in instance) {
+    if (hierarchyViewRefs.get(uid) === instance) return;
+    hierarchyViewRefs.set(uid, instance as RefreshableDataManagementView);
+  } else {
+    hierarchyViewRefs.delete(uid);
+  }
+};
 
 const shouldMountView = (uid: string) => {
   return activeTab.value === uid;
 };
 
 const canLeaveActiveView = async (showMessage = true) => {
+  if (viewSettingDrawerVisible.value) {
+    const allowDrawerClose = await viewSettingDrawerHandleOtherClose();
+    if (!allowDrawerClose) return false;
+  }
   const activeView = showTableViews.value?.find(view => view.uid === activeTab.value);
   if (activeView?.type !== 'document') {
     return true;
@@ -595,10 +649,33 @@ const canLeaveActiveView = async (showMessage = true) => {
 };
 const refreshActiveDataView = async () => {
   const activeView = showTableViews.value?.find(view => view.uid === activeTab.value);
-  if (activeView?.type !== 'table') {
+  if (!activeView || !['table', 'gantt', 'hierarchy'].includes(activeView.type)) {
     return;
   }
   await dataManagementRefs.get(activeTab.value)?.refreshData?.();
+};
+const refreshMountedHierarchyViews = async (sourceUid?: string) => {
+  await Promise.all(
+    Array.from(hierarchyViewRefs.entries())
+      .filter(([uid]) => uid !== sourceUid)
+      .map(([, view]) => view.refreshData?.()),
+  );
+};
+const handleTableRowsChange = async () => {
+  await refreshMountedHierarchyViews();
+  emit('changeRows');
+};
+const handleDataViewSubmitted = async () => {
+  await refreshMountedHierarchyViews();
+  emit('submitted');
+};
+const handleHierarchyDataMutated = async (sourceUid: string) => {
+  await refreshMountedHierarchyViews(sourceUid);
+  emit('changeRows');
+};
+const handleGanttDataMutated = async (sourceUid: string) => {
+  await refreshMountedHierarchyViews(sourceUid);
+  emit('changeRows');
 };
 const handleFormSubmitted = async () => {
   await refreshActiveDataView();
@@ -607,26 +684,32 @@ const handleFormSubmitted = async () => {
 
 const nocodeSignIsLatest = inject(NOCODE_SIGN_IS_LATEST, null)
 
-const saveTabData = async () => {
-  if (!checkNocodeSyncBeforeRequest(nocodeSignIsLatest)) return;
-  const res = await axios.post("/project/save-nocode-toc", {
-    nocodeId: toRaw(nocode.value.meta.id),
-    tableId: props.tableId,
-    data: nocode.value.body.views[props.tableId],
-  }, {
-    headers: {
-      'x-sign': nocode.value.body.sign,
-    },
-  })
-  .then(({headers}) => {
-    const mainSign = Array.isArray(headers?.['x-sign']) ? headers['x-sign'][0] : headers?.['x-sign'];
-    if (mainSign) {
-      nocode.value.body.sign = mainSign;
+const saveTabData = async (viewsSnapshot = cloneDeep(nocode.value.body.views[props.tableId] || [])) => {
+  const nocodeId = toRaw(nocode.value.meta.id);
+  const tableId = props.tableId;
+  const sign = nocode.value.body.sign;
+  return enqueueNocodeTocSave(getNocodeTocSaveQueueKey(nocodeId), sign, async currentSign => {
+    if (!checkNocodeSyncBeforeRequest(nocodeSignIsLatest)) return { value: false, abort: true };
+    try {
+      const { headers } = await axios.post("/project/save-nocode-toc", {
+        nocodeId,
+        tableId,
+        data: viewsSnapshot,
+      }, {
+        headers: {
+          'x-sign': currentSign,
+        },
+      });
+      const mainSign = Array.isArray(headers?.['x-sign']) ? headers['x-sign'][0] : headers?.['x-sign'];
+      if (mainSign) nocode.value.body.sign = mainSign;
+      return { value: true, sign: mainSign };
+    } catch (error: unknown) {
+      if (handleNocodeSyncConflictError(error, nocodeSignIsLatest)) {
+        return { value: false, abort: true };
+      }
+      ElMessage.error(error instanceof Error ? error.message : i18next.t('FormDataViewer.saveFailed'));
+      return { value: false, abort: true };
     }
-  })
-  .catch((error) => {
-    if (handleNocodeSyncConflictError(error, nocodeSignIsLatest)) return;
-    ElMessage.error(error.message);
   });
 }
 
@@ -636,6 +719,8 @@ const getViewDefaultName = (type?: string) => {
   if (type === 'document') return i18next.t('FormDataViewer.docView');
   if (type === 'category') return i18next.t('FormDataViewer.categoryView');
   if (type === 'album') return i18next.t('FormDataViewer.albumView');
+  if (type === 'gantt') return i18next.t('FormDataViewer.ganttView');
+  if (type === 'hierarchy') return i18next.t('FormDataViewer.hierarchyView');
   return i18next.t('FormDataViewer.dataTableView');
 }
 
@@ -813,21 +898,50 @@ const getChildOutParentDistance = (parentEl, childEl) => {
 
 const getDefaultOption = (item) => {
   if (item.name === 'album') return DefautAlbumStateOption
+  if (item.name === 'gantt') return {
+    ganttConfig: {
+      displayFieldUIDs: [],
+      zoomLevel: 'week',
+      colorMode: 'uniform',
+      uniformColor: '#409EFF',
+    },
+  }
+  if (item.name === 'hierarchy') return {
+    hierarchyConfig: {
+      displayFieldUIDs: [],
+      rowHeight: 'medium',
+    },
+  }
 
   return {}
 }
-const handleAddTab = (item) => {
+const handleAddTab = async (item) => {
+  if (isMobile() && (item.name === 'gantt' || item.name === 'hierarchy')) return;
   if(item.name === 'document' || item.name === 'category'){
     catalogSettingDialogShow(item.name);
   } else {
     const defaultOption = getDefaultOption(item)
-    nocode.value.body.views[props.tableId].push({
+    const view = {
       uid: unique(),
       name: getAutoName('new',item.alias),
       type: item.name,
       ...defaultOption,
-    })
-    saveTabData()
+    };
+    const previousActiveTab = activeTab.value;
+    const previousViews = cloneDeep(nocode.value.body.views[props.tableId]);
+    nocode.value.body.views[props.tableId].push(view)
+    activeTab.value = view.uid;
+    const nextViews = cloneDeep(nocode.value.body.views[props.tableId]);
+    if (!await saveTabData(nextViews)) {
+      if (equals(nocode.value.body.views[props.tableId], nextViews)) {
+        nocode.value.body.views[props.tableId] = previousViews;
+      } else {
+        nocode.value.body.views[props.tableId] = nocode.value.body.views[props.tableId].filter(item => item.uid !== view.uid);
+      }
+      if (activeTab.value === view.uid) activeTab.value = previousActiveTab;
+    } else if (item.name === 'gantt' || item.name === 'hierarchy') {
+      nextTick(() => showSettingDrawer());
+    }
   }
   viewListVisible.value = false;
   nextTick(() => {
@@ -857,18 +971,24 @@ const deleteTab = async (uid) => {
       return;
     }
   }
-  const oldId = activeTab.value
-  nocode.value.body.views[props.tableId] = nocode.value.body.views[props.tableId].filter(item => item.uid != uid)
-  if(uid === activeTab.value && !isEmpty(nocode.value.body.views[props.tableId])) {
-    setTimeout(() => {
-      activeTab.value = nocode.value.body.views[props.tableId][0].uid
-    }, 1)
-  } else if(uid != activeTab.value) {
-    setTimeout(() => {
-      activeTab.value = oldId
-    }, 1)
+  const previousActiveTab = activeTab.value;
+  const previousViews = cloneDeep(nocode.value.body.views[props.tableId]);
+  const deletedIndex = previousViews.findIndex(item => item.uid === uid);
+  const deletedView = deletedIndex >= 0 ? previousViews[deletedIndex] : undefined;
+  nocode.value.body.views[props.tableId] = previousViews.filter(item => item.uid !== uid);
+  if (uid === activeTab.value) {
+    activeTab.value = nocode.value.body.views[props.tableId][0]?.uid || '';
   }
-  saveTabData();
+  const nextActiveTab = activeTab.value;
+  const nextViews = cloneDeep(nocode.value.body.views[props.tableId]);
+  if (!await saveTabData(nextViews)) {
+    if (equals(nocode.value.body.views[props.tableId], nextViews)) {
+      nocode.value.body.views[props.tableId] = previousViews;
+    } else if (deletedView && !nocode.value.body.views[props.tableId].some(item => item.uid === uid)) {
+      nocode.value.body.views[props.tableId].splice(deletedIndex, 0, deletedView);
+    }
+    if (activeTab.value === nextActiveTab) activeTab.value = previousActiveTab;
+  }
   nextTick(() => {
     updateScrollInfo()
   })
@@ -876,9 +996,18 @@ const deleteTab = async (uid) => {
 const savaCatalogSetting = ref<Function>();
 const catalogSettingDialogShow = (type) => {
   savaCatalogSetting.value = async (viewSetting: CatalogViewSetting) => {
+    const previousViews = cloneDeep(nocode.value.body.views[props.tableId]);
     nocode.value.body.views[props.tableId].push({ ...viewSetting });
-    await saveTabData()
-    dialogState.hide('catalogSettingDialogVisible');
+    const nextViews = cloneDeep(nocode.value.body.views[props.tableId]);
+    if (await saveTabData(nextViews)) {
+      dialogState.hide('catalogSettingDialogVisible');
+      return;
+    }
+    if (equals(nocode.value.body.views[props.tableId], nextViews)) {
+      nocode.value.body.views[props.tableId] = previousViews;
+    } else {
+      nocode.value.body.views[props.tableId] = nocode.value.body.views[props.tableId].filter(item => item.uid !== viewSetting.uid);
+    }
   }
   dialogState.show('catalogSettingDialogVisible', type);
 }
@@ -897,18 +1026,20 @@ const openRenameDialog = (item) => {
   nextTick(flushPendingViewRename);
 }
 
-const handleRename = (name) => {
-  nocode.value.body.views[props.tableId].forEach(item => {
-    if(item.uid === activeTab.value) {
-      const nextName = (name || '').trim() || getViewDefaultName(item.type);
-      if(nextName === item.name) {
-        return
-      }
-      item.name = nextName
-      ElMessage.success(i18next.t('FormDataViewer.renameSuccess'))
-    }
-  })
-  saveTabData()
+const handleRename = async (name) => {
+  const view = nocode.value.body.views[props.tableId].find(item => item.uid === activeTab.value);
+  if (!view) return;
+  const previousName = view.name;
+  const nextName = (name || '').trim() || getViewDefaultName(view.type);
+  if (nextName === previousName) return;
+  view.name = nextName;
+  const nextViews = cloneDeep(nocode.value.body.views[props.tableId]);
+  if (await saveTabData(nextViews)) {
+    ElMessage.success(i18next.t('FormDataViewer.renameSuccess'));
+  } else {
+    const latestView = nocode.value.body.views[props.tableId].find(item => item.uid === view.uid);
+    if (latestView?.name === nextName) latestView.name = previousName;
+  }
   nextTick(() => {
     updateScrollInfo()
   })
@@ -916,21 +1047,26 @@ const handleRename = (name) => {
 
 const createCopiedViewActionId = () => `operation_${unique(8)}`
 
-const handleCopyView = (item) => {
+const handleCopyView = async (item) => {
   const views = nocode.value.body.views[props.tableId]
   const index = views.findIndex(view => view.uid === item.uid)
+  const previousViews = cloneDeep(views);
+  const previousOperationPermissions = cloneDeep(nocode.value.body.permissions?.operation);
+  let copiedViewUid = '';
+  let nextOperationPermissions = previousOperationPermissions;
   if (index !== -1) {
     const copy = {
       ...cloneDeep(item),
       uid: unique(),
       name: getAutoName('copy', getViewDisplayName(item)),
     }
+    copiedViewUid = copy.uid;
     const { actions, permissionCopySources } = cloneViewActionsForCopy({
       actions: copy.actions,
       createActionId: createCopiedViewActionId,
     })
     copy.actions = actions
-    const nextOperationPermissions = buildOperationPermissionsForActionCopies({
+    nextOperationPermissions = buildOperationPermissionsForActionCopies({
       operationPermissions: nocode.value.body.permissions?.operation,
       tableId: props.tableId,
       permissionCopySources,
@@ -940,7 +1076,18 @@ const handleCopyView = (item) => {
     }
     views.splice(index + 1, 0, copy) // 插入到当前项后面
   }
-  saveTabData()
+  if (!copiedViewUid) return;
+  const nextViews = cloneDeep(views);
+  if (!await saveTabData(nextViews)) {
+    if (equals(nocode.value.body.views[props.tableId], nextViews)) {
+      nocode.value.body.views[props.tableId] = previousViews;
+    } else {
+      nocode.value.body.views[props.tableId] = nocode.value.body.views[props.tableId].filter(view => view.uid !== copiedViewUid);
+    }
+    if (equals(nocode.value.body.permissions?.operation, nextOperationPermissions)) {
+      nocode.value.body.permissions.operation = previousOperationPermissions;
+    }
+  }
 }
 
 defineExpose({
@@ -1015,15 +1162,26 @@ const handleDragEnd = ({ oldIndex, newIndex }: { oldIndex: number; newIndex: num
     .querySelectorAll('.pre-drag-hide')
     .forEach(el => el.classList.remove('pre-drag-hide'));
 
+  isDragging.value = false;
   if (oldIndex === newIndex) return;
 
   const views = nocode.value.body.views[props.tableId];
   if (!views) return;
 
-  const movedItem = views.splice(oldIndex, 1)[0];
-  views.splice(newIndex, 0, movedItem);
+  const visibleViews = showTableViews.value;
+  const movedUID = visibleViews[oldIndex]?.uid;
+  const targetUID = visibleViews[newIndex]?.uid;
+  if (!movedUID || !targetUID || movedUID === targetUID) return;
 
-  isDragging.value = false;
+  const movedIndex = views.findIndex(view => view.uid === movedUID);
+  if (movedIndex < 0) return;
+  const movedItem = views.splice(movedIndex, 1)[0];
+  const targetIndex = views.findIndex(view => view.uid === targetUID);
+  const insertionIndex = targetIndex < 0
+    ? views.length
+    : targetIndex + (oldIndex < newIndex ? 1 : 0);
+  views.splice(insertionIndex, 0, movedItem);
+
 };
 
 useResizeObserver(tabsWrapperRef, updateScrollInfo)

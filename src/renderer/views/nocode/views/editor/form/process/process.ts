@@ -354,8 +354,14 @@ export class ApprovalNode extends ProcessNode {
   }
 
   get content() {
-    if(this.options.category != ApprovalCategory.MANUAL) {
-      return this.options.category === ApprovalCategory.AUTO_APPROVE ? i18next.t('process.autoApprove') : i18next.t('process.autoReject')
+    if (this.options.category === ApprovalCategory.AUTO_APPROVE) {
+      return i18next.t('process.autoApprove')
+    }
+    if (this.options.category === ApprovalCategory.AUTO_REJECT) {
+      return i18next.t('process.autoReject')
+    }
+    if (!this.options.category) {
+      return i18next.t('process.approvalTypeUnselected')
     }
     const approverEmptyUsers = asIdList(this.options.approverEmptyUsers)
     const result = getProcessNodeOwnerNames(this.options.approver, this.parent.context)
