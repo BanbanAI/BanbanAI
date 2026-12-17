@@ -167,9 +167,9 @@
             </el-input>
           </div>
         </el-popover>
-        <table-filter v-if="tableProps.filterable && widget.filterDisplayMode === 'popover'" />
-        <table-display-fields v-if="tableProps.hideColumnsAble" />
-        <table-sort v-if="tableProps.sortable" />
+        <table-filter v-if="tableProps.filterable && widget.filterDisplayMode === 'popover'" :columns="availableColumns" />
+        <table-display-fields v-if="tableProps.hideColumnsAble" :columns="availableColumns" />
+        <table-sort v-if="tableProps.sortable" :columns="availableColumns" />
         <el-dropdown v-if="tableProps.changeRowHeightAble && tableProps.searchable && !tableProps.isAlbum" placement="bottom-end" :teleported="false" :persistent="false" trigger="click" ref="rowHeightDropdownRef">
           <div class="resize-button" :title="$t('TableHeader.rowHeight')">
             <el-icon>
@@ -205,6 +205,7 @@
             </ul>
           </template>
         </el-dropdown>
+        <slot name="header-actions" />
         <div
           v-if="tableProps.isShowAggregateFieldButton"
           class="resize-button aggregate-field-button"
@@ -237,9 +238,9 @@
       <div class="filter-wrapper right-compact">
         <div class="compact-popover-container" :class="{['visible-count-'+headerVisibleOptionCount]: true}">
           <!-- 不显示触发按钮, 仅用于显示弹窗 -->
-          <table-filter ref="tableFilterRef" v-if="tableProps.filterable" />
-          <table-display-fields ref="tableDisplayFieldsRef" v-if="tableProps.hideColumnsAble" />
-          <table-sort ref="tableSortRef" v-if="tableProps.sortable" />
+          <table-filter ref="tableFilterRef" v-if="tableProps.filterable" :columns="availableColumns" />
+          <table-display-fields ref="tableDisplayFieldsRef" v-if="tableProps.hideColumnsAble" :columns="availableColumns" />
+          <table-sort ref="tableSortRef" v-if="tableProps.sortable" :columns="availableColumns" />
           <el-dropdown class="popover-item row-height-hidden-dropdown"
             v-if="tableProps.changeRowHeightAble && !tableProps.isAlbum"
             placement="bottom-end"
@@ -631,6 +632,7 @@ import { Menus } from './table-menu/types';
 import { computed, defineAsyncComponent, nextTick, onMounted, onBeforeUnmount, ref, inject, watch, reactive, Ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { useTable, useTableProps } from '../hooks';
+import type { Column } from '../table';
 import { useFormTable } from '../../../../views/editor/form/hooks';
 import { FormTableRowHeight, PrintTemplateType, PrintTemplateMode, ExportType, PrintedTemplateRecord, PrintTemplate, RuleFunc, FormWidgetType, PermissionRangeType, ViewAction, ViewActionConditionScope, ViewActionTarget, ViewActionTriggerMode, ViewActionViewConditionMode, ViewOperationPermissionKey } from "@common/types/nocode";
 import { getViewActionTriggerMode, isViewActionSelectedTarget, isViewActionViewTarget } from "@common/utils/viewAction";
@@ -667,6 +669,8 @@ const isPublicVisit = computed(() => route.matched?.some(record => record.meta?.
 interface Props {
   rowHeightLevel: FormTableRowHeight;
   disabled?: boolean;
+  displayColumns?: Column[];
+  availableColumns?: Column[];
 }
 
 const props = withDefaults(
@@ -691,6 +695,7 @@ const widget = useTable();
 const table = useFormTable();
 const tableProps = useTableProps();
 const passportState = usePassportStore();
+const availableColumns = computed(() => props.availableColumns ?? widget.allColumns);
 const uploadInputRef = ref<HTMLInputElement>();
 const morePopoverVisible = ref(false);
 const sortDrawerVisible = ref(false);
@@ -1598,7 +1603,9 @@ const formFields = ref([]);
 const importExcel = () => {
   importDialogReady.value = true;
   excelDialogVisible.value = true;
-  const filteredtableFields: Field[] = table.value.fields.filter(field => isBusinessField(field));
+  const availableColumnUIDs = new Set(availableColumns.value.map(column => column.uid));
+  const filteredtableFields: Field[] = table.value.fields
+    .filter(field => availableColumnUIDs.has(field.uid) && isBusinessField(field));
   formFields.value = [...filteredtableFields];
 }
 
@@ -1621,7 +1628,7 @@ const fields = ref([])
 
 const handleExportData = async (type)=>{
   exportDialogReady.value = true;
-  fields.value = widget.allColumns.filter(c => ![SystemField.UUID, SystemField.RELATED_SUB_FORM].includes(c.name as any));
+  fields.value = (props.availableColumns ?? props.displayColumns ?? widget.allColumns).filter(c => ![SystemField.UUID, SystemField.RELATED_SUB_FORM].includes(c.name as any));
   exportType.value = type;
   exportDialogVisible.value = true;
 }
@@ -1700,7 +1707,7 @@ const handlePopoverVisibleChange = () => {
 const activeSearchField = ref([]);
 const noSearchFieldsTypes = [FormWidgetType.RELATED_DATA, FormWidgetType.DEPARTMENT_SELECT, FormWidgetType.MEMBER_SELECT, FormWidgetType.DATE_PICKER, FormWidgetType.DATE_RANGE_PICKER, FormWidgetType.SELECT_DATA, FormWidgetType.RICH_TEXT_EDITOR, FormWidgetType.MARKDOWN_EDITOR, FormWidgetType.SPLIT_LINE, FormWidgetType.FILE_UPLOADER, FormWidgetType.IMAGE_UPLOADER, FormWidgetType.TITLE_BAR, FormWidgetType.IMAGE_TEXT_SHOW]
 const searchFields = computed(() => {
-  const tempTableFields = widget.allColumns.filter(f => !isSystemField({ meta: { name: f.name } } as any) && !noSearchFieldsTypes.includes(f.extra?.widgetType)).map(item => {
+  const tempTableFields = availableColumns.value.filter(f => !isSystemField({ meta: { name: f.name } } as any) && !noSearchFieldsTypes.includes(f.extra?.widgetType)).map(item => {
     if (item.subColumns) {
       return item.subColumns.filter(sf => !isSystemField({ meta: { name: sf.name } } as any) && !noSearchFieldsTypes.includes(sf.extra?.widgetType)).map(sf => {
         return {

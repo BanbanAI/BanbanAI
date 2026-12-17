@@ -94,7 +94,7 @@ const resolvePermissionRow = (
   if ((typeof rowKey !== "string" && typeof rowKey !== "number")) {
     return options.row;
   }
-  return options.widget?.getRow?.(rowKey) || options.row;
+  return options.widget?.getRow?.(rowKey, options.row) || options.row;
 };
 
 export const resolveNocodeTableCellEditingState = (

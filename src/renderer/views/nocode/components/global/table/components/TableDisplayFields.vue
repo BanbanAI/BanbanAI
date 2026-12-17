@@ -35,19 +35,17 @@
 <script lang="ts" setup>
 import type { FormTableColumnOrder } from '@common/types/nocode';
 import type { FieldUID } from '@common/types/project';
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch, type PropType } from 'vue';
 import { VIEW_SETTING_DRAWER_PANEL_STATE } from '@renderer/types';
 import { useTable, useTableProps } from '../hooks';
 import i18next from 'i18next';
+import type { Column } from '../table';
 
-const props = withDefaults(defineProps<{
-  iconOnly?: boolean,
-  allowReorder?: boolean,
-  buttonTextKey?: string,
-}>(), {
-  iconOnly: false,
-  allowReorder: true,
-  buttonTextKey: 'TableDisplayFields.displayField',
+const props = defineProps({
+  iconOnly: Boolean,
+  allowReorder: { type: Boolean, default: true },
+  buttonTextKey: { type: String, default: 'TableDisplayFields.displayField' },
+  columns: { type: Array as PropType<Column[]>, default: undefined },
 });
 
 type DisplayFieldsValue = {
@@ -91,7 +89,7 @@ const filterManagedColumns = <T extends { uid: FieldUID, subColumns?: T[] }>(col
 const managedHiddenSet = computed(() => new Set(tableProps.preHiddenColumns || []));
 
 const managedColumns = computed(() => {
-  return filterManagedColumns(widget.renderColumns, managedHiddenSet.value);
+  return filterManagedColumns(props.columns ?? widget.renderColumns, managedHiddenSet.value);
 });
 
 const managedColumnIds = computed(() => {
@@ -120,7 +118,7 @@ const isDrawerFieldActive = computed(() => {
 const buttonText = computed(() => i18next.t(props.buttonTextKey));
 
 const syncDisplayColumns = () => {
-  displayColumns.value = filterManagedColumns(widget.allColumns, managedHiddenSet.value);
+  displayColumns.value = filterManagedColumns(props.columns ?? widget.allColumns, managedHiddenSet.value);
 };
 
 const initPopoverDisplayFields = async () => {
@@ -165,7 +163,7 @@ watch(isDrawerVisible, (value) => {
 }, { immediate: true });
 
 watch(
-  () => [widget.allColumns, tableProps.preHiddenColumns],
+  () => [props.columns, widget.allColumns, tableProps.preHiddenColumns],
   () => {
     if (!visible.value) return;
     void initPopoverDisplayFields();

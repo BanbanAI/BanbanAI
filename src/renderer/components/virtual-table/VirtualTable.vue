@@ -303,6 +303,10 @@ const props = defineProps({
     type: [String, Function] as PropType<string | ((row: Record<string, any>, index: number) => string | number)>,
     required: true,
   },
+  externalHoveredRowIndex: {
+    type: Number as PropType<number | null | undefined>,
+    default: undefined,
+  },
   loading: {
     type: Boolean,
     default: false,
@@ -453,6 +457,7 @@ const emit = defineEmits<{
   (event: "cell-edit-start", payload: { row: Record<string, any>; column: VirtualTableColumn; rowIndex: number; cell: VirtualTableCellId; resolvedEditor?: VirtualTableResolvedEditor }): void;
   (event: "cell-edit-commit", payload: { row: Record<string, any>; column: VirtualTableColumn; rowIndex: number; cell: VirtualTableCellId; previousValue: any; nextValue: any; reason?: string; result: VirtualTableEditCommitResult<Record<string, any>>; resolvedEditor?: VirtualTableResolvedEditor }): void;
   (event: "cell-edit-cancel", payload: { row: Record<string, any>; column: VirtualTableColumn; rowIndex: number; cell: VirtualTableCellId; reason?: string; resolvedEditor?: VirtualTableResolvedEditor }): void;
+  (event: "row-hover-change", rowIndex: number | null): void;
 }>();
 
 const innerRef = ref<HTMLElement | null>(null);
@@ -1178,14 +1183,18 @@ const resolveHoveredRowBoundary = (rowIndex: number): VirtualTableRowSpanBoundar
 
 const handleRowMouseEnter = (payload: { rowIndex: number }) => {
   hoveredRowBoundary.value = resolveHoveredRowBoundary(payload.rowIndex);
+  emit("row-hover-change", payload.rowIndex);
 };
 
 const clearHoveredRowBoundary = () => {
   hoveredRowBoundary.value = null;
+  emit("row-hover-change", null);
 };
 
 const isRowHovered = (rowIndex: number) => {
-  const boundary = hoveredRowBoundary.value;
+  const boundary = props.externalHoveredRowIndex === undefined || props.externalHoveredRowIndex === null
+    ? hoveredRowBoundary.value
+    : resolveHoveredRowBoundary(props.externalHoveredRowIndex);
   if (!boundary) {
     return false;
   }
@@ -1758,6 +1767,10 @@ const getVirtualState = () => {
 defineExpose({
   getScroller: () => scrollContainerRef.value,
   getVirtualState,
+  getRowOffset,
+  getRowHeight,
+  getTotalRowHeight,
+  getHeaderHeight: () => measuredHeaderHeight.value || props.headerHeight,
   scrollTo,
   scrollToRowIndex,
 });

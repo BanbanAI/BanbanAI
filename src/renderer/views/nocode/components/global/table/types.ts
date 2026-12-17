@@ -95,6 +95,7 @@ export type TableProps = {
   preViewFilterRules?: FilterRule[],
   /** 预隐藏字段信息 */
   preHiddenColumns?: FieldUID[],
+  requiredSubTableFieldUIDs?: FieldUID[],
   /** 查询时必须返回的字段，不影响字段显示 */
   preRequiredColumns?: FieldUID[],
   /** 预设置字段顺序信息 */
@@ -131,6 +132,7 @@ export type TableProps = {
   dataPermissionMode?: FormTablePermissionMode,
   operationSettings?: FormTableOperationSettings,
   topLimit?: number,
+  skipDataLoad?: boolean,
   fixedColumnCount?: 0 | 1 | 2 | 3 | 4,
   carouselSettings?: FormTableCarouselSettings,
   openAssignOwnerDialog?: (options?: TableAssignOwnerDialogOptions) => void,

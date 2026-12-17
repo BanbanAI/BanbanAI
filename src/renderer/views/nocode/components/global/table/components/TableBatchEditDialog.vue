@@ -178,6 +178,8 @@ type TableUpdateTask = {
 
 const props = defineProps<{
   modelValue: boolean,
+  refreshData?: () => Promise<void> | void,
+  mainTableOnly?: boolean,
   // subForm: SubForm;
   // selectedRows: any[];
 }>();
@@ -185,8 +187,17 @@ const emit = defineEmits<{
   (event: "update:modelValue", value: boolean): void
 }>();
 
-const fieldMode = ref<FieldMode>(FieldMode.Multi)
 const table = useTable();
+
+const refreshTableData = async () => {
+  if (props.refreshData) {
+    await props.refreshData();
+    return;
+  }
+  table.refreshData();
+};
+
+const fieldMode = ref<FieldMode>(FieldMode.Multi)
 
 const checkRows = computed(() => {
   return table.checkboxRow || []
@@ -297,7 +308,9 @@ const useWidgetType = [
 ]
 
 const getFields = computed(() => {
-  const fields = table.table?.fields?.filter(f => !isSystemField(f))?.map(f => {
+  const fields = table.table?.fields
+    ?.filter(f => !isSystemField(f) && (!props.mainTableOnly || f?.meta?.subType !== 'subForm'))
+    ?.map(f => {
     if(f?.meta?.subType === 'subForm') {
       const subTable = table.getTable(f?.meta?.extra?.subTableUID[1]);
       return subTable?.fields?.filter(subF => !isSystemField(subF)).map(subF => {
@@ -675,12 +688,12 @@ const handleConfirm = async () => {
       }
     } catch (err) {
       if (hasSubmittedTask) {
-        table.refreshData()
+        await refreshTableData()
       }
       ElMessage.error(err.message);
       return;      
     }
-    table.refreshData()
+    await refreshTableData()
     emit("update:modelValue", false);
     fieldEditOptions.value = [];
   } finally {

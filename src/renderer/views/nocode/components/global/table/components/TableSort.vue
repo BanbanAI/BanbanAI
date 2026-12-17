@@ -45,7 +45,7 @@
 </template>
 
 <script lang='ts' setup>
-import { computed, onBeforeUnmount, onUnmounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onUnmounted, ref, watch, type PropType } from 'vue';
 import { SortType } from '../types';
 import VueDraggable from 'vuedraggable';
 import { ElMessage } from 'element-plus';
@@ -55,6 +55,11 @@ import { deepClone } from '@common/utils/object';
 import { FormSortField } from '@common/types/nocode';
 import i18next from 'i18next';
 import { isAutoComputeColumn, isColumnSortDisabled } from '../column-capability';
+import type { Column } from '../table';
+
+const props = defineProps({
+  columns: { type: Array as PropType<Column[]>, default: undefined },
+});
 
 const visible = ref(false)
 const table = useTable();
@@ -63,7 +68,7 @@ const btnRef = ref<HTMLElement>();
 
 const options = computed(() => {
   const selectColumns = sortFields.value;
-  return table.allColumns.filter(item => {
+  return (props.columns ?? table.allColumns).filter(item => {
     return !isAutoComputeColumn(item)
       && !isColumnSortDisabled(item);
   }).map(item => {
@@ -102,7 +107,7 @@ onUnmounted(() => {
 });
 
 const getField = (uid: string) => {
-  return table.allColumns.find(item => item.uid === uid);
+  return (props.columns ?? table.allColumns).find(item => item.uid === uid);
 }
 
 const handleSelect = (option) => {
