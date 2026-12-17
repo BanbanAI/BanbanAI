@@ -6732,6 +6732,7 @@
     "homePageSetting": "Settings",
     "backToApp": "Back to App",
     "editorInteractionLockedTip": "Generating from blueprint. The editor is temporarily locked until it finishes.",
+    "configInspectionLockedTip": "AI is inspecting the configuration. The editor is temporarily locked until the check completes.",
     "editorInteractionLockedRefreshHint": "If it takes too long, click here to refresh",
     "page": "Page",
     "layer": "Layer",
@@ -7544,6 +7545,7 @@
     "approveNode": "Approval Node",
     "autoApprove": "Auto Approve",
     "autoReject": "Auto Reject",
+    "approvalTypeUnselected": "Approval type not selected",
     "approverLabel": "Approver: ",
     "cc": "CC",
     "ccNode": "CC Node",
@@ -9467,6 +9469,35 @@
     "additionalNotesPlaceholder": "Add rules, boundaries, or exceptions...",
     "additionalNotes": "Notes"
   },
+  "nocodeEditorAiConfigInspectionCard": {
+    "title": "Configuration inspection result",
+    "scopeCurrentForm": "Checked current form \"{{formName}}\"",
+    "scopeApp": "Checked the whole app",
+    "unknownForm": "Untitled form",
+    "summary": "{{scope}}. {{total}} issue(s) found.",
+    "errorGroup": "Errors",
+    "warningGroup": "Warnings",
+    "errorCount": "Errors {{count}}",
+    "warningCount": "Warnings {{count}}",
+    "locate": "Locate field",
+    "locateAria": "Locate field: {{field}}",
+    "locateUnsupported": "This issue has no field to locate.",
+    "locateNode": "Locate node",
+    "locateNodeAria": "Locate workflow node: {{node}}",
+    "locateNodeUnsupported": "This issue has no workflow node to locate.",
+    "locateConfig": "Locate setting",
+    "locateConfigAria": "Locate setting: {{target}}",
+    "locateFormNotFound": "Could not open the form that contains this field. It may have been deleted or not saved.",
+    "locateFieldNotFound": "The field was not found in the current form. It may have been deleted.",
+    "locateRuntimeUnavailable": "The workflow editor is not ready.",
+    "originRelease": "Release copy",
+    "fixHintLabel": "Suggestion: ",
+    "remaining": "Showing {{shown}}/{{total}} issues, {{remaining}} remaining",
+    "viewAllIssues": "View all {{count}} issues",
+    "collapse": "Collapse",
+    "unnamedField": "Unnamed field",
+    "unnamedNode": "Unnamed node"
+  },
   "nocodeEditorAiDraftIssueActionList": {
     "allDraftIssuesCompletedTip": "All required settings are complete. You can save, preview, or publish.",
     "locate": "Locate",
@@ -10584,6 +10615,8 @@
     "clearBlueprintFailed": "Failed to clear blueprint",
     "generateFromBlueprintFailed": "Failed to generate from blueprint",
     "readFormSummaryFailed": "Failed to read form summary",
+    "inspectConfigFailed": "Failed to inspect app configuration",
+    "inspectConfigCompleted": "Configuration inspection finished: {{total}} issues ({{errors}} errors, {{warnings}} warnings). Issue details are shown in the system card; keep the reply to a one- or two-sentence summary of the scope and distribution, and do not use tables or list fields one by one.",
     "readRelationContextFailed": "Failed to read relation context",
     "readTargetFormSummariesFailed": "Failed to read target form summaries",
     "readAppFormSummariesFailed": "Failed to read app form summaries",
@@ -11372,6 +11405,319 @@
   },
   "SubmitFormLayer": {
     "loading": "Loading..."
+  },
+  "configInspection": {
+    "configNotSaved": "This app has no saved configuration yet, so it cannot be inspected. Save the app first.",
+    "noActiveForm": "No form is currently open, so the configuration cannot be inspected. Open and save a form first.",
+    "currentFormNotSaved": "The current form has not been saved into the app configuration yet. Save the app first.",
+    "inspectFailed": "Failed to inspect app configuration.",
+    "timeout": "Configuration inspection timed out. Try again later or narrow the scope.",
+    "callBudgetExhausted": "The per-turn configuration inspection call limit has been reached. Answer with the current results, or narrow the scope or continue in the next turn.",
+    "readOnlyBlocked": "This turn only inspects configuration, so no changes were made. Explain the issues and fix suggestions from the inspection result. If the user wants changes, ask them to explicitly specify the fields to fix.",
+    "formulaKind": {
+      "defaultValue": "default value formula",
+      "compute": "calculation formula",
+      "config": "configuration"
+    },
+    "listSeparator": ", ",
+    "duplicateUIDLabel": "{{labels}} ({{uid}})",
+    "idLabels": {
+      "field": "field",
+      "widget": "widget",
+      "rule": "rule",
+      "item": "{{typeLabel}} ID: {{id}}",
+      "referenceWithName": "{{typeLabel}} {{name}} ({{idLabel}})",
+      "referenceWithoutName": "{{typeLabel}} ({{idLabel}})"
+    },
+    "subformRuleLabels": {
+      "aggregationRules": "Aggregation settings",
+      "dataFillRules": "Fill rules",
+      "deduplicationField": "Deduplication field",
+      "subFieldsVisibleConditions": "Subfield visibility condition",
+      "subFieldsVisibleWidgetIds": "Subfield visibility target field"
+    },
+    "flowNodeConfigLabels": {
+      "changeType": "Trigger type",
+      "method": "Schedule method",
+      "approvalType": "Approval type",
+      "branches": "Branch conditions",
+      "targetTableUID": "Target table"
+    },
+    "flowNodeReferenceLabels": {
+      "revertRange": "Return range",
+      "rejectSkipNodeIds": "Nodes skipped after rejection",
+      "timeoutBackNode": "Timeout fallback node"
+    },
+    "flowFieldReferenceLabels": {
+      "fallbackLocation": "the node configuration"
+    },
+    "flowFormulaLabels": {
+      "targetField": "target form field \"{{fieldName}}\"",
+      "batchField": "batch add field \"{{fieldName}}\"",
+      "condition": "trigger or branch condition",
+      "finishCondition": "completion condition",
+      "filterCondition": "filter condition"
+    },
+    "notices": {
+      "crossAppReferencesSkipped": "{{count}} cross-app references were not expanded and were skipped.",
+      "liveSnapshotIncluded": "This inspection used the live configuration in the editor, including unsaved changes.",
+      "releaseFormUnavailable": "The release copy {{tableUID}} could not be read and was skipped.",
+      "resultTruncated": "The result exceeded the length budget, so the issue list was truncated."
+    },
+    "codeLabels": {
+      "FLOW_STRUCTURE_INVALID": "Invalid flow structure",
+      "FLOW_FIELD_REFERENCE_INVALID": "Invalid flow field reference",
+      "FLOW_NODE_FORMULA_SYNTAX_ERROR": "Flow node formula syntax error",
+      "FLOW_NODE_FORMULA_UNKNOWN_FUNCTION": "Unknown flow node formula function",
+      "FLOW_NODE_REFERENCE_INVALID": "Invalid flow node reference",
+      "FLOW_APPROVER_EMPTY": "Flow approver empty",
+      "FLOW_BRANCH_EMPTY": "Empty flow branch",
+      "FLOW_MESSAGE_FIELD_BINDING_INVALID": "Invalid message field binding",
+      "FLOW_TIMEOUT_INVALID": "Invalid flow timeout",
+      "FLOW_NODE_CONFIG_MISSING": "Missing flow node config",
+      "FIELD_LABEL_EMPTY": "Field label empty",
+      "FIELD_SUBFORM_EMPTY": "Subform empty",
+      "FIELD_SUBFORM_COLUMN_MISSING": "Subform column missing",
+      "FIELD_SUBFORM_RULE_REFERENCE_NOT_FOUND": "Subform rule reference missing",
+      "FIELD_RANGE_INVALID": "Invalid range",
+      "FIELD_CHOICE_OPTIONS_DUPLICATE": "Duplicate options",
+      "FIELD_SERIAL_RULE_INCOMPLETE": "Incomplete serial rule",
+      "FIELD_DISPLAY_CONTENT_EMPTY": "Display content empty",
+      "FIELD_FILE_LIMIT_INVALID": "Invalid file limit",
+      "amount_uppercase_missing_lower_amount": "Uppercase amount has no lowercase amount",
+      "amount_uppercase_invalid_lower_amount": "Invalid lowercase amount link",
+      "select_data_missing_source": "Select data source missing",
+      "select_data_invalid_source": "Select data source invalid",
+      "related_data_missing_source": "Related form source missing",
+      "related_data_invalid_source": "Related form source invalid",
+      "search_form_missing_source": "Search form source missing",
+      "search_form_invalid_source": "Search form source invalid",
+      "enum_options_missing": "Options missing",
+      "enum_source_field_missing": "Option source field missing",
+      "enum_source_field_invalid": "Option source field invalid",
+      "auto_compute_missing_field": "Quick compute field missing",
+      "auto_compute_invalid_field": "Quick compute field invalid",
+      "auto_compute_missing_formula": "Compute formula empty",
+      "FORM_WIDGET_SCHEMA_MISMATCH": "Layout and fields mismatch",
+      "FORM_FIELD_UID_DUPLICATE": "Duplicate field UID",
+      "FORM_FIELD_LABEL_DUPLICATE": "Duplicate field label",
+      "FORM_SUBMIT_RULE_EMPTY": "Empty submit validation",
+      "FORM_LINKAGE_SOURCE_INVALID": "Linkage source invalid",
+      "FORM_LINKAGE_REFERENCE_NOT_FOUND": "Linkage reference missing",
+      "FORM_LINKAGE_CIRCULAR": "Circular linkage",
+      "FORM_VISIBILITY_RULE_INVALID": "Visibility rule invalid",
+      "FORM_NO_INPUT_FIELDS": "No input fields",
+      "FORMULA_SYNTAX_ERROR": "Formula syntax error",
+      "FORMULA_REFERENCE_NOT_FOUND": "Referenced field not found",
+      "REFERENCE_IN_RECYCLE_BIN": "Referenced field in recycle bin",
+      "FORMULA_SELF_REFERENCE": "Formula self reference",
+      "FORMULA_CIRCULAR_REFERENCE": "Circular formula reference",
+      "FORMULA_EMPTY": "Empty formula",
+      "FORMULA_UNKNOWN_FUNCTION": "Unknown formula function",
+      "UNKNOWN": "Configuration issue"
+    },
+    "rules": {
+      "FLOW_STRUCTURE_INVALID": {
+        "message": "Flow \"{{tableName}}\" has a node structure problem.",
+        "fixHint": "Check the start/end nodes, branches, and node UIDs for completeness and uniqueness."
+      },
+      "FLOW_FIELD_REFERENCE_INVALID": {
+        "message": "Flow node \"{{nodeName}}\" references a missing form or field in {{locationLabel}}: {{referenceName}}.",
+        "fixHint": "Reselect the field in this node, or remove the stale reference."
+      },
+      "FLOW_NODE_FORMULA_SYNTAX_ERROR": {
+        "message": "Formula syntax error in {{locationLabel}} of flow node \"{{nodeName}}\": {{detail}}",
+        "fixHint": "Open the node's formula editor and fix the syntax, especially brackets, quotes and operators."
+      },
+      "FLOW_NODE_FORMULA_UNKNOWN_FUNCTION": {
+        "message": "{{locationLabel}} of flow node \"{{nodeName}}\" uses an unknown function: {{functionName}}",
+        "fixHint": "Use a function from the function list or correct the function name."
+      },
+      "FLOW_NODE_REFERENCE_INVALID": {
+        "message": "Flow node \"{{nodeName}}\" has a missing node reference in \"{{configKeyLabel}}\": {{referenceName}}",
+        "fixHint": "Reselect nodes in \"{{configKeyLabel}}\" or remove the stale reference."
+      },
+      "FLOW_APPROVER_EMPTY": {
+        "message": "Flow node \"{{nodeName}}\" has no approver configured.",
+        "fixHint": "Configure an approver and confirm the runtime fallback behavior."
+      },
+      "FLOW_BRANCH_EMPTY": {
+        "message": "Flow node \"{{nodeName}}\" has a branch without conditions.",
+        "fixHint": "Add branch conditions, or remove the branch."
+      },
+      "FLOW_MESSAGE_FIELD_BINDING_INVALID": {
+        "message": "The message content of flow node \"{{nodeName}}\" references a missing field: {{referenceName}}",
+        "fixHint": "Reselect the field bound to the message."
+      },
+      "FLOW_TIMEOUT_INVALID": {
+        "message": "The timeout configuration of flow node \"{{nodeName}}\" is invalid.",
+        "fixHint": "Check the timeout deadline field and fallback node configuration."
+      },
+      "FLOW_NODE_CONFIG_MISSING": {
+        "message": "Flow node \"{{nodeName}}\" is missing required configuration: {{configKeyLabel}}.",
+        "fixHint": "Complete the {{configKeyLabel}} configuration for this node."
+      },
+      "FIELD_LABEL_EMPTY": {
+        "message": "Field \"{{fieldName}}\" has no label.",
+        "fixHint": "Fill in the field label, or hide the field in the layout."
+      },
+      "FIELD_SUBFORM_EMPTY": {
+        "message": "Subform \"{{fieldName}}\" has no columns.",
+        "fixHint": "Add at least one column to the subform."
+      },
+      "FIELD_SUBFORM_COLUMN_MISSING": {
+        "message": "Column \"{{columnName}}\" in subform \"{{fieldName}}\" references a missing subfield.",
+        "fixHint": "Reselect the subfield for this column, or remove the column."
+      },
+      "FIELD_SUBFORM_RULE_REFERENCE_NOT_FOUND": {
+        "message": "The \"{{configKeyLabel}}\" setting in subform \"{{fieldName}}\" references a missing field: {{referenceName}}",
+        "fixHint": "Reselect the field in the rule, or remove the rule."
+      },
+      "FIELD_RANGE_INVALID": {
+        "message": "Range \"{{configKey}}\" on field \"{{fieldName}}\" is invalid: {{min}} ~ {{max}}.",
+        "fixHint": "Adjust the range so the minimum does not exceed the maximum and no invalid negative values remain."
+      },
+      "FIELD_CHOICE_OPTIONS_DUPLICATE": {
+        "message": "Field \"{{fieldName}}\" has duplicate options: {{duplicateOptions}}.",
+        "fixHint": "Remove duplicate option values or labels."
+      },
+      "FIELD_SERIAL_RULE_INCOMPLETE": {
+        "message": "The serial number rule for \"{{fieldName}}\" is incomplete.",
+        "fixHint": "Complete the numbering segment, or check the date segment format."
+      },
+      "FIELD_DISPLAY_CONTENT_EMPTY": {
+        "message": "\"{{fieldName}}\" has no display content.",
+        "fixHint": "Add display content, or remove this display item."
+      },
+      "FIELD_FILE_LIMIT_INVALID": {
+        "message": "\"{{fieldName}}\" has an invalid file limit configuration.",
+        "fixHint": "Check the file count, size, or type limits."
+      },
+      "amount_uppercase_missing_lower_amount": {
+        "message": "Uppercase amount \"{{fieldName}}\" is not linked to a lowercase amount field.",
+        "fixHint": "Select the corresponding lowercase amount field."
+      },
+      "amount_uppercase_invalid_lower_amount": {
+        "message": "Uppercase amount \"{{fieldName}}\" links to an invalid lowercase amount field.",
+        "fixHint": "Select a valid lowercase amount field."
+      },
+      "select_data_missing_source": {
+        "message": "Select-data \"{{fieldName}}\" has no source table.",
+        "fixHint": "Select a source table."
+      },
+      "select_data_invalid_source": {
+        "message": "The source table of select-data \"{{fieldName}}\" is missing or unavailable.",
+        "fixHint": "Select a valid source table."
+      },
+      "related_data_missing_source": {
+        "message": "Related form \"{{fieldName}}\" has no source table.",
+        "fixHint": "Select a related table."
+      },
+      "related_data_invalid_source": {
+        "message": "The source table of related form \"{{fieldName}}\" is missing or unavailable.",
+        "fixHint": "Select a valid related table."
+      },
+      "search_form_missing_source": {
+        "message": "Search form \"{{fieldName}}\" has no source table.",
+        "fixHint": "Select a search table."
+      },
+      "search_form_invalid_source": {
+        "message": "The source table of search form \"{{fieldName}}\" is missing or unavailable.",
+        "fixHint": "Select a valid search table."
+      },
+      "enum_options_missing": {
+        "message": "Field \"{{fieldName}}\" has no options configured.",
+        "fixHint": "Add at least one option."
+      },
+      "enum_source_field_missing": {
+        "message": "The option source of field \"{{fieldName}}\" has no field selected.",
+        "fixHint": "Select the option source field."
+      },
+      "enum_source_field_invalid": {
+        "message": "The option source field of \"{{fieldName}}\" is missing or unavailable.",
+        "fixHint": "Select a valid option source field."
+      },
+      "auto_compute_missing_field": {
+        "message": "Auto-compute \"{{fieldName}}\" has no quick-compute field selected.",
+        "fixHint": "Select a quick-compute field."
+      },
+      "auto_compute_invalid_field": {
+        "message": "The quick-compute field of \"{{fieldName}}\" is missing or unavailable.",
+        "fixHint": "Select a valid quick-compute field."
+      },
+      "auto_compute_missing_formula": {
+        "message": "Auto-compute \"{{fieldName}}\" has an empty formula.",
+        "fixHint": "Add a formula, or switch the compute mode."
+      },
+      "FORM_WIDGET_SCHEMA_MISMATCH": {
+        "message": "Form \"{{tableName}}\" has a layout/field mismatch: {{referenceDisplay}}.",
+        "fixHint": "Re-save the form layout and check whether the field was deleted or only exists in the recycle bin."
+      },
+      "FORM_FIELD_UID_DUPLICATE": {
+        "message": "Form \"{{tableName}}\" has a duplicate field UID: {{duplicateUIDLabel}} ({{count}} occurrences).",
+        "fixHint": "Regenerate the UID or remove the duplicate."
+      },
+      "FORM_FIELD_LABEL_DUPLICATE": {
+        "message": "Form \"{{tableName}}\" has a duplicate field label: {{duplicateLabel}} ({{count}} occurrences).",
+        "fixHint": "Rename the duplicated fields so they can be distinguished."
+      },
+      "FORM_SUBMIT_RULE_EMPTY": {
+        "message": "The submit validation rule of form \"{{tableName}}\" has no conditions.",
+        "fixHint": "Add validation conditions, or remove the rule."
+      },
+      "FORM_LINKAGE_SOURCE_INVALID": {
+        "message": "Linkage rule (linkage fill control, {{ruleIDLabel}}) in form \"{{tableName}}\" references a missing linkage table.",
+        "fixHint": "Reselect the linkage table."
+      },
+      "FORM_LINKAGE_REFERENCE_NOT_FOUND": {
+        "message": "Linkage rule (linkage fill control, {{ruleIDLabel}}) in form \"{{tableName}}\" references a missing item: {{referenceDisplay}}",
+        "fixHint": "Reselect the field or remove the linkage fill control rule."
+      },
+      "FORM_LINKAGE_CIRCULAR": {
+        "message": "Linkage rule (linkage fill control, {{ruleIDLabel}}) in form \"{{tableName}}\" is circular.",
+        "fixHint": "Break the circular linkage chain."
+      },
+      "FORM_VISIBILITY_RULE_INVALID": {
+        "message": "Visibility rule (show/hide control, {{ruleIDLabel}}) in form \"{{tableName}}\" references a missing field or widget: {{referenceDisplay}}",
+        "fixHint": "Reselect the field or remove the show/hide control rule."
+      },
+      "FORM_NO_INPUT_FIELDS": {
+        "message": "Form \"{{tableName}}\" has no input fields.",
+        "fixHint": "Ignore this if the form is display-only; otherwise add fields."
+      },
+      "FORMULA_SYNTAX_ERROR": {
+        "message": "The {{formulaKindLabel}} of field \"{{fieldName}}\" has a syntax error: {{detail}}",
+        "fixHint": "Open the field formula editor and fix the syntax. Check parentheses, quotes and operators."
+      },
+      "FORMULA_REFERENCE_NOT_FOUND": {
+        "message": "The {{formulaKindLabel}} of field \"{{fieldName}}\" references a missing field: {{referenceName}}",
+        "fixHint": "Select the referenced field again, or restore the deleted field before using it in a formula."
+      },
+      "REFERENCE_IN_RECYCLE_BIN": {
+        "message": "The {{formulaKindLabel}} of field \"{{fieldName}}\" references a field in the recycle bin: {{referenceName}}",
+        "fixHint": "Restore the field from the recycle bin or change the formula to reference another field."
+      },
+      "FORMULA_SELF_REFERENCE": {
+        "message": "The {{formulaKindLabel}} of field \"{{fieldName}}\" references itself: {{referenceName}}",
+        "fixHint": "Remove the self reference so the formula can be calculated."
+      },
+      "FORMULA_CIRCULAR_REFERENCE": {
+        "message": "The {{formulaKindLabel}} of field \"{{fieldName}}\" has a circular dependency: {{cyclePath}}",
+        "fixHint": "Check the formula reference chain and remove at least one circular dependency."
+      },
+      "FORMULA_EMPTY": {
+        "message": "Field \"{{fieldName}}\" has the {{formulaKindLabel}} enabled, but the formula is empty.",
+        "fixHint": "Enter a formula, or disable formula calculation and use another default value."
+      },
+      "FORMULA_UNKNOWN_FUNCTION": {
+        "message": "The {{formulaKindLabel}} of field \"{{fieldName}}\" uses an unsupported function: {{functionName}}",
+        "fixHint": "Use a function supported by the formula editor, or check the function name for typos."
+      },
+      "UNKNOWN": {
+        "message": "Configuration inspection found an issue.",
+        "fixHint": "Check the corresponding configuration at the field path."
+      }
+    }
   },
   "organizeCache": {
     "loadFailed": "Failed to load organization data"

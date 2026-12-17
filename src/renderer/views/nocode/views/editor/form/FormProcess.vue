@@ -781,6 +781,27 @@ const applyAiFlowBranchSettingOptions = (
   });
 }
 
+const focusAiConfigInspectionFlowNode = async (
+  input: { nodeUID: string },
+): Promise<NocodeEditorAiFlowIssueLocateResult> => {
+  const nodeUID = String(input?.nodeUID || '').trim();
+  if (!nodeUID) {
+    return {
+      ok: false,
+      reason: 'target_not_found',
+      message: i18next.t('FormProcess.flowNodeNotFoundMaybeRegenerated'),
+    };
+  }
+  const focused = await flowEditorRef.value?.openNodeOptionsByUid?.(nodeUID);
+  return focused
+    ? { ok: true }
+    : {
+      ok: false,
+      reason: 'target_not_found',
+      message: i18next.t('FormProcess.flowNodeCannotLocate'),
+    };
+}
+
 const focusAiFlowIssue = async (
   issue: NocodeEditorAiFlowActionIssue,
 ): Promise<NocodeEditorAiFlowIssueLocateResult> => {
@@ -1606,11 +1627,23 @@ defineExpose({
   get processChanged() {
     return processChanged.value;
   },
+  get currentProcessVersion() {
+    return editingVersion.value;
+  },
   get currentFlowIssueState() {
     return currentFlowIssueState.value;
   },
   get runtimeFlowIssueVerdict() {
     return runtimeFlowIssueVerdict.value;
+  },
+  getAiConfigInspectionProcessSnapshot() {
+    if (!branch.value) {
+      return null;
+    }
+    return {
+      version: editingVersion.value,
+      flows: getCurrentDraftFlows(),
+    };
   },
   init,
   clear() {
@@ -1953,6 +1986,7 @@ defineExpose({
     return true;
   },
   focusAiFlowIssue,
+  focusAiConfigInspectionFlowNode,
 })
 
 onMounted(() => {

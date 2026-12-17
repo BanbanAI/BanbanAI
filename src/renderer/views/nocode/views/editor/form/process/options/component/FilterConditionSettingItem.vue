@@ -664,6 +664,7 @@ const getFieldOption = (fields: Field[]) => {
   if(!fields || !Array.isArray(fields)) return result
   for(const field of fields) {
     if(isSystemField(field)) continue
+    if(!field.meta?.extra?.widgetType) continue
     if(field.meta?.extra?.widgetType == 'widget.form.dateRangePicker') continue
     if(field.meta?.extra?.relatedTableUID) continue
 

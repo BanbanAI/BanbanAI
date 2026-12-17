@@ -347,7 +347,7 @@ export const isAiArtifactBlock = (value: unknown): value is AiAssistantArtifactB
 
   const rawBlock = value as Record<string, any>
   const kind = String(rawBlock.kind || '').trim()
-  return rawBlock.type === 'artifact' && ['nocode-app', 'app-plan', 'form-plan', 'content-plan', 'formula-plan', 'flow-scheme', 'flow-plan', 'blueprint'].includes(kind)
+  return rawBlock.type === 'artifact' && ['nocode-app', 'app-plan', 'form-plan', 'content-plan', 'formula-plan', 'flow-scheme', 'flow-plan', 'blueprint', 'config-inspection'].includes(kind)
 }
 
 export const resolveAiArtifactNocodeId = (block?: AiAssistantArtifactBlock | null) => (

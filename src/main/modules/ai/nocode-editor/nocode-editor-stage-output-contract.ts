@@ -1,4 +1,5 @@
 import { NOCODE_EDITOR_BLUEPRINT_SCOPE_EXTRA_FORMS } from '@common/utils/nocodeEditorBlueprintInput'
+import { isNocodeEditorConfigInspectionIntentMessage } from '@common/utils/nocodeEditorTaskContextRequest'
 import {
   FLOW_FIELD_VALUE_OPTION_DIAGNOSTIC_CODES,
   FLOW_FIELD_VALUE_OPTION_STOP_LOSS_MESSAGE,
@@ -104,6 +105,9 @@ const FLOW_CHANGE_ACTION_PATTERN = /(新建|创建|设计|规划|生成|搭建|�
  * “报销审批改为按金额分流”）曾被漏判，模型读完流程摘要即停轮，只输出正文而没有方案。
  */
 export const isExplicitNocodeEditorFlowPlanningIntent = (value: unknown) => {
+  if (isNocodeEditorConfigInspectionIntentMessage(value)) {
+    return false
+  }
   const normalized = String(value || '')
     .replace(/[，。！？、；：,.!?;:"'“”‘’（）()[\]{}\s]/g, '')
     .toLowerCase()

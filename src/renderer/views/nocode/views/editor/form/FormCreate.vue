@@ -91,16 +91,18 @@
 
 <script lang='ts' setup>
 import { Connection, Table, ProjectPreviewPlatform, FormOption, NocodeProcessAiDeferredConfigItem, ProcessVersionStatus, SettingTab } from '@common/types/project';
-import { ref, reactive, computed, inject, nextTick, watch, onBeforeUnmount } from 'vue';
+import { ref, reactive, computed, inject, nextTick, provide, watch, onBeforeUnmount } from 'vue';
 import { provideFormData, provideFormOption, provideFormTable } from './hooks';
 import { useMagicKeys, whenever } from '@vueuse/core';
 import { and, or } from '@vueuse/math';
 import { deepClone, isEmpty } from '@common/utils/object';
 import { unique } from '@common/utils/unique';
 import { ElMessage, ElLoading } from 'element-plus';
-import { HANDLE_SYNC_FORM_TABLE, NOCODE } from '@renderer/types';
+import { HANDLE_DELETE_TABLE, HANDLE_SYNC_FORM_TABLE, NOCODE } from '@renderer/types';
 import { AggregateTable, NocodeFormData } from '@common/types/nocode';
+import type { ConfigInspectionLiveSnapshot } from '@common/types/configInspection';
 import type { NocodeEditorFlowPatch } from '@common/utils/nocodeEditorFlowPatch';
+import { getProcessVersionKey } from '@common/utils/flow';
 import { provideRuntime } from '@renderer/utils';
 import { FormTableRuntime } from "@common/types/nocode";
 import { formDataManagerTipStore } from '@renderer/utils';
@@ -140,6 +142,14 @@ const nocode = inject(NOCODE);
 const handleSyncFormTable = inject(HANDLE_SYNC_FORM_TABLE) as ((formData: NocodeFormData, table: Table, save?: boolean, options?: { preserveAiDraftState?: boolean; beforeWrite?: () => void }) => Promise<NocodeFormData | undefined>) | undefined
 const aiDraftDirty = inject('nocode-editor-ai-draft-dirty', ref(false))
 const aiDraftPersistenceState = inject('nocode-editor-ai-draft-status', ref<NocodeEditorAiDraftPersistenceState | null>(null))
+const injectedHandleDeleteTable = inject(HANDLE_DELETE_TABLE) as ((table: Table, options?: { beforeWrite?: () => void }) => Promise<boolean>) | undefined
+const isBuildingInspectionSnapshot = ref(false)
+provide(HANDLE_DELETE_TABLE, async (targetTable: Table, options?: { beforeWrite?: () => void }) => {
+  if (isBuildingInspectionSnapshot.value) {
+    return true
+  }
+  return injectedHandleDeleteTable ? await injectedHandleDeleteTable(targetTable, options) : false
+})
 
 const props = withDefaults(defineProps<{
   save: (formData: NocodeFormData, table: Table, noMessage?: boolean) => Promise<boolean | void>,
@@ -643,6 +653,88 @@ const saveProcessForAiDraft = async (
     flowIssueState: result?.flowIssueState || null,
   };
 }
+const collectConfigInspectionTableUIDs = (
+  data: NocodeFormData | undefined,
+  rootTableUID: string,
+) => {
+  const childrenByParent = new Map<string, string[]>()
+  for (const item of data?.tables || []) {
+    const tableUID = String(item.uid || '').trim()
+    const parentTableUID = String(item.meta?.extra?.primaryTable?.[1] || '').trim()
+    if (!tableUID || !parentTableUID) continue
+    const children = childrenByParent.get(parentTableUID) || []
+    children.push(tableUID)
+    childrenByParent.set(parentTableUID, children)
+  }
+  const scopedTableUIDs = new Set<string>([rootTableUID])
+  const queue = [rootTableUID]
+  while (queue.length > 0) {
+    const tableUID = queue.shift()
+    if (!tableUID) continue
+    for (const childTableUID of childrenByParent.get(tableUID) || []) {
+      if (scopedTableUIDs.has(childTableUID)) continue
+      scopedTableUIDs.add(childTableUID)
+      queue.push(childTableUID)
+    }
+  }
+  return scopedTableUIDs
+}
+
+const getAiConfigInspectionSnapshot = async (): Promise<ConfigInspectionLiveSnapshot | null> => {
+  const currentTable = table.value
+  if (!currentTable || !formData.value) {
+    return null
+  }
+  if (!hasLocalChanges.value) {
+    return null
+  }
+  if (formDesignerRef.value?.formChanged) {
+    isBuildingInspectionSnapshot.value = true
+    try {
+      const draftFormData = await saveFormDraft()
+      if (draftFormData && handleSyncFormTable) {
+        await handleSyncFormTable(draftFormData, currentTable, false)
+      }
+    } catch (error) {
+      console.warn('[config-inspection] sync form structure failed, fallback to current memory state', error)
+    } finally {
+      isBuildingInspectionSnapshot.value = false
+    }
+  }
+  const nextFormData = formData.value
+  if (!nextFormData) {
+    return null
+  }
+  const formOptions = getOptions()
+  const scopedTableUIDs = collectConfigInspectionTableUIDs(nextFormData, currentTable.uid)
+  const liveFormOptions: Record<string, FormOption> = {}
+  for (const tableUID of scopedTableUIDs) {
+    const formOptionItem = formOptions?.[tableUID]
+    if (formOptionItem) {
+      liveFormOptions[tableUID] = deepClone(formOptionItem)
+    }
+  }
+  const shouldIncludeProcessDraft = Boolean(formProcessRef.value?.processChanged)
+  const processSnapshot = shouldIncludeProcessDraft
+    ? formProcessRef.value?.getAiConfigInspectionProcessSnapshot?.() || null
+    : null
+  const activeFormOption = liveFormOptions[currentTable.uid]
+  if (processSnapshot && activeFormOption) {
+    const process = activeFormOption.process || getDefaultFormOption().process
+    process.flowsByVersion = process.flowsByVersion || {}
+    process.flowsByVersion[getProcessVersionKey(processSnapshot.version)] = deepClone(processSnapshot.flows)
+    activeFormOption.process = process
+  }
+  return {
+    activeFormId: currentTable.uid,
+    activeFormName: currentTable.alias || '',
+    ...(processSnapshot?.version ? { processVersion: processSnapshot.version } : {}),
+    tables: deepClone(nextFormData.tables || []).filter(item => scopedTableUIDs.has(item.uid)),
+    formOptions: liveFormOptions,
+    capturedAt: Date.now(),
+  }
+}
+
 const save = async (noMessage = false, noLoading = false): Promise<FormSaveResult> => {
   if (!hasLocalChanges.value && !aiDraftDirty.value) {
     !noMessage && ElMessage.info(i18next.t('formCreate.noSave'))
@@ -1043,6 +1135,30 @@ const focusAiDraftIssue = async (
     };
 }
 
+const focusAiConfigInspectionIssue = async (input: { widgetId: string; optionPath?: string[] }) => {
+  if (!await ensureAiFormDesignTab()) {
+    return false;
+  }
+  return await formDesignerRef.value?.focusConfigInspectionIssue?.(input) ?? false;
+}
+
+const focusAiConfigInspectionFlowIssue = async (
+  input: { nodeUID: string },
+): Promise<NocodeEditorAiFlowIssueLocateResult> => {
+  if (!await ensureAiProcessTab()) {
+    return {
+      ok: false,
+      reason: 'tab_switch_blocked',
+      message: i18next.t('formCreate.switchProcessTabBlocked'),
+    };
+  }
+  return await formProcessRef.value?.focusAiConfigInspectionFlowNode?.(input) || {
+    ok: false,
+    reason: 'runtime_unavailable',
+    message: i18next.t('formCreate.processEditorNotReady'),
+  };
+}
+
 const focusAiFlowIssue = async (
   issue: NocodeEditorAiFlowActionIssue,
 ): Promise<NocodeEditorAiFlowIssueLocateResult> => {
@@ -1156,12 +1272,16 @@ defineExpose({
   refreshAiDraftPersistenceState,
   persistForNavigation,
   focusAiDraftIssue,
+  focusAiConfigInspectionIssue,
+  focusAiConfigInspectionFlowIssue,
   focusAiFlowIssue,
+  getAiConfigInspectionSnapshot,
   getAiEditorContext() {
     return {
       activeTab: activeTab.value,
       tableId: originTable.value?.uid || '',
       tableName: table.value?.alias || '',
+      processVersion: Number(formProcessRef.value?.currentProcessVersion) || undefined,
       dirty: {
         form: Boolean(formDesignerRef.value?.formChanged),
         process: Boolean(formProcessRef.value?.processChanged),

@@ -501,7 +501,7 @@
       </el-header>
       <el-main class="nocode-editor-main">
         <div class="nocode-main-layout">
-          <div class="nocode-ai-panel-wrap" :class="{ hidden: !editorAiVisible, 'is-interaction-locked': stageBlueprintApplying }">
+          <div class="nocode-ai-panel-wrap" :class="{ hidden: !editorAiVisible, 'is-interaction-locked': stageBlueprintApplying || stageConfigInspectionChecking }">
             <nocode-editor-ai-panel
               ref="editorAiPanelRef"
               class="nocode-editor-ai-sidebar"
@@ -530,6 +530,9 @@
               <button type="button" class="nocode-editor-lock-hint__refresh" @click="reloadPage">
                 {{ $t('NocodeEditor.editorInteractionLockedRefreshHint') }}
               </button>
+            </div>
+            <div v-else-if="stageConfigInspectionChecking" class="nocode-editor-lock-hint">
+              <div class="nocode-editor-lock-hint__text">{{ $t('NocodeEditor.configInspectionLockedTip') }}</div>
             </div>
             <vn-stack v-if="editorSelectionType === 'app'" key="app-stage-shell" class="nocode-stage-shell nocode-stage-stack" v-model="stageViewTab">
               <div class="nocode-stage-toolbar">
@@ -606,7 +609,7 @@
                     class="stage-tool stage-action"
                     v-if="showFormDesignToolbarActions"
                     :class="{ 'is-active': formFieldCatalogVisible }"
-                    :disabled="formDesignerBlueprintReadonly"
+                    :disabled="formDesignerInteractionReadonly"
                     @click="handleFormFieldCatalogClick"
                   >
                     <el-icon :size="16"><i-ep-document-add /></el-icon>
@@ -616,7 +619,7 @@
                     type="button"
                     class="stage-tool stage-action"
                     v-if="showFormDesignToolbarActions"
-                    :disabled="formDesignerBlueprintReadonly"
+                    :disabled="formDesignerInteractionReadonly"
                     @click="handleFormRecycleClick"
                   >
                     <el-icon :size="16"><i-ep-delete /></el-icon>
@@ -628,7 +631,7 @@
                   class="stage-tool stage-action"
                   v-if="showFormDesignToolbarActions"
                   :class="{ 'is-active': formPropertyPanelVisible }"
-                  :disabled="formDesignerBlueprintReadonly"
+                  :disabled="formDesignerInteractionReadonly"
                   @click="handleFormPropertyClick"
                 >
                   <el-icon :size="16"><i-ep-operation /></el-icon>
@@ -645,7 +648,7 @@
                   :ai-flow-issue-state="activeAiFlowIssueState"
                   :field-catalog-visible="formFieldCatalogVisible"
                   :property-panel-visible="formPropertyPanelVisible"
-                  :blueprint-applying-readonly="formDesignerBlueprintReadonly"
+                  :blueprint-applying-readonly="formDesignerInteractionReadonly"
                   @update:field-catalog-visible="formFieldCatalogVisible = $event"
                   @update:property-panel-visible="formPropertyPanelVisible = $event"
                   @exit-form-mode="handleExitFormMode"
@@ -689,7 +692,7 @@
         </div>
       </el-main>
     </el-container>
-    <div v-if="stageBlueprintApplying" class="nocode-editor-interaction-lock"></div>
+    <div v-if="stageBlueprintApplying || stageConfigInspectionChecking" class="nocode-editor-interaction-lock"></div>
     <el-tree
       v-show="false"
       ref="treeRef"
@@ -2002,6 +2005,7 @@ const defaultFormulaOverlay: {
   onConfirm: undefined,
 });
 const stageBlueprintApplying = ref(false);
+const stageConfigInspectionChecking = ref(false);
 const pendingStageBlueprints: Ref<NocodeEditorAiStageBlueprintDisplayItem[]> = ref([]);
 const pendingStageBlueprintHistory: Ref<NocodeEditorAiStageBlueprintDisplayItem[]> = ref([]);
 const stageFlowArtifactBlocks = ref<NocodeEditorAiArtifactBlock[]>([]);
@@ -2030,9 +2034,9 @@ const showFormDesignToolbarActions = computed(() => (
   editorSelectionType.value === 'form'
   && formShellTab.value === 'form-design'
 ));
-const formDesignerBlueprintReadonly = computed(() => (
+const formDesignerInteractionReadonly = computed(() => (
   editorSelectionType.value === 'form'
-  && stageBlueprintApplying.value
+  && (stageBlueprintApplying.value || stageConfigInspectionChecking.value)
 ));
 const showPreviewButton = computed(() => shouldShowPreviewButton(editorSelectionType.value));
 const showSaveButton = computed(() => shouldShowSaveButton(editorSelectionType.value));
@@ -2988,6 +2992,7 @@ const handleAiStageStateChange = (payload: {
   blueprintDraftPersistenceState?: NocodeEditorAiDraftPersistenceState | null
   blueprintApplying?: boolean
   blueprintActionLocked?: boolean
+  configInspectionChecking?: boolean
   blueprintLoading?: boolean
   blueprintLoadingMessage?: string
 }) => {
@@ -3007,6 +3012,18 @@ const handleAiStageStateChange = (payload: {
     (document.activeElement as HTMLElement | null)?.blur?.();
   }
   stageBlueprintApplying.value = blueprintApplying;
+  const configInspectionChecking = Boolean(payload?.configInspectionChecking);
+  if (configInspectionChecking && !stageConfigInspectionChecking.value) {
+    formPropertyPanelVisible.value = false;
+    formFieldCatalogVisible.value = false;
+    closeAppSwitcherDropdown();
+    headerCreateDropdownRef.value?.handleClose?.();
+    homePageSettingPopoverVisible.value = false;
+    settingVisible.value = false;
+    persistAndCloseDefaultFormulaOverlay();
+    (document.activeElement as HTMLElement | null)?.blur?.();
+  }
+  stageConfigInspectionChecking.value = configInspectionChecking;
   stageBlueprintLoading.value = Boolean(payload?.blueprintLoading);
   stageBlueprintLoadingMessage.value = String(payload?.blueprintLoadingMessage || '');
   if (Object.prototype.hasOwnProperty.call(payload, 'blueprintDraftPersistenceState')) {

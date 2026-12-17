@@ -65,6 +65,7 @@ export const FORM_DESIGNER_ACTIVE_ISSUE_HIGHLIGHT: InjectionKey<Ref<null | {
   widgetId: string
   optionPath?: string[]
   groupKey?: string
+  autoOpen?: boolean
   token: number
 }>> = Symbol();
 

@@ -35,12 +35,23 @@ import {
   AiToolExecutionContext,
 } from '../ai.types'
 import { AiClientToolBridgeService } from './client-tool-bridge.service'
+import { NocodeEditorConfigInspectionService } from './nocode-editor-config-inspection.service'
+import type {
+  ConfigInspectionLayer,
+  ConfigInspectionLiveSnapshot,
+  ConfigInspectionOptions,
+  ConfigInspectionOrigin,
+  ConfigInspectionScope,
+  ConfigInspectionSeverity,
+} from '@common/types/configInspection'
+import type { FormOption, Table } from '@common/types/project'
 import { AiNocodeEditorConversationService } from './nocode-editor-conversation.service'
 import { nocodeEditorToolDefinitions } from './nocode-editor-tool-definitions'
 import { AiNocodeEditorPromptService } from './nocode-editor-prompt.service'
 import { normalizeNocodeEditorAiMessageHistory } from '@common/utils/nocodeEditorAiMessageHistory'
 import { isNocodeEditorStructuredConfirmationReplyMessage } from '@common/utils/nocodeEditorTaskContextRequest'
 import { normalizeNocodeEditorArtifactBlocks } from '@common/utils/nocodeEditorArtifactBlocks'
+import { isNocodeEditorConfigInspectionIntentMessage } from '@common/utils/nocodeEditorTaskContextRequest'
 import {
   normalizeNocodeEditorFlowScheme,
   isNocodeEditorFlowSchemeReviewResultText,
@@ -480,6 +491,8 @@ const buildAvailablePostFormFlowFollowUpSystemMessage = (
 }
 
 const NOCODE_EDITOR_FLOW_NODE_EXAMPLE_TOOL_NAME = 'editor_get_flow_node_examples'
+const NOCODE_EDITOR_INSPECT_CONFIG_TOOL_NAME = 'editor_inspect_config'
+const MAX_INSPECT_CONFIG_CALLS_PER_BATCH = 4
 
 const FLOW_DIRECT_APPLY_KEYWORDS = [
   '直接应用',
@@ -763,6 +776,28 @@ const FORMULA_SETTING_PATHS = new Set([
   'compute-formula',
 ])
 
+const READ_ONLY_CONFIG_INSPECTION_BLOCKED_TOOL_NAMES = new Set<string>([
+  'editor_create_form',
+  'editor_stage_app_plan',
+  'editor_stage_single_form_plan',
+  'editor_stage_content_plan',
+  'editor_stage_formula_plan',
+  'editor_patch_flow',
+  'editor_plan_flow_scheme',
+  'editor_stage_flow_blueprint',
+  'editor_apply_staged_flow',
+  'editor_stage_app_blueprint',
+  'editor_apply_staged_app_blueprint',
+  'editor_clear_staged_app_blueprint',
+  'editor_add_fields',
+  'editor_delete_field',
+  'editor_replace_field',
+  'editor_bind_field_source',
+  'editor_set_field_formulas',
+  'editor_set_field_options',
+  'editor_set_enum_options',
+])
+
 const isFormulaFieldToolName = (value: unknown) => (
   FORMULA_FIELD_TOOL_NAMES.has(String(value || '').trim())
 )
@@ -898,6 +933,7 @@ export class AiNocodeEditorChatService {
     private readonly agentLogService: AiAgentLogService,
     private readonly openAiService: AiOpenAiService,
     private readonly clientToolBridge: AiClientToolBridgeService,
+    private readonly configInspectionService: NocodeEditorConfigInspectionService,
     private readonly attachmentService?: AiAttachmentService,
   ) {
   }
@@ -944,6 +980,9 @@ export class AiNocodeEditorChatService {
         ...options.request,
         scene: 'nocode-editor',
       }
+      const liveConfigInspectionSnapshot = this.normalizeConfigInspectionLiveSnapshot(
+        requestWithScene.configInspectionSnapshot,
+      )
       const hasUserFacingContent = Object.prototype.hasOwnProperty.call(
         requestWithScene.metadata || {},
         'userFacingContent',
@@ -1198,17 +1237,24 @@ export class AiNocodeEditorChatService {
           historicalAttachmentReferences,
         )
         : []
+      const isReadOnlyConfigInspectionRequest = isNocodeEditorConfigInspectionIntentMessage(
+        userFacingMessageContent,
+      )
       const actionDefinitions = requestWithScene.metadata?.disableNocodeEditorTools === true
         ? []
         : withAiReadAttachmentTool(
           nocodeEditorToolDefinitions,
           accessibleHistoricalAttachments.length > 0,
-        )
+        ).filter(action => (
+          !isReadOnlyConfigInspectionRequest
+          || !READ_ONLY_CONFIG_INSPECTION_BLOCKED_TOOL_NAMES.has(String(action.name || '').trim())
+        ))
       // 宿主没有暂存方案时，preflight 的“直接出蓝图”指令只会把模型推回同一个阻塞，
       // 以渲染端上报的 hasStagedFlowScheme 为准，直接放弃恢复。
       // 缺省按 true 处理：旧渲染端不传该字段时保持现有行为。
       const hasStagedFlowScheme = requestWithScene.scenePayload?.hasStagedFlowScheme !== false
       const restoredFlowBlueprintPreflightState = actionDefinitions.length && hasStagedFlowScheme
+        && !isReadOnlyConfigInspectionRequest
         ? restoreFlowBlueprintPreflightStateFromHistory({
           messages: chronologicalHistory,
           userMessage: [userFacingMessageContent, providerPromptMessageContent]
@@ -1224,9 +1270,11 @@ export class AiNocodeEditorChatService {
         actions: actionDefinitions,
       })
       const context = this.buildContextSnapshot(options, requestWithEffectiveFlowSummary, actionDefinitions)
-      const pendingFlowIntent = normalizeNocodeEditorPendingFlowIntent(
-        (effectiveLatestTaskSummary as UnknownRecord | null)?.pendingFlowIntent,
-      )
+      const pendingFlowIntent = isReadOnlyConfigInspectionRequest
+        ? null
+        : normalizeNocodeEditorPendingFlowIntent(
+          (effectiveLatestTaskSummary as UnknownRecord | null)?.pendingFlowIntent,
+        )
       // 当前轮阶段的判定以本轮请求的作用域为准，持久任务摘要只在请求没有给出作用域时兜底；
       // 否则旧任务会把新请求压回旧 scope，阶段输出契约不会启用。
       const requestPlanningScope = resolveNocodeEditorPlanningScope(
@@ -1343,6 +1391,7 @@ export class AiNocodeEditorChatService {
       const emittedRoundNarrations: string[] = []
       let toolIntentRetryCount = 0
       let formulaToolIntentRetryCount = 0
+      let configInspectionToolRetryCount = 0
       let flowSchemeTextSalvageCount = 0
       const formulaStageGate = { ready: false }
       const attachmentReadBudget: AiAttachmentReadBudget = { totalTextLength: 0 }
@@ -2340,12 +2389,38 @@ export class AiNocodeEditorChatService {
             .map(message => String(message?.content || '').trim())
             .filter(Boolean)
             .join('\n')
-          if (hasRetryRoundAvailable && shouldRetryMissingFormulaToolCall({
-            userMessage: latestUserMessageContent,
-            assistantText: [recentFormulaContextText, roundVisibleText].filter(Boolean).join('\n'),
-            actionResults,
-            retryCount: formulaToolIntentRetryCount,
-          })) {
+          if (
+            hasRetryRoundAvailable
+            && configInspectionToolRetryCount < 1
+            && isNocodeEditorConfigInspectionIntentMessage(latestUserMessageContent)
+            && !actionResults.some(result => result.name === NOCODE_EDITOR_INSPECT_CONFIG_TOOL_NAME)
+          ) {
+            configInspectionToolRetryCount += 1
+            turnMessages.push({
+              role: AiMessageRole.SYSTEM,
+              content: [
+                '用户本轮明确要求检查配置，但这一轮还没有调用 editor_inspect_config。',
+                '表单或流程版本可能在两轮之间已经切换，上一轮巡检结果不能复用；必须重新调用 editor_inspect_config 检查当前打开的表单。',
+                '不要基于上一轮结果作答。',
+              ].join('\n'),
+              metadata: {
+                round: round + 1,
+                scene: 'nocode-editor',
+                configInspectionToolRetry: true,
+              },
+            })
+            continue
+          }
+          if (
+            hasRetryRoundAvailable
+            && !isNocodeEditorConfigInspectionIntentMessage(latestUserMessageContent)
+            && shouldRetryMissingFormulaToolCall({
+              userMessage: latestUserMessageContent,
+              assistantText: [recentFormulaContextText, roundVisibleText].filter(Boolean).join('\n'),
+              actionResults,
+              retryCount: formulaToolIntentRetryCount,
+            })
+          ) {
             formulaToolIntentRetryCount += 1
             turnMessages.push({
               role: AiMessageRole.SYSTEM,
@@ -2423,6 +2498,7 @@ export class AiNocodeEditorChatService {
           inTurnFlowSchemeRevision,
           flowBlueprintPreflightState,
           inTurnBlueprintScopeRecovery,
+          liveConfigInspectionSnapshot,
         )
         const roundResults = roundExecution.results
         const shouldRestartFlowSchemeReviewAfterPreflight = Boolean(
@@ -2969,7 +3045,7 @@ export class AiNocodeEditorChatService {
       const toolResultAssistantBlocks = flowSchemeFallbackBlocks.length
         ? flowSchemeFallbackBlocks
         : visibleToolResultSummaryMessageCount > 0
-          ? []
+          ? this.collectHiddenTimelineToolResultBlocks(actionResults)
           : this.collectAssistantBlocks(actionResults)
       const assistantBlocks = (
         finishReason === 'tool_intent_lost_after_invalid_tool_call'
@@ -3409,6 +3485,7 @@ export class AiNocodeEditorChatService {
       scopeErrorSeen: boolean
       plannedForms: Array<{ formKey?: string; tableName?: string }>
     } | null,
+    liveConfigInspectionSnapshot?: ConfigInspectionLiveSnapshot | null,
   ) {
     const results: AiActionResult[] = []
     const streamEmittedCallIds = new Set<string>()
@@ -3426,6 +3503,9 @@ export class AiNocodeEditorChatService {
     const latestUserMetadata = isRecord(latestUserMessage?.metadata)
       ? latestUserMessage.metadata
       : {}
+    const isReadOnlyConfigInspectionTurn = isNocodeEditorConfigInspectionIntentMessage(
+      latestUserMessage?.content,
+    )
     const latestRequestMetadata = isRecord(latestUserMetadata.requestMetadata)
       ? latestUserMetadata.requestMetadata
       : latestUserMetadata
@@ -3441,6 +3521,7 @@ export class AiNocodeEditorChatService {
     let formulaStageAccepted = false
     let formulaStageOpenedThisBatch = false
     let formulaExecutorConsumedThisBatch = false
+    let inspectConfigCallCount = 0
     for (const call of calls || []) {
       const toolName = String(call.name || '').trim()
       if (toolName === AI_READ_ATTACHMENT_TOOL_NAME) {
@@ -3499,21 +3580,29 @@ export class AiNocodeEditorChatService {
         scopeErrorSeen: inTurnBlueprintScopeRecovery?.scopeErrorSeen === true,
         plannedForms: inTurnBlueprintScopeRecovery?.plannedForms,
       })
-      if (blueprintScopeRecoveryGuard.blocked) {
+      const blockedByReadOnlyConfigInspection = isReadOnlyConfigInspectionTurn
+        && READ_ONLY_CONFIG_INSPECTION_BLOCKED_TOOL_NAMES.has(toolName)
+      if (blockedByReadOnlyConfigInspection || blueprintScopeRecoveryGuard.blocked) {
         const blockedResult = this.attachActionResultRound([{
           callId: call.id,
           name: call.name,
           kind: call.kind,
           ok: false,
-          error: blueprintScopeRecoveryGuard.message,
+          error: blockedByReadOnlyConfigInspection
+            ? global.i18next.t('configInspection.readOnlyBlocked')
+            : blueprintScopeRecoveryGuard.message,
           metadata: {
             executor: 'server-guard',
             scene: 'nocode-editor',
             round,
             input: call.input,
-            guardCode: 'blueprint_scope_recovery_guard',
-            requiredToolName: blueprintScopeRecoveryGuard.expectedToolName,
-            blockedByBlueprintScopeRecovery: true,
+            ...(blockedByReadOnlyConfigInspection
+              ? { blockedByReadOnlyConfigInspection: true }
+              : {
+                guardCode: 'blueprint_scope_recovery_guard',
+                requiredToolName: blueprintScopeRecoveryGuard.expectedToolName,
+                blockedByBlueprintScopeRecovery: true,
+              }),
             suppressPersistedSummary: true,
             suppressSummaryContent: true,
             suppressStreamBlocks: true,
@@ -3829,10 +3918,48 @@ export class AiNocodeEditorChatService {
         continue
       }
 
-      // 这里单独拦截 editor_get_flow_node_examples。
-      // 这个工具的数据完全在 main 侧，本质上只是把后端维护的节点示例喂给模型，
-      // 不需要也不应该再走 client bridge。
-      if (String(call.name || '').trim() === NOCODE_EDITOR_FLOW_NODE_EXAMPLE_TOOL_NAME) {
+      const mainToolName = String(call.name || '').trim()
+      const isInspectConfigCall = mainToolName === NOCODE_EDITOR_INSPECT_CONFIG_TOOL_NAME
+      if (
+        mainToolName === NOCODE_EDITOR_FLOW_NODE_EXAMPLE_TOOL_NAME
+        || isInspectConfigCall
+      ) {
+        if (isInspectConfigCall) {
+          inspectConfigCallCount += 1
+          if (inspectConfigCallCount > MAX_INSPECT_CONFIG_CALLS_PER_BATCH) {
+            const blockedResult = this.attachActionResultRound([{
+              callId: call.id,
+              name: call.name,
+              kind: call.kind,
+              ok: false,
+              error: global.i18next.t('configInspection.callBudgetExhausted'),
+              metadata: {
+                executor: 'server-guard',
+                scene: 'nocode-editor',
+                round,
+                input: call.input,
+                inspectConfigCallBudgetExhausted: true,
+                suppressPersistedSummary: true,
+                suppressSummaryContent: true,
+                suppressStreamBlocks: true,
+              },
+            }], round)[0]
+            results.push(blockedResult)
+            remainingAssistantText = await this.finalizeEarlyToolResult({
+              call,
+              result: blockedResult,
+              conversation,
+              traceId,
+              round,
+              turnMessages,
+              emit,
+              remainingAssistantText,
+            })
+            streamEmittedCallIds.add(blockedResult.callId)
+            continue
+          }
+        }
+
         const callMetadata = isRecord((call as any).metadata) ? (call as any).metadata : {}
         const flowBlueprintPreflightPhase = (
           (flowBlueprintPreflightActive
@@ -3898,7 +4025,16 @@ export class AiNocodeEditorChatService {
           summaryReplacementNoticeVisible: shouldShowSummaryReplacementNotice,
         })
         // 直接在 main 侧执行这个工具，不再等待 client 返回。
-        const toolResult = this.executeMainFlowNodeExamplesToolCall(call)
+        const toolResult = isInspectConfigCall
+          ? await this.executeMainInspectConfigToolCall(call, conversation, {
+            activeFormId: String(liveConfigInspectionSnapshot?.activeFormId || latestScenePayload?.activeFormId || '').trim(),
+            activeFormName: String(liveConfigInspectionSnapshot?.activeFormName || latestScenePayload?.activeFormName || '').trim(),
+            processVersion: Number(liveConfigInspectionSnapshot?.processVersion)
+              || Number(latestScenePayload?.processVersion)
+              || undefined,
+            liveSnapshot: liveConfigInspectionSnapshot,
+          })
+          : this.executeMainFlowNodeExamplesToolCall(call)
         // 把 main 侧返回结果包装成统一的 AiActionResult，
         // 这样下面的摘要生成、持久化、provider 上下文注入都可以复用原有链路。
         const result: AiActionResult = {
@@ -5872,6 +6008,15 @@ export class AiNocodeEditorChatService {
     return normalizeNocodeEditorArtifactBlocks(blocks)
   }
 
+  private collectHiddenTimelineToolResultBlocks(results: AiActionResult[]) {
+    return this.collectAssistantBlocks(
+      (results || []).filter(result => (
+        !result?.metadata?.suppressStreamBlocks
+        && isNocodeEditorHiddenTimelineTool(result?.name)
+      )),
+    )
+  }
+
   private collectLatestFlowSchemeFallbackBlocks(results: AiActionResult[]) {
     const latest = [...results].reverse().find(result => (
       result?.ok && String(result?.name || '').trim() === 'editor_plan_flow_scheme'
@@ -5971,6 +6116,125 @@ export class AiNocodeEditorChatService {
       || request.modelId !== undefined
       || request.model !== undefined
       || request.modelSelectionSource !== undefined
+  }
+
+  private async executeMainInspectConfigToolCall(
+    call: AiActionCall,
+    conversation: Pick<AiNocodeEditorConversationEntity, 'nocodeId'>,
+    activeForm: {
+      activeFormId?: string
+      activeFormName?: string
+      processVersion?: number
+      liveSnapshot?: ConfigInspectionLiveSnapshot | null
+    } = {},
+  ) {
+    const startedAt = Date.now()
+    try {
+      const nocodeId = String(conversation?.nocodeId || '').trim()
+      if (!nocodeId) {
+        return {
+          ok: false,
+          error: global.i18next.t('configInspection.configNotSaved'),
+          metadata: { servedBy: 'main' },
+        }
+      }
+
+      const input = isRecord(call.input) ? call.input : {}
+      const output = await this.withTimeout(
+        this.configInspectionService.inspect(
+          nocodeId,
+          this.normalizeConfigInspectionOptions(input, activeForm),
+          activeForm.liveSnapshot || null,
+        ),
+        20000,
+        global.i18next.t('configInspection.timeout'),
+      )
+      return {
+        ok: true,
+        output,
+        metadata: {
+          servedBy: 'main',
+          durationMs: Date.now() - startedAt,
+          input,
+        },
+      }
+    } catch (error) {
+      return {
+        ok: false,
+        error: toErrorMessage(error) || global.i18next.t('configInspection.inspectFailed'),
+        metadata: {
+          servedBy: 'main',
+          durationMs: Date.now() - startedAt,
+        },
+      }
+    }
+  }
+
+  private normalizeConfigInspectionLiveSnapshot(value: unknown): ConfigInspectionLiveSnapshot | null {
+    if (!isRecord(value)) return null
+    const activeFormId = String(value.activeFormId || '').trim()
+    const tables = Array.isArray(value.tables)
+      ? value.tables.filter(isRecord) as unknown as Table[]
+      : []
+    const formOptions = isRecord(value.formOptions)
+      ? value.formOptions as Record<string, FormOption>
+      : {}
+    if (!activeFormId || !tables.length) return null
+    const activeFormName = String(value.activeFormName || '').trim()
+    const processVersion = Number(value.processVersion)
+    return {
+      activeFormId,
+      ...(activeFormName ? { activeFormName } : {}),
+      ...(Number.isInteger(processVersion) && processVersion > 0 ? { processVersion } : {}),
+      tables,
+      formOptions,
+      capturedAt: Number(value.capturedAt) || Date.now(),
+    }
+  }
+
+  private normalizeConfigInspectionOptions(
+    input: Record<string, unknown>,
+    activeForm: { activeFormId?: string; activeFormName?: string; processVersion?: number } = {},
+  ): ConfigInspectionOptions {
+    const severity = String(input.severity || '').trim() as ConfigInspectionSeverity
+    const layer = String(input.layer || '').trim() as ConfigInspectionLayer
+    const origin = String(input.origin || '').trim() as ConfigInspectionOrigin
+    const tableUID = String(input.tableUID || '').trim()
+    const limit = Number(input.limit)
+    const offset = Number(input.offset)
+    const activeFormId = String(activeForm.activeFormId || '').trim()
+    const activeFormName = String(activeForm.activeFormName || '').trim()
+    const processVersion = Number(activeForm.processVersion)
+    const scope: ConfigInspectionScope = 'current-form'
+
+    return {
+      scope,
+      ...(activeFormId ? { activeFormId } : {}),
+      ...(activeFormName ? { activeFormName } : {}),
+      ...(Number.isInteger(processVersion) && processVersion > 0 ? { processVersion } : {}),
+      ...(tableUID ? { tableUID } : {}),
+      ...(['error', 'warning'].includes(severity) ? { severity } : {}),
+      ...(['field', 'form', 'flow'].includes(layer) ? { layer } : {}),
+      ...(['draft', 'release'].includes(origin) ? { origin } : {}),
+      includeRelease: input.includeRelease !== false,
+      ...(Number.isFinite(limit) ? { limit: Math.min(50, Math.max(1, Math.trunc(limit))) } : {}),
+      ...(Number.isFinite(offset) ? { offset: Math.max(0, Math.trunc(offset)) } : {}),
+    }
+  }
+
+  private async withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(message)), timeoutMs)
+    })
+
+    try {
+      return await Promise.race([promise, timeout])
+    } finally {
+      if (timer) {
+        clearTimeout(timer)
+      }
+    }
   }
 
   // 这个方法专门负责在 main 侧执行 editor_get_flow_node_examples。

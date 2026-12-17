@@ -269,6 +269,17 @@
             </div>
           </template>
           <template
+            v-for="block in getRenderableConfigInspectionBlocks(message)"
+            :key="`${message.id}-config-inspection-${block.generatedAt || block.stagedAt || 0}`"
+          >
+            <div class="artifact-message">
+              <nocode-editor-ai-config-inspection-card
+                :block="block"
+                @locate="handleLocateConfigInspectionIssue"
+              />
+            </div>
+          </template>
+          <template
             v-for="draftIssueList in getRenderableDraftIssueActionLists(message)"
             :key="`${message.id}-draft-issue-action-list-${draftIssueList.updatedAt || 0}`"
           >
@@ -516,12 +527,14 @@
 
 <script setup lang="ts">
 import type {
+  AiAssistantConfigInspectionIssue,
   AiAssistantFormulaResultItem,
   AiAssistantFormulaTargetResultItem,
   AiAssistantFlowPatchResultBlock,
   AiAssistantMarkdownBlock,
   AiAssistantMessageBlock,
 } from '@common/types/ai'
+import type { ConfigInspectionLiveSnapshot } from '@common/types/configInspection'
 import type {
   AiAttachment,
   AiAttachmentIntentHint,
@@ -646,7 +659,9 @@ import {
   isNocodeEditorAppCreationIntent,
 } from '@common/utils/nocodeEditorPlanningScope'
 import {
+  isNocodeEditorConfigInspectionIntentMessage,
   isNocodeEditorConfirmationContinueReplyMessage,
+  limitNocodeEditorTaskContextForModel,
   shouldResolveNocodeEditorTaskContextForMessage,
 } from '@common/utils/nocodeEditorTaskContextRequest'
 import {
@@ -795,6 +810,7 @@ import NocodeEditorAiConfirmationDrawer from './components/NocodeEditorAiConfirm
 import NocodeEditorAiDraftIssueActionList from './components/NocodeEditorAiDraftIssueActionList.vue'
 import NocodeEditorAiFlowIssueActionList from './components/NocodeEditorAiFlowIssueActionList.vue'
 import NocodeEditorAiFlowPatchResultCard from './components/NocodeEditorAiFlowPatchResultCard.vue'
+import NocodeEditorAiConfigInspectionCard from './components/NocodeEditorAiConfigInspectionCard.vue'
 import NocodeEditorAiExcelAttachmentCard from './components/NocodeEditorAiExcelAttachmentCard.vue'
 import {
   resolveConfirmationStatusTagText,
@@ -1192,6 +1208,7 @@ const emit = defineEmits<{
     blueprintRevision: number
     blueprintApplying?: boolean
     blueprintActionLocked?: boolean
+    configInspectionChecking?: boolean
     blueprintLoading?: boolean
     blueprintLoadingMessage?: string
   }): void
@@ -1458,6 +1475,7 @@ const flowBlueprintAutoContinueCandidateKey = ref('')
 const currentRespondingAssistantId = ref('')
 const continuingGenerationFromErrorTraceId = ref('')
 const compactingContextFromErrorTraceId = ref('')
+const activeSubmitUserContent = ref('')
 
 const isStagedBlueprintItem = (
   item?: NocodeEditorAiStageBlueprintDisplayItem | null,
@@ -1597,6 +1615,10 @@ const previewInlineConfirmationNoteQuestionIds = computed(() => (
     : []
 ))
 const isConfirmationSubmitting = computed(() => isResponding.value || isPreparingSubmit.value)
+const isConfigInspectionChecking = computed(() => (
+  (isPreparingSubmit.value || isResponding.value)
+  && isNocodeEditorConfigInspectionIntentMessage(activeSubmitUserContent.value)
+))
 const builderHomeInitialPromptThreadIds = new Set<string>()
 const draftIssueCompletionSyncPersistenceKeys = new Set<string>()
 const pendingDraftIssueCompletionSyncSignatures = new Set<string>()
@@ -2103,6 +2125,7 @@ const emitStagedStateChange = () => {
     blueprintRevision: Number(stagedBlueprint.value.revision || 0),
     blueprintApplying: isApplyingBlueprint.value || isApplyingFlow.value,
     blueprintActionLocked: isPreparingSubmit.value || isResponding.value,
+    configInspectionChecking: isConfigInspectionChecking.value,
     blueprintLoading: stageLoadingState.value.blueprintLoading,
     blueprintLoadingMessage: stageLoadingState.value.blueprintMessage,
   })
@@ -4839,6 +4862,7 @@ const getRenderableArtifactDisplayItems = (message: NocodeEditorAiMessage) => {
   let confirmationIndex = 0
   return getAllArtifactBlocks(message)
     .filter(block => !shouldHideMessageArtifactBlock(message, block))
+    .filter(block => block.kind !== 'config-inspection')
     .map(block => ({
       sourceBlock: block,
       state: getPlanningArtifactDisplayStateForMessage(message, block),
@@ -4856,6 +4880,13 @@ const getRenderableArtifactDisplayItems = (message: NocodeEditorAiMessage) => {
       }
     })
 }
+
+const getRenderableConfigInspectionBlocks = (message: NocodeEditorAiMessage) => (
+  isCurrentRespondingAssistantMessage(message)
+    ? []
+    : getRenderableArtifactBlocks(message)
+      .filter(block => block.kind === 'config-inspection')
+)
 
 const getRenderableConfirmationBlocks = (message: NocodeEditorAiMessage) => {
   return getAllArtifactBlocks(message)
@@ -7032,12 +7063,15 @@ const handleContinueGenerationFromError = async (message: NocodeEditorAiMessage)
     retryOfTraceId,
     errorKind: resolvedError.metadata.errorKind,
   })
+  const retryUserMessages = resolveUserMessageHistoryForCurrentTurn(retryOfTraceId)
+  const retryUserMessage = retryUserMessages[retryUserMessages.length - 1] || ''
   continuingGenerationFromErrorTraceId.value = retryOfTraceId
   try {
     await submitMessage(recoveryRequest.providerPromptContent, {
       visibleUserContent: recoveryRequest.userFacingContent,
       visibleUserMetadata: recoveryRequest.requestMetadata,
       requestMetadata: recoveryRequest.requestMetadata,
+      skipEditorTaskContext: isNocodeEditorConfigInspectionIntentMessage(retryUserMessage),
     })
   } finally {
     if (continuingGenerationFromErrorTraceId.value === retryOfTraceId) {
@@ -10520,6 +10554,81 @@ const restoreStagedStateFromMessages = async (messageList: NocodeEditorAiMessage
   await refreshStagedState()
 }
 
+const mergeHiddenConfigInspectionBlocksIntoHistory = (
+  rawMessages: NocodeEditorAiMessage[],
+  visibleMessages: NocodeEditorAiMessage[],
+) => {
+  const hiddenBlocksByTrace = new Map<string, NocodeEditorAiArtifactBlock[]>()
+  for (const message of rawMessages) {
+    if (message.role !== NocodeEditorAiMessageRole.ASSISTANT) {
+      continue
+    }
+    if (!isAiTimelineHiddenMessage(message.metadata || null)) {
+      continue
+    }
+    const traceId = normalizeTraceId(message.traceId || message.metadata?.traceId)
+    if (!traceId) {
+      continue
+    }
+    const hiddenBlocks = getMessageBlocks(message)
+      .filter((block): block is NocodeEditorAiArtifactBlock => (
+        block.type === 'artifact' && block.kind === 'config-inspection'
+      ))
+    if (!hiddenBlocks.length) {
+      continue
+    }
+    hiddenBlocksByTrace.set(traceId, [
+      ...(hiddenBlocksByTrace.get(traceId) || []),
+      ...hiddenBlocks,
+    ])
+  }
+  if (!hiddenBlocksByTrace.size) {
+    return visibleMessages
+  }
+
+  const targetByTrace = new Map<string, NocodeEditorAiMessage>()
+  for (const message of visibleMessages) {
+    const traceId = normalizeTraceId(message.traceId || message.metadata?.traceId)
+    if (!traceId || !hiddenBlocksByTrace.has(traceId)) {
+      continue
+    }
+    if (message.role === NocodeEditorAiMessageRole.ASSISTANT) {
+      if (!message.metadata?.persistedError) {
+        targetByTrace.set(traceId, message)
+      }
+    } else if (message.role === NocodeEditorAiMessageRole.USER && !targetByTrace.has(traceId)) {
+      targetByTrace.set(traceId, message)
+    }
+  }
+  if (!targetByTrace.size) {
+    return visibleMessages
+  }
+
+  return visibleMessages.map((message) => {
+    const traceId = normalizeTraceId(message.traceId || message.metadata?.traceId)
+    if (!traceId || targetByTrace.get(traceId) !== message) {
+      return message
+    }
+    const hiddenBlocks = hiddenBlocksByTrace.get(traceId) || []
+    const nextBlocks = [...getMessageBlocks(message)]
+    for (const hiddenBlock of hiddenBlocks) {
+      const index = findNocodeEditorArtifactBlockMergeIndex(nextBlocks, hiddenBlock)
+      if (index === -1) {
+        nextBlocks.push(hiddenBlock)
+      } else {
+        nextBlocks[index] = mergeNocodeEditorArtifactBlocks(nextBlocks[index], hiddenBlock) || hiddenBlock
+      }
+    }
+    return {
+      ...message,
+      metadata: markRaw({
+        ...(message.metadata || {}),
+        blocks: normalizeMessageBlocks(nextBlocks),
+      }),
+    }
+  })
+}
+
 const loadConversationMessages = async (
   explicitConversationId?: string,
   options?: {
@@ -10621,11 +10730,12 @@ const loadConversationMessages = async (
         authoritativeAssistantMessageId: options.authoritativeAssistantMessageId,
       })
       : nextMessages
-    messages.value = mergedMessages
-    applyLatestFlowSchemeFactStopLossQuestions(mergedMessages)
-    localPendingFlowIntent.value = findLatestPendingFlowIntentFromMessages(mergedMessages)
+    const restoredMessages = mergeHiddenConfigInspectionBlocksIntoHistory(rawMessages, mergedMessages)
+    messages.value = restoredMessages
+    applyLatestFlowSchemeFactStopLossQuestions(restoredMessages)
+    localPendingFlowIntent.value = findLatestPendingFlowIntentFromMessages(restoredMessages)
     activeExcelAnalysisContext.value = resolveLatestAiExcelAnalysisContext(
-      mergedMessages.map(item => item.metadata || null),
+      restoredMessages.map(item => item.metadata || null),
     )
     await restoreStagedStateFromMessages(sortedMessages)
     await scrollToBottom()
@@ -12026,6 +12136,7 @@ watch([
   isApplyingBlueprint,
   isPreparingSubmit,
   isResponding,
+  activeSubmitUserContent,
   pendingBlueprintsForStage,
   pendingBlueprintHistory,
   planningDisplayVersionByContextKey,
@@ -13112,6 +13223,17 @@ const handleLocateDraftIssue = async (issue: NocodeEditorAiDraftActionIssue) => 
   }
 }
 
+const handleLocateConfigInspectionIssue = async (issue: AiAssistantConfigInspectionIssue) => {
+  try {
+    const result = await props.runtime.locateConfigInspectionIssue(issue)
+    if (!result.ok) {
+      ElMessage.warning(result.message || i18next.t('nocodeEditorAiConfigInspectionCard.locateFieldNotFound'))
+    }
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : String(error))
+  }
+}
+
 const handleLocateFlowIssue = async (issue: NocodeEditorAiFlowActionIssue) => {
   try {
     const result = await props.runtime.locateFlowIssue(issue)
@@ -14150,6 +14272,7 @@ const submitMessage = async (
     modelSelection?: AiThreadModelSelection | null
     importedHandoffContext?: NocodeEditorAiImportedHandoffContext
     editedFromMessageId?: string
+    skipEditorTaskContext?: boolean
     onUserMessageAccepted?: () => void
     onAssistantCompleted?: (assistantMessage: NocodeEditorAiMessage) => void | Promise<void>
   },
@@ -14168,6 +14291,7 @@ const submitMessage = async (
   if (isPreparingSubmit.value || isResponding.value) {
     return 'not_started' as SubmitMessageResult
   }
+  activeSubmitUserContent.value = visibleUserContent
 
   const preparationGeneration = submitPreparationGeneration.value + 1
   submitPreparationGeneration.value = preparationGeneration
@@ -14253,20 +14377,44 @@ const submitMessage = async (
       return 'failed' as SubmitMessageResult
     }
   }
-  const settingTargetContext = settingContextHost?.getCurrentSettingTargetContext?.() || null
-  const settingContext = settingContextHost?.getCurrentSettingContext?.() || null
-  const shouldResolveTaskContext = shouldResolveNocodeEditorTaskContextForMessage({
-    userMessage: visibleUserContent,
-    editorMode: hostContext?.mode,
-    activeFormId: hostContext?.activeFormId,
-    hasSettingContext: Boolean(settingContext),
-    hasSettingTargetContext: Boolean(settingTargetContext),
-  })
+  const isConfigInspectionIntent = isNocodeEditorConfigInspectionIntentMessage(visibleUserContent)
+  let configInspectionSnapshot: ConfigInspectionLiveSnapshot | null = null
+  if (isConfigInspectionIntent) {
+    try {
+      configInspectionSnapshot = await Promise.resolve(props.runtime.getConfigInspectionSnapshot?.() || null)
+    } catch (error) {
+      console.warn('Resolve config inspection snapshot failed:', error)
+    }
+    if (!isActiveSubmitPreparation(preparationGeneration)) {
+      if (submitPreparationGeneration.value === preparationGeneration) {
+        invalidatePendingSubmitPreparation()
+      }
+      return 'not_started' as SubmitMessageResult
+    }
+  }
+  const settingTargetContext = isConfigInspectionIntent
+    ? null
+    : (settingContextHost?.getCurrentSettingTargetContext?.() || null)
+  const settingContext = isConfigInspectionIntent
+    ? null
+    : limitNocodeEditorTaskContextForModel(
+      settingContextHost?.getCurrentSettingContext?.() || null,
+    )
+  const shouldResolveTaskContext = options?.skipEditorTaskContext !== true
+    && shouldResolveNocodeEditorTaskContextForMessage({
+      userMessage: visibleUserContent,
+      editorMode: hostContext?.mode,
+      activeFormId: hostContext?.activeFormId,
+      hasSettingContext: Boolean(settingContext),
+      hasSettingTargetContext: Boolean(settingTargetContext),
+    })
   let taskContext: NocodeEditorAiTaskContext = null
   try {
     if (shouldResolveTaskContext) {
       props.runtime.resetTaskContextGuard()
-      taskContext = await Promise.resolve(settingContextHost?.getCurrentTaskContext?.() || null)
+      taskContext = limitNocodeEditorTaskContextForModel(
+        await Promise.resolve(settingContextHost?.getCurrentTaskContext?.() || null),
+      )
     }
   } catch (error) {
     if (!isActiveSubmitPreparation(preparationGeneration)) {
@@ -14444,6 +14592,7 @@ const submitMessage = async (
     nocodeId: props.nocodeId,
     activeFormId: hostContext?.activeFormId || '',
     activeFormName: hostContext?.activeFormName || '',
+    processVersion: hostContext?.processVersion || undefined,
     currentActiveId: hostContext?.currentActiveId || '',
     mode: hostContext?.mode || 'idle',
     taskContextType: taskContext?.type === 'default-formula' ? 'default-formula' : undefined,
@@ -14513,6 +14662,7 @@ const submitMessage = async (
       providerPromptContent: content,
     },
     scenePayload,
+    ...(configInspectionSnapshot ? { configInspectionSnapshot } : {}),
   }
   assistantMessage.metadata = {
     ...(assistantMessage.metadata || {}),

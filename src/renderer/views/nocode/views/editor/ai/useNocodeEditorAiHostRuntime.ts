@@ -1,5 +1,8 @@
 import { computed, nextTick, ref } from 'vue'
 import axios from 'axios'
+import i18next from 'i18next'
+import type { AiAssistantConfigInspectionIssue } from '@common/types/ai'
+import type { ConfigInspectionLiveSnapshot } from '@common/types/configInspection'
 import { filterNocodeEditorDraftIssueOpenQuestions } from '../../../../../../common/utils/nocodeEditorDraftIssueOpenQuestions'
 import {
   resolveNocodeEditorFieldEnumOptions,
@@ -3925,12 +3928,17 @@ export const useNocodeEditorAiHostRuntime = (
   const getHostContext = async () => {
     const mode = await resolveMode()
     const activeForm = availableForms.value.find(item => item.tableId === options.activeFormId.value)
+    const editorContext = await Promise.resolve(options.formCreateRef.value?.getAiEditorContext?.())
+    const processVersion = mode === 'process-setting'
+      ? Number(editorContext?.processVersion) || undefined
+      : undefined
     return {
       nocodeId: options.nocodeId,
       mode,
       currentActiveId: options.currentActiveId.value || '',
       activeFormId: options.activeFormId.value || '',
       activeFormName: activeForm?.name || '',
+      ...(processVersion ? { processVersion } : {}),
       settingVisible: options.settingVisible.value,
       availableForms: availableForms.value,
       dirty: {
@@ -4435,6 +4443,158 @@ export const useNocodeEditorAiHostRuntime = (
       reason: 'runtime_unavailable',
       message: '当前表单编辑器尚未准备好。',
     }
+  }
+
+  const resolveRootFormTableForUID = (tableUID: string) => {
+    const tables = Array.isArray(options.nocode.value?.body?.formData?.tables)
+      ? options.nocode.value?.body?.formData?.tables || []
+      : []
+    const tableByUID = new Map<string, {
+      uid?: string
+      alias?: string
+      meta?: { extra?: { primaryTable?: unknown[] } }
+    }>()
+    for (const table of tables) {
+      const tableRecord = table as {
+        uid?: string
+        alias?: string
+        meta?: { extra?: { primaryTable?: unknown[] } }
+      }
+      const uid = String(tableRecord?.uid || '').trim()
+      if (uid) {
+        tableByUID.set(uid, tableRecord)
+      }
+    }
+
+    let currentTableUID = String(tableUID || '').trim()
+    const visited = new Set<string>()
+    while (currentTableUID && !visited.has(currentTableUID)) {
+      visited.add(currentTableUID)
+      const currentTable = tableByUID.get(currentTableUID)
+      const parentTableUID = String(currentTable?.meta?.extra?.primaryTable?.[1] || '').trim()
+      if (!parentTableUID) {
+        return currentTable
+          ? { tableUID: currentTableUID, tableName: String(currentTable.alias || '').trim() }
+          : null
+      }
+      currentTableUID = parentTableUID
+    }
+    return null
+  }
+
+  const CONFIG_INSPECTION_FORM_OPTION_PATHS: Record<string, string[]> = {
+    FORM_LINKAGE_SOURCE_INVALID: ['fields-filling'],
+    FORM_LINKAGE_REFERENCE_NOT_FOUND: ['fields-filling'],
+    FORM_LINKAGE_CIRCULAR: ['fields-filling'],
+    FORM_VISIBILITY_RULE_INVALID: ['fields-visible'],
+    FORM_SUBMIT_RULE_EMPTY: ['submit-valid'],
+  }
+
+  const getConfigInspectionSnapshot = async (): Promise<ConfigInspectionLiveSnapshot | null> => {
+    if (!options.isShowFormCreate.value || !options.formCreateRef.value) {
+      return null
+    }
+    const snapshot = await Promise.resolve(options.formCreateRef.value?.getAiConfigInspectionSnapshot?.())
+    return snapshot || null
+  }
+
+  const locateConfigInspectionIssue = async (
+    issue: AiAssistantConfigInspectionIssue,
+  ): Promise<NocodeEditorAiDraftIssueLocateResult> => {
+    const nodeUID = String(issue?.nodeUID || '').trim()
+    if (issue?.layer === 'flow' || nodeUID) {
+      if (!nodeUID) {
+        return {
+          ok: false,
+          reason: 'unsupported_target',
+          message: i18next.t('nocodeEditorAiConfigInspectionCard.locateNodeUnsupported'),
+        }
+      }
+
+      const rootForm = resolveRootFormTableForUID(String(issue?.tableUID || '').trim())
+      const formId = rootForm?.tableUID || String(issue?.tableUID || '').trim()
+      if (!formId) {
+        return {
+          ok: false,
+          reason: 'target_not_found',
+          message: i18next.t('nocodeEditorAiConfigInspectionCard.locateFormNotFound'),
+        }
+      }
+
+      const opened = await openForm({
+        tableId: formId,
+        tableName: rootForm?.tableName || issue?.tableName,
+        tab: 'process-setting',
+      })
+      if (!opened?.ok) {
+        return {
+          ok: false,
+          reason: 'target_not_found',
+          message: i18next.t('nocodeEditorAiConfigInspectionCard.locateFormNotFound'),
+        }
+      }
+      await nextTick()
+
+      const focused = await options.formCreateRef.value?.focusAiConfigInspectionFlowIssue?.({
+        nodeUID,
+      })
+      if (focused?.ok) {
+        return { ok: true }
+      }
+      return focused || {
+        ok: false,
+        reason: 'runtime_unavailable',
+        message: i18next.t('nocodeEditorAiConfigInspectionCard.locateRuntimeUnavailable'),
+      }
+    }
+
+    const widgetId = String(issue?.widgetUID || '').trim()
+    if (!widgetId) {
+      return {
+        ok: false,
+        reason: 'unsupported_target',
+        message: i18next.t('nocodeEditorAiConfigInspectionCard.locateUnsupported'),
+      }
+    }
+
+    const rootForm = resolveRootFormTableForUID(String(issue?.tableUID || '').trim())
+    const formId = rootForm?.tableUID || String(issue?.tableUID || '').trim()
+    if (!formId) {
+      return {
+        ok: false,
+        reason: 'target_not_found',
+        message: i18next.t('nocodeEditorAiConfigInspectionCard.locateFormNotFound'),
+      }
+    }
+
+    const opened = await openForm({
+      tableId: formId,
+      tableName: rootForm?.tableName || issue?.tableName,
+      tab: 'form-design',
+    })
+    if (!opened?.ok) {
+      return {
+        ok: false,
+        reason: 'target_not_found',
+        message: i18next.t('nocodeEditorAiConfigInspectionCard.locateFormNotFound'),
+      }
+    }
+    await nextTick()
+
+    const optionPath = issue?.layer === 'form'
+      ? CONFIG_INSPECTION_FORM_OPTION_PATHS[String(issue?.code || '').trim()]
+      : undefined
+    const focused = await options.formCreateRef.value?.focusAiConfigInspectionIssue?.({
+      widgetId,
+      ...(optionPath?.length ? { optionPath } : {}),
+    })
+    return focused
+      ? { ok: true }
+      : {
+        ok: false,
+        reason: 'target_not_found',
+        message: i18next.t('nocodeEditorAiConfigInspectionCard.locateFieldNotFound'),
+      }
   }
 
   const locateFlowIssue = async (
@@ -10693,6 +10853,8 @@ const normalizeFormulaExecutorItemsForComparison = (value: unknown) => (
     clearStagedAppBlueprint,
     locateDraftIssue,
     locateFlowIssue,
+    locateConfigInspectionIssue,
+    getConfigInspectionSnapshot,
     executeTool,
     getFlowBlueprintStageFailureState: () => flowBlueprintStageFailureState.value,
   }

@@ -21,6 +21,7 @@ import { AiNocodeEditorAppAccessService } from './nocode-editor/ai-nocode-editor
 import { NocodeEditorBlueprintStoreService } from './nocode-editor/nocode-editor-blueprint-store.service'
 import { NocodeEditorRelationContextStoreService } from './nocode-editor/nocode-editor-relation-context.store.service'
 import { AiNocodeEditorChatService } from './nocode-editor/nocode-editor-chat.service'
+import { NocodeEditorConfigInspectionService } from './nocode-editor/nocode-editor-config-inspection.service'
 import { AiNocodeEditorConversationService } from './nocode-editor/nocode-editor-conversation.service'
 import { NocodeEditorConversationMigrationService } from './nocode-editor/nocode-editor-conversation-migration.service'
 import { AiNocodeEditorPromptService } from './nocode-editor/nocode-editor-prompt.service'
@@ -73,6 +74,7 @@ import { AiProviderCredentialStore } from './config/ai-provider-credential.store
     AiNocodeEditorAppAccessService,
     NocodeEditorBlueprintStoreService,
     NocodeEditorRelationContextStoreService,
+    NocodeEditorConfigInspectionService,
     AiNocodeEditorChatService,
     AiNocodeEditorConversationService,
     NocodeEditorConversationMigrationService,

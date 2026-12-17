@@ -67,6 +67,7 @@ export const isNocodeEditorGuardFailureStreamMetadata = (
   || metadata?.blockedByPlanningScope
   || metadata?.blockedByCompletedPlanningContinuation
   || metadata?.blockedByBlueprintScopeRecovery
+  || metadata?.blockedByReadOnlyConfigInspection
   || (metadata?.blockedByFlowApplyAuthorization && metadata?.suppressedIntermediateSummary)
   || (
     metadata?.suppressedIntermediateSummary

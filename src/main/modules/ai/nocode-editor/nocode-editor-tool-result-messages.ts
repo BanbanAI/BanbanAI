@@ -8,6 +8,8 @@ import type {
 import type {
   AiAssistantAppPlanArtifactBlock,
   AiAssistantArtifactBlock,
+  AiAssistantConfigInspectionArtifactBlock,
+  AiAssistantConfigInspectionIssue,
   AiAssistantConfirmationCardPresentation,
   AiAssistantContentPlanArtifactBlock,
   AiAssistantFormulaPlanArtifactBlock,
@@ -206,6 +208,7 @@ const TOOL_RESULT_MESSAGE_NAMES = new Set([
   'editor_clear_staged_app_blueprint',
   'editor_apply_staged_app_blueprint',
   'editor_get_form_summary',
+  'editor_inspect_config',
   'editor_get_relation_context',
   'editor_get_targeted_form_summaries',
   'editor_get_all_form_summaries',
@@ -1523,6 +1526,117 @@ const buildBlueprintArtifactBlockForResult = (result: AiActionResult): AiAssista
   }
 }
 
+const buildConfigInspectionIssueKey = (issue: unknown, index: number) => {
+  const record = toRecord(issue)
+  const target = toRecord(record.target)
+  const key = [
+    normalizeText(record.origin),
+    normalizeText(record.code),
+    normalizeText(target.tableUID),
+    normalizeText(target.fieldUID),
+    normalizeText(record.path),
+    normalizeText(record.message),
+  ].join('|')
+  return key.trim() ? key : `issue-${index}`
+}
+
+const buildConfigInspectionArtifactBlockForResult = (
+  result: AiActionResult,
+): AiAssistantConfigInspectionArtifactBlock | null => {
+  if (String(result?.name || '').trim() !== 'editor_inspect_config' || result?.ok !== true) {
+    return null
+  }
+  const output = toRecord(result.output)
+  if (output.ok === false) {
+    return null
+  }
+  const rawIssues = Array.isArray(output.issues) ? output.issues : []
+  if (!rawIssues.length) {
+    return null
+  }
+
+  const issues = rawIssues
+    .map((rawIssue, index): AiAssistantConfigInspectionIssue | null => {
+      const issue = toRecord(rawIssue)
+      const target = toRecord(issue.target)
+      const message = normalizeText(issue.message)
+      if (!message) {
+        return null
+      }
+      const tableUID = normalizeText(target.tableUID)
+      const fieldUID = normalizeText(target.fieldUID)
+      const widgetUID = normalizeText(target.widgetUID)
+      const fieldName = normalizeText(target.fieldName)
+      const nodeUID = normalizeText(target.nodeUID)
+      const nodeName = normalizeText(target.nodeName)
+      const evidence = normalizeText(issue.evidence)
+      return {
+        key: buildConfigInspectionIssueKey(rawIssue, index),
+        code: normalizeText(issue.code),
+        severity: issue.severity === 'warning' ? 'warning' : 'error',
+        origin: issue.origin === 'release' ? 'release' : 'draft',
+        layer: issue.layer === 'form' ? 'form' : issue.layer === 'flow' ? 'flow' : 'field',
+        message,
+        fixHint: normalizeText(issue.fixHint),
+        ...(evidence ? { evidence } : {}),
+        tableUID,
+        tableName: normalizeText(target.tableName) || tableUID,
+        ...(fieldUID ? { fieldUID } : {}),
+        ...(widgetUID ? { widgetUID } : {}),
+        ...(fieldName ? { fieldName } : {}),
+        ...(nodeUID ? { nodeUID } : {}),
+        ...(nodeName ? { nodeName } : {}),
+      }
+    })
+    .filter((issue): issue is AiAssistantConfigInspectionIssue => Boolean(issue))
+
+  if (!issues.length) {
+    return null
+  }
+
+  const summary = toRecord(output.summary)
+  const targetForm = toRecord(output.targetForm)
+  const pagination = toRecord(output.pagination)
+  const generatedAt = Number(output.generatedAt) || Date.now()
+  const scope = output.scope === 'current-form' ? 'current-form' : 'app'
+  const targetFormUID = normalizeText(targetForm.tableUID)
+
+  return {
+    type: 'artifact',
+    kind: 'config-inspection',
+    status: 'ready',
+    revision: generatedAt,
+    stagedAt: generatedAt,
+    generatedAt,
+    title: global.i18next.t('nocodeEditorAiConfigInspectionCard.title'),
+    scope,
+    targetForm: scope === 'current-form' && targetFormUID
+      ? {
+        tableUID: targetFormUID,
+        tableName: normalizeText(targetForm.tableName) || targetFormUID,
+      }
+      : null,
+    counts: {
+      total: Number(summary.total || issues.length) || issues.length,
+      errorCount: Number(summary.errorCount || 0),
+      warningCount: Number(summary.warningCount || 0),
+    },
+    pagination: {
+      offset: Number(pagination.offset || 0),
+      limit: Number(pagination.limit || issues.length),
+      total: Number(pagination.total || summary.total || issues.length),
+      hasMore: pagination.hasMore === true,
+      nextOffset: Number(pagination.nextOffset || 0),
+    },
+    truncated: output.truncated === true,
+    notices: Array.isArray(output.notices)
+      ? output.notices.map(item => String(item || '').trim()).filter(Boolean)
+      : [],
+    issues,
+    configVersion: normalizeText(output.configVersion) || undefined,
+  }
+}
+
 export const buildNocodeEditorToolResultArtifactBlocks = (
   result: AiActionResult,
 ): AiAssistantArtifactBlock[] => {
@@ -1544,6 +1658,7 @@ export const buildNocodeEditorToolResultArtifactBlocks = (
     buildFlowGroundingFlowSchemeArtifactBlockForResult(result),
     buildFlowPlanArtifactBlockForResult(result),
     buildBlueprintArtifactBlockForResult(result),
+    buildConfigInspectionArtifactBlockForResult(result),
   ].filter((block): block is AiAssistantArtifactBlock => Boolean(block))
 
   const allArtifactBlocks = [
@@ -2033,6 +2148,7 @@ const buildFailureMessage = (toolName: string, error: string, result?: AiActionR
     editor_clear_staged_app_blueprint: global.i18next.t('nocodeEditorToolResultMessages.clearBlueprintFailed'),
     editor_apply_staged_app_blueprint: global.i18next.t('nocodeEditorToolResultMessages.generateFromBlueprintFailed'),
     editor_get_form_summary: global.i18next.t('nocodeEditorToolResultMessages.readFormSummaryFailed'),
+    editor_inspect_config: global.i18next.t('nocodeEditorToolResultMessages.inspectConfigFailed'),
     editor_get_relation_context: global.i18next.t('nocodeEditorToolResultMessages.readRelationContextFailed'),
     editor_get_targeted_form_summaries: global.i18next.t('nocodeEditorToolResultMessages.readTargetFormSummariesFailed'),
     editor_get_all_form_summaries: global.i18next.t('nocodeEditorToolResultMessages.readAppFormSummariesFailed'),
@@ -2599,6 +2715,15 @@ const buildSuccessMessage = (result: AiActionResult) => {
 
   if (toolName === 'editor_get_form_summary') {
     return buildFormSummaryMessage(output)
+  }
+
+  if (toolName === 'editor_inspect_config') {
+    const summary = toRecord(output?.summary)
+    return global.i18next.t('nocodeEditorToolResultMessages.inspectConfigCompleted', {
+      total: Number(summary?.total || 0),
+      errors: Number(summary?.errorCount || 0),
+      warnings: Number(summary?.warningCount || 0),
+    })
   }
 
   if (toolName === 'editor_get_relation_context') {

@@ -6,6 +6,7 @@ import {
 import {
   CurrentSubTableFilter,
   Field,
+  FLOW_DATA_OWNER_SOURCE_SUBMITTER,
   ProcessFlow,
   SourceTable,
   Table,
@@ -230,7 +231,7 @@ export function validateEditDataNodeFieldReferences(input: ValidatorInput): Flow
 
     if (item.type === TargetFieldFillType.FIELD) {
       const sourceValue = text(item.value);
-      if (!sourceValue || sourceValue === "submitter") return;
+      if (!sourceValue || sourceValue === "submitter" || sourceValue === FLOW_DATA_OWNER_SOURCE_SUBMITTER) return;
       validateSourceField(sourceValue, "source_field", location, false);
     } else if (item.type === TargetFieldFillType.FORMULA) {
       validateFormula(text(item.value), global.i18next.t("flowFieldReferenceValidator.locationTargetFieldFormulaItem", { index: index + 1 }));
