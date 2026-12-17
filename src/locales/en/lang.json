@@ -4712,7 +4712,7 @@
     "confirmAndRestart": "Confirm and Restart",
     "migrationSuccessText": "Migration successful",
     "migrationFailedText": "Migration failed",
-    "folderPathInvalid": "The storage folder cannot be inside the app installation folder. Choose another folder.",
+    "folderPathInvalid": "The selected folder \"{{path}}\" is inside the app installation folder \"{{installPath}}\". Choose another folder.",
     "loadingTip": "This dialog cannot be closed during the current step."
   },
   "StorageSetting": {

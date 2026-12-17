@@ -4700,7 +4700,7 @@
     "confirmAndRestart": "確認並重新啟動",
     "migrationSuccessText": "遷移成功",
     "migrationFailedText": "遷移失敗",
-    "folderPathInvalid": "儲存目錄不可位於應用安裝目錄內，請選擇其他位置。",
+    "folderPathInvalid": "所選路徑「{{path}}」位於應用安裝目錄「{{installPath}}」內，請選擇其他位置。",
     "loadingTip": "目前步驟執行期間無法關閉此視窗。"
   },
   "StorageSetting": {
