@@ -3629,10 +3629,10 @@
     "cancelText": "取消"
   },
   "WorkbenchAiNavBatchDropdown": {
-    "deleteUnshared": "删除未分享对话",
+    "deleteUnshared": "删除全部对话",
     "showAllConversations": "显示全部对话",
-    "deleteUnsharedTitle": "删除未分享对话",
-    "deleteUnsharedTip": "将删除所有未分享对话，已分享对话会保留，删除后不可恢复",
+    "deleteUnsharedTitle": "删除全部对话",
+    "deleteUnsharedTip": "将删除全部对话，删除后不可恢复，请谨慎操作",
     "deleteUnsharedConfirm": "删除",
     "showAllTitle": "显示全部对话",
     "showAllTip": "将把所有已隐藏对话重新显示到列表中。",

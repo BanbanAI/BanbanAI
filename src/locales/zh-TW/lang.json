@@ -3409,10 +3409,10 @@
     "cancelText": "取消"
   },
   "WorkbenchAiNavBatchDropdown": {
-    "deleteUnshared": "刪除未分享對話",
+    "deleteUnshared": "刪除全部對話",
     "showAllConversations": "顯示全部對話",
-    "deleteUnsharedTitle": "刪除未分享對話",
-    "deleteUnsharedTip": "將刪除所有未分享對話，已分享對話會保留，刪除後不可復原",
+    "deleteUnsharedTitle": "刪除全部對話",
+    "deleteUnsharedTip": "將刪除全部對話，刪除後不可復原，請謹慎操作",
     "deleteUnsharedConfirm": "刪除",
     "showAllTitle": "顯示全部對話",
     "showAllTip": "將把所有已隱藏對話重新顯示到列表中。",

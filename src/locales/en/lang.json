@@ -3421,10 +3421,10 @@
     "cancelText": "Cancel"
   },
   "WorkbenchAiNavBatchDropdown": {
-    "deleteUnshared": "Delete unshared conversations",
+    "deleteUnshared": "Delete all conversations",
     "showAllConversations": "Show all conversations",
-    "deleteUnsharedTitle": "Delete unshared conversations",
-    "deleteUnsharedTip": "All unshared conversations will be deleted. Shared conversations will be kept, This cannot be undone",
+    "deleteUnsharedTitle": "Delete all conversations",
+    "deleteUnsharedTip": "All conversations will be deleted. This cannot be undone. Please proceed with caution",
     "deleteUnsharedConfirm": "Delete",
     "showAllTitle": "Show all conversations",
     "showAllTip": "All hidden conversations will be shown in the list again.",
