@@ -187,6 +187,7 @@ import i18next from 'i18next';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import axios from 'axios';
 import { Events } from '../../main/formDataViewerEmitter';
+import { enqueueNocodeTocSave, getNocodeTocSaveQueueKey } from '../../main/nocodeTocSave';
 import { checkNocodeSyncBeforeRequest, handleNocodeSyncConflictError } from '@renderer/utils/nocodeSyncMessage';
 
 type FormSettingDraft = Required<FormViewConfig> & {
@@ -558,24 +559,42 @@ const dataToOrigin = () => {
 
 const saveTabData = async (data = nocode.value.body.views[props.table.uid]) => {
   if (!checkNocodeSyncBeforeRequest(nocodeSignIsLatest)) return false;
-  return await axios.post("/project/save-nocode-toc", {
-    nocodeId: nocode.value.meta.id,
-    tableId: props.table.uid,
-    data,
-  }, {
-    headers: {
-      "x-sign": nocode.value.body.sign,
-    },
-  }).then(({ headers }) => {
-    const mainSign = Array.isArray(headers?.["x-sign"]) ? headers["x-sign"][0] : headers?.["x-sign"];
-    if (mainSign) {
-      nocode.value.body.sign = mainSign;
+  const nocodeId = nocode.value.meta.id;
+  const tableId = props.table.uid;
+  const sign = nocode.value.body.sign;
+  const nextViews = cloneDeep(data);
+  const previousViews = cloneDeep(nocode.value.body.views?.[tableId] || []);
+  nocode.value.body.views[tableId] = nextViews;
+  const restoreIfUnchanged = () => {
+    if (equals(nocode.value.body.views?.[tableId], nextViews)) {
+      nocode.value.body.views[tableId] = previousViews;
     }
-    return true;
-  }).catch((error) => {
-    if (handleNocodeSyncConflictError(error, nocodeSignIsLatest)) return false;
-    ElMessage.error(error.message);
-    return false;
+  };
+  return await enqueueNocodeTocSave(getNocodeTocSaveQueueKey(nocodeId), sign, async (currentSign) => {
+    try {
+      const { headers } = await axios.post("/project/save-nocode-toc", {
+        nocodeId,
+        tableId,
+        data: cloneDeep(nocode.value.body.views?.[tableId] || []),
+      }, {
+        headers: {
+          "x-sign": currentSign,
+        },
+      });
+      const mainSign = Array.isArray(headers?.["x-sign"]) ? headers["x-sign"][0] : headers?.["x-sign"];
+      if (mainSign) {
+        nocode.value.body.sign = mainSign;
+      }
+      return { value: true, sign: mainSign };
+    } catch (error: unknown) {
+      if (handleNocodeSyncConflictError(error, nocodeSignIsLatest)) {
+        restoreIfUnchanged();
+        return { value: false, abort: true };
+      }
+      restoreIfUnchanged();
+      ElMessage.error(error instanceof Error ? error.message : String(error));
+      return { value: false };
+    }
   });
 };
 
