@@ -4664,6 +4664,8 @@ export class ProjectService implements OnApplicationBootstrap {
     const record = printRecordList.find(item => item.uid === printRecordUID);
     const filename = basename(record.url);
     let inputPath = join(templateDir, filename);
+    const staticDir = join(os.tmpdir(), "static");
+    await mkdir(staticDir, { recursive: true });
     
     // 如果是xlsx文件并且excelPrintSheetName指定了要打印的工作表的名称
     if (record.name.endsWith(".xlsx") && excelPrintSheetName) {
@@ -4674,12 +4676,12 @@ export class ProjectService implements OnApplicationBootstrap {
         throw workbook;
       }
       const buf = await workbook.xlsx.writeBuffer();
-      const tempDir = join(os.tmpdir(), "static", record.name);
+      const tempDir = join(staticDir, record.name);
       await writeFile(tempDir, new Uint8Array(buf));
       inputPath = tempDir;
     }
     const outputName = `${basename(filename, extname(filename))}_${unique(32)}.pdf`;
-    const outputPath = join(os.tmpdir(), "static", outputName);
+    const outputPath = join(staticDir, outputName);
     await this.officeService.toPDF(inputPath, outputPath);
     return {
       url: `tmp/${outputName}`,
