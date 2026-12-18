@@ -10,6 +10,7 @@ import { builtinModules } from "module";
 import { build as electronBuilder, Configuration as ElectronBuilderConfiguration } from 'electron-builder'
 import cpy from 'cpy'
 import { esbuildDecoratorMetadataPlugin } from './decorator-metadata-plugin'
+import { filterAgentDaemonArtifacts } from './agent-daemon-assets'
 
 async function isDirectory(path: string) {
   try { return (await stat(path)).isDirectory(); } catch { return false; }
@@ -203,6 +204,7 @@ async function handleDev(options: ResolvedViteElectronBuilderOptions) {
   if (assetsDir) {
     await copyAssets(assetsDir, mainFile);
   }
+  filterAgentDaemonArtifacts(mainFile, process.platform, process.arch, true);
 
   let child: ChildProcess;
   build({
@@ -231,6 +233,7 @@ async function handleBuild(options: ResolvedViteElectronBuilderOptions) {
   if (assetsDir) {
     await copyAssets(assetsDir, mainFile);
   }
+  filterAgentDaemonArtifacts(mainFile, process.platform, process.arch, true);
   packageConfig.main = `main/${main}.js`;
   if (!existsSync(appDir)) {
     mkdirSync(appDir, {recursive:true});

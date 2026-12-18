@@ -1,4 +1,5 @@
 import { FormDataStage, isBranchNode, isSystemField, replaceUID, SystemField } from "@common/utils";
+import { findSerialNumberCountingRule, resolveSerialNumberRules } from "@common/utils/serialNumber";
 import { unique } from "@common/utils/unique";
 import dayjs from 'dayjs';
 import LinvoDB from "linvodb3";
@@ -1026,10 +1027,11 @@ function formatFieldValue(field: Field, value: any, organizeLookups?: SerialNumb
 }
 
 export function formatSerialNumber(serialNumber: number, serialNumberRules: any, row: any, fields: Field[], organizeLookups?: SerialNumberOrganizeLookups): string {
-  const countingRule = serialNumberRules?.find(item => item.type === 'counting');
+  const rules = resolveSerialNumberRules(serialNumberRules);
+  const countingRule = findSerialNumberCountingRule(rules);
 
   let textSerialNumber = "";
-  for (const rule of serialNumberRules) {
+  for (const rule of rules) {
     switch (rule.type) {
       case "date":
         const format = rule.value.optionalFormat === "custom" ? rule.value.customFormat : rule.value.optionalFormat;
@@ -1068,7 +1070,8 @@ export function countSerialNumber(
   const column = formDataTable.columns.find(col => col.uid === field.meta.uid);
   const serialNumberConfig = column?.extra?.serialNumber || {};
   const serialNumber = runtimeCounter || serialNumberConfig;
-  const countingRule = serialNumberConfig?.rules?.find(item => item.type === 'counting');
+  const serialNumberRules = resolveSerialNumberRules(serialNumberConfig?.rules);
+  const countingRule = findSerialNumberCountingRule(serialNumberRules);
 
   if (!runtimeCounter && !column?.extra?.serialNumber) {
     column.extra.serialNumber = {};
@@ -1082,12 +1085,12 @@ export function countSerialNumber(
     serialNumber.count = Number(countingRule?.value.startValue) ?? 0;
     serialNumber.resetTime = getResetTimestamp(countingRule?.value.resetCycle) ?? null;
   } else {
-    serialNumber.count = serialNumber.count === undefined ? Number(countingRule.value.startValue ?? 0) : serialNumber.count + 1;
+    serialNumber.count = serialNumber.count === undefined ? Number(countingRule?.value.startValue ?? 0) : serialNumber.count + 1;
   }
   serialNumber.updateTime = dayjs().valueOf();
 
 
-  return formatSerialNumber(serialNumber.count ?? countingRule.value.startValue, serialNumberConfig?.rules, newRow, table.fields, organizeLookups)
+  return formatSerialNumber(serialNumber.count ?? countingRule?.value.startValue ?? 0, serialNumberRules, newRow, table.fields, organizeLookups)
 }
 
 // 评估行数据是否满足指定的WhereCondition

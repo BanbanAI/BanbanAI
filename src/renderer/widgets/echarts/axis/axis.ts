@@ -1,5 +1,5 @@
 import { TheWidget as EchartsBasic } from "@renderer/widgets/echarts/basic";
-import { PrivateDataConnectionUID, PrivateDataTableUID, OptionFieldUID } from "@common/types/project";
+import { PrivateDataConnectionUID, PrivateDataTableUID, OptionFieldUID, PrivateData } from "@common/types/project";
 import { DefinedOptions, OptionFontValue, OptionFileValue, OptionFieldValue, WidgetMetaData, ChartClickState } from "@renderer/b2/types";
 import { Soul, OptionValue } from "@common/types/project";
 import { Widget } from "@renderer/b2/controllers/widget";
@@ -2473,6 +2473,18 @@ export class Axis extends EchartsBasic {
     return this.getOption<OptionFieldValue[]>("axis-group") || [];
   }
 
+  
+  protected ensureSamplePrivateData(privateData: PrivateData): PrivateData {
+    const dims = this.getOption<OptionFieldValue[]>("axis-y", { skipDefault: true }) || [];
+    const yDims = dims.length ? dims : this._getOptionDefault(["axis-y"]) as OptionFieldValue[];
+    const sampleUids = (yDims || [])
+      .filter(dim => dim?.uid?.[0] === PrivateDataConnectionUID && dim?.uid?.[1] === PrivateDataTableUID)
+      .map(dim => dim.uid[2]);
+    if (!sampleUids.length) return privateData;
+    const fieldUids = (privateData.fields || []).map(field => field.uid);
+    return sampleUids.some(uid => !fieldUids.includes(uid)) ? this.getDefaultPrivateData() : privateData;
+  }
+
 
   override getMetaData() {
     return merge(super.getMetaData(), {
@@ -2996,6 +3008,15 @@ export class Axis extends EchartsBasic {
         }
       }
     }
+    if (
+      this.getOption(`${axisType}-data-type`) === "value"
+      && this.getOption(`${axisType}-scale-range`) !== "custom"
+      && axisOpt.interval === undefined
+    ) {
+      
+      const integerInterval = this.resolveIntegerAxisInterval(axisType);
+      if (integerInterval) axisOpt.interval = integerInterval;
+    }
     if(axisType == "y" && !this.getOption<boolean>("y-display") && this.getOption<boolean>("grid-y-display")){
       axisOpt.show = true
       axisOpt.axisLabel.show = false
@@ -3006,6 +3027,40 @@ export class Axis extends EchartsBasic {
       axisOpt.show = false;
     }
     return axisOpt;
+  }
+
+  
+  resolveIntegerAxisInterval(axisType: string) {
+    if (this.percent) return undefined;
+    if (this.getOption<number>(`${axisType}-decimal-places`) > 0) return undefined;
+    const dims = (axisType === "y-polyline"
+      ? this.getOption<OptionFieldValue[]>("axis-line")
+      : this.getOption<OptionFieldValue[]>("axis-y")) || [];
+    if (!dims.length) return undefined;
+
+    const values: number[] = [];
+    this.datasetSource().forEach((data: any) => {
+      if (this.stack) {
+        let total = 0;
+        dims.forEach(dim => {
+          const value = Number(data?.[dim?.uid?.[2]]);
+          if (Number.isFinite(value)) total += value;
+        });
+        values.push(total);
+        return;
+      }
+      dims.forEach(dim => {
+        const value = Number(data?.[dim?.uid?.[2]]);
+        if (Number.isFinite(value)) values.push(value);
+      });
+    });
+
+    if (!values.length || !values.every(Number.isInteger)) return undefined;
+    const span = Math.max(...values) - Math.min(...values);
+    if (span <= 0) return 1;
+    const target = span / 5;
+    const steps = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000];
+    return steps.find(step => step >= target) ?? Math.ceil(target);
   }
 
   calcAxisRange(minVal: number, maxVal: number): { min: number, max: number, interval: number } {

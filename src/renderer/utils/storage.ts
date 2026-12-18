@@ -49,6 +49,10 @@ export interface FormDesignerPanelState {
 
 export const formDesignerPanelStateStore = storeFactory<FormDesignerPanelState>("FORM_DESIGNER_PANEL_STATE");
 
+export const workbenchAiNavExpandedStore = storeFactory<boolean>("WORKBENCH_AI_NAV_EXPANDED");
+
+export const nocodeEditorAiPanelVisibleStore = storeFactory<boolean>("NOCODE_EDITOR_AI_PANEL_VISIBLE");
+
 export const chatVisitorInfoStore = storeFactory("CHAT_VISITOR_INFO");
 
 export const bootLanguageStore = storeFactory<string>('BOOT_LANGUAGE');

@@ -1,4 +1,4 @@
-﻿import { FormDataColumn, FormDataTableExtra, FormValidateSubmitOptions, NocodeFormData } from '@common/types/nocode';
+import { FormDataColumn, FormDataTableExtra, FormValidateSubmitOptions, NocodeFormData } from '@common/types/nocode';
 import { Bucket, FieldUID, OptionFieldUID, QueryOptions, Row, Table, TableUID } from '@common/types/project';
 import { FormDataStage } from '@common/utils';
 import { AggregateTable, EnqueueViewActionTriggerRequest, EnqueueViewActionTriggerResult, ExecuteViewActionEditContext, ExecuteViewActionRequest, ExecuteViewActionResult, FormTableRuntime, ViewActionFieldId, ViewActionTriggerPrecheckResult } from "@common/types/nocode";
@@ -19,6 +19,8 @@ type GetDataOptions = {
   options?: QueryOptions,
   throwOnError?: boolean,
   signal?: AbortSignal,
+  
+  onRequestError?: (error: unknown) => void,
 }
 
 type GetManagedViewTableDataOptions = GetDataOptions & {
@@ -235,10 +237,12 @@ export const formDataApi = {
   async getData(options: GetDataOptions): Promise<Bucket[]> {
     const { signal, throwOnError, ...requestData } = options;
     try {
+      delete requestData.onRequestError;
       const { data } = await axios.post("/form-data/get", requestData, { signal });
       return data;
     } catch (err) {
       if (axios.isCancel(err)) return [];
+      options.onRequestError?.(err);
       console.error(err);
       if (throwOnError) throw err;
       return [];

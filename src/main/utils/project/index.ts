@@ -1,4 +1,5 @@
-import { DepolyFile } from "@main/utils";
+import { DepolyFile, md5Salt } from "@main/utils";
+import md5 from "md5";
 import { getRuntime } from "@main/runtime";
 import { unique } from "@common/utils/unique";
 import { mkdir } from "fs/promises";
@@ -88,6 +89,7 @@ export async function writeProjectBody(projectDir: string, projectBody: ProjectB
       }
     }
     await mkdir(projectDir, {recursive: true});
+    await writeFile(join(projectDir, "main.json.sign"), md5(md5Salt + content), "utf-8");
     try {
       await rm(tempDir);
     } catch (err) {

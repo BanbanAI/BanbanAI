@@ -9,6 +9,7 @@ import { exec } from "@yao-pkg/pkg";
 import { zip } from "../../src/main/utils/zip";
 import cpy from 'cpy';
 import { esbuildDecoratorMetadataPlugin } from './decorator-metadata-plugin'
+import { filterAgentDaemonArtifacts } from './agent-daemon-assets'
 
 async function isDirectory(path: string) {
   try { return (await stat(path)).isDirectory(); } catch { return false; }
@@ -140,6 +141,7 @@ async function handleDev(options) {
   if (assetsDir) {
     await copyAssets(assetsDir, mainFile);
   }
+  filterAgentDaemonArtifacts(mainFile);
 }
 
 function findAllDependencies(packageJson, dependencies: string[] = []) {
@@ -218,6 +220,7 @@ async function handleBuild(options) {
   if (assetsDir) {
     await copyAssets(assetsDir, mainFile);
   }
+  filterAgentDaemonArtifacts(mainFile);
 
   packageConfig.bin = main;
 

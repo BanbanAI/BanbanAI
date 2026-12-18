@@ -1,6 +1,7 @@
-import { getAllPages, isSystemField, SystemField } from '@common/utils'
+import { getAllPages, getUUIDSystemField, isBuiltinField, SystemField } from '@common/utils'
 import { Injectable } from '@nestjs/common'
 import { ModuleRef } from '@nestjs/core'
+import { Account, isSystemAdminAccount } from '@common/types/account'
 import { AiPermissionConfig, Field, SortType, Table } from '@common/types/project'
 import { FormDataStage } from '@common/utils'
 import { WORKBENCH_AI_FILL_CURRENT_FORM_TOOL } from '@common/utils/workbenchAiFormFill'
@@ -10,6 +11,7 @@ import { RequestStorage } from '@main/middleware'
 import { FormDataService } from '../../formData/form-data.service'
 import { ProjectService } from '../../project/project.services'
 import { WorkbenchService } from '../../workbench/workbench.service'
+import { OrganizeCacheService } from '../../workbench/organize-cache.service'
 import { AiConfigService } from '../config/ai-config.service'
 import { AiAgentLogService } from '../logging/agent-log.service'
 import { AiAppMemoryStore } from '../memory/ai-app-memory.store'
@@ -36,6 +38,7 @@ import {
   AiReadAppDataReturnMode,
   AiReadAppDataTargetRef,
   AiReadAppDataTimeGranularity,
+  AiReadAppDataWarning,
   AiRowCountBucket,
   AiSearchConvergence,
   AiSearchAppsOutput,
@@ -152,10 +155,12 @@ type RecordAggregationResult =
       totalGroupCount: number
       filteredGroupCount: number
       returnedGroupCount: number
-      groups: Array<{ value: string; count: number }>
-      allGroups?: Array<{ value: string; count: number }>
+      groups: Array<{ value: string; count: number; referenceIds?: string[] }>
+      allGroups?: Array<{ value: string; count: number; referenceIds?: string[] }>
       itemsText: string
     }
+
+type ReferenceWarningIssue = { fieldUid: string; fieldName: string; values: string[] }
 
 type ReadAppDataTargetInput = {
   type?: string
@@ -251,6 +256,7 @@ type BatchReadTargetResult = {
   records?: Array<Record<string, any>>
   aggregation?: RecordAggregationResult | null
   analysisResult?: AiReadAppDataAnalysisResult | null
+  warnings?: AiReadAppDataWarning[]
   error?: string
   durationMs: number
   timedOut?: boolean
@@ -449,6 +455,9 @@ export class AiLocalToolService {
           'records / aggregate 模式都应显式传入目标 id，且不能依赖 Runtime 猜测合批。',
           'records/aggregate 支持同 app source batch。',
           AI_LOCAL_TOOL_COPY.readAppDataExplicitParametersNote,
+          'records 的每行以字段 uid 为 key，只包含业务字段并附带 recordId（记录标识）；recordId 可用于 filters、sortBy、groupBy，值为记录 UUID。数据标题、提交人、流程状态等系统字段不返回。',
+          '成员/部门字段以显示名为主值并附带 `${uid}_entity`；无法解析的值按原始 ID 返回并带 READ_REFERENCE_UNRESOLVED warning，聚合分组会额外返回 referenceIds。',
+          '关联记录字段的 `<field>` 为标题，`<field>_ids` 为记录 UUID 数组，`<field>_entity` 为与 _ids 对齐的标题数组；标题缺失时回退为 ID，无法解析时带 READ_RELATION_UNRESOLVED warning。',
           'aggregate 模式可使用 analysis 或 legacy 顶层聚合参数；两种表达方式互斥，一次调用只能选择一种。analysis 仅支持单 source target。',
           'aggregate 模式支持对时间字段做显式 timeGranularity 分桶；若选择 analysis，请在 analysis.groupBy 中显式指定。',
           'analysis.orderBy[] 的单项只能传 metric 或 group 其中一个；时间趋势通常只按时间 group 升序，不要在同一项里同时传 metric 和 group。',
@@ -507,6 +516,7 @@ export class AiLocalToolService {
             filters: {
               type: 'object',
               additionalProperties: true,
+              description: '筛选条件，以字段为 key：字段可以是字段 uid、别名或显示名。单个字段可传值或操作符对象（$eq/$ne/$gt/$gte/$lt/$lte/$in/$nin/$regex，或 like/contains/startswith/endswith）；组合条件用 $and/$or（数组）与 $not（对象）。示例：{"客户名称":{"$contains":"科技"},"$or":[{"商机阶段":"跟进中"},{"商机阶段":"已成交"}]}。不要传 {logic, conditions} 这类结构。',
             },
             groupBy: { type: 'string', description: '仅用于 legacy 顶层聚合表达；若使用 analysis，请不要传此字段。' },
             timeGranularity: {
@@ -742,6 +752,10 @@ export class AiLocalToolService {
   }
 
   async searchAppsWithContext(context: AiToolExecutionContext, input: Record<string, any> = {}): Promise<AiSearchAppsOutput> {
+    return await this.runWithExecutionAccount(context, () => this.searchAppsWithContextUnderAccount(context, input))
+  }
+
+  private async searchAppsWithContextUnderAccount(context: AiToolExecutionContext, input: Record<string, any> = {}): Promise<AiSearchAppsOutput> {
     const startedAt = Date.now()
     const featureFlags = await this.aiConfigService.getFeatureFlags(context.conversationProfile)
     const accessibleAppsSignature = featureFlags.searchAppsCatalogInvalidateEnabled
@@ -751,6 +765,7 @@ export class AiLocalToolService {
     const keywords = this.normalizeSearchKeywords(input.keywords)
     const intent = this.normalizeReadIntent(input.intent)
     const limit = this.normalizePageSize(input.limit, 12, 20)
+    const offset = this.normalizePageOffset(input.offset)
     const manifests = await Promise.all(
       apps.map(async app => [app.id, this.filterManifestByAiPermission(app.id, await this.memoryStore.readManifest(app.id))] as const),
     )
@@ -835,8 +850,8 @@ export class AiLocalToolService {
       ...coldFallbackCandidates,
     ], intent)
 
-    const items = ranked.slice(0, limit)
-    const truncated = ranked.length > limit
+    const items = ranked.slice(offset, offset + limit)
+    const truncated = ranked.length > offset + limit
     const matchedCount = ranked.filter(item => item.score > 0).length
     const searchConvergence = this.buildSearchConvergenceState(ranked, matchedCount, intent, {
       dominantConvergenceEnabled: featureFlags.searchAppsDominantConvergenceEnabled,
@@ -921,6 +936,7 @@ export class AiLocalToolService {
       totalAccessible: apps.length,
       totalMatched: matchedCount,
       totalReturned: items.length,
+      offset,
       truncated,
       convergence: searchConvergence.convergence,
       topScore: searchConvergence.topScore,
@@ -1439,7 +1455,12 @@ export class AiLocalToolService {
   }
 
   async getAppMemoryWithContext(context: AiToolExecutionContext, input: Record<string, any> = {}): Promise<AiGetAppMemoryOutput> {
+    return await this.runWithExecutionAccount(context, () => this.getAppMemoryWithContextUnderAccount(context, input))
+  }
+
+  private async getAppMemoryWithContextUnderAccount(context: AiToolExecutionContext, input: Record<string, any> = {}): Promise<AiGetAppMemoryOutput> {
     const app = await this.resolveApp(context, input, true)
+    const isAdmin = context.accountIsAdmin === true
     const featureFlags = await this.aiConfigService.getFeatureFlags(context.conversationProfile)
     const accessibleAppsSignature = featureFlags.searchAppsCatalogInvalidateEnabled
       ? await this.getAccessibleAppsSignatureForContext(context).catch(() => undefined)
@@ -1450,16 +1471,16 @@ export class AiLocalToolService {
     const manifestBefore = this.filterManifestByAiPermission(app.id, await this.memoryStore.readManifest(app.id))
     const manifest = await this.ensureAccessibleAppManifest(app.id, context, level)
     const visibleManifest = this.filterManifestByAiPermission(app.id, manifest)
-    const visibleSemanticProfile = this.applyDerivedSummaryVisibility(
+    const visibleSemanticProfileBase = this.applyDerivedSummaryVisibility(
       visibleManifest?.semanticProfile,
       featureFlags,
     )
     const semanticLevel = String(visibleManifest?.levels?.semantic || 'missing').trim()
     const semanticWarmupHit = semanticLevel === 'ready' || semanticLevel === 'partial'
-    const derivedSummaryAvailable = Boolean(String(visibleSemanticProfile?.derivedSummary || '').trim())
+    const derivedSummaryAvailable = Boolean(String(visibleSemanticProfileBase?.derivedSummary || '').trim())
     const semanticSummaryAvailable = Boolean(String(
-      visibleSemanticProfile?.derivedSummary
-      || visibleSemanticProfile?.summary
+      visibleSemanticProfileBase?.derivedSummary
+      || visibleSemanticProfileBase?.summary
       || '',
     ).trim())
     const semanticScheduled = this.shouldScheduleSemanticWarmupForManifest(visibleManifest)
@@ -1507,6 +1528,13 @@ export class AiLocalToolService {
       sourceIndex.map(item => item.sourceId),
     )
     const sourceNameMap = new Map(sourceIndex.map(item => [String(item.sourceId || '').trim(), String(item.sourceName || item.sourceId || '').trim()]))
+    const visibleSourceIds = new Set(sourceIndex.map(item => String(item.sourceId || '').trim()).filter(Boolean))
+    const hiddenReferenceTokens = isAdmin
+      ? []
+      : this.resolveHiddenSourceReferenceTokens(sourceIndex, sourceMemoryMap, readableFieldIdsMap)
+    const visibleSemanticProfile = isAdmin
+      ? visibleSemanticProfileBase
+      : this.buildReadProjectedSemanticProfile(visibleSemanticProfileBase, hiddenReferenceTokens)
     const sourceRouteHintsMap = new Map(
       (Array.isArray(manifest.routeIndex?.recordRoutes) ? manifest.routeIndex.recordRoutes : [])
         .map(route => [
@@ -1524,6 +1552,11 @@ export class AiLocalToolService {
         ...memory,
         fields,
       }, visibleMemory.queryHints)
+      const memoryForText = {
+        ...memory,
+        fields,
+        queryHints: visibleQueryHints,
+      }
       const rawRecordRouteHints = sourceRouteHintsMap.get(item.sourceId) || []
       const rawTypicalQuestions = this.uniqueStrings(
         this.normalizeStringArray(memory?.semanticSummary?.typicalQuestions),
@@ -1536,6 +1569,23 @@ export class AiLocalToolService {
         recordRouteHints: rawRecordRouteHints,
         typicalQuestions: rawTypicalQuestions,
       })
+      const rawSummary = String(memory?.semanticSummary?.observedSummary || '').trim()
+        || String(memory?.description || '').trim()
+      const summary = isAdmin
+        ? (rawSummary || this.buildSourceFallbackSummary(item, memory))
+        : (rawSummary && this.isPermissionSafeReadText(rawSummary, hiddenReferenceTokens)
+          ? rawSummary
+          : this.buildSourceFallbackSummary(item, memoryForText))
+      const rawWhenToUse = this.buildSourceWhenToUse(item, isAdmin ? memory : memoryForText)
+      const fallbackDataProfile = {
+        rowCountBucket: String(item.rowCountBucket || 'unknown') as AiRowCountBucket,
+        viewTypes: Array.isArray(item.viewTypes) ? item.viewTypes : [],
+        hasWorkflow: Boolean(item.hasWorkflow),
+        enumSketches: [],
+      }
+      const sourceDataProfile = memory?.dataProfile || fallbackDataProfile
+      const safeTextList = (values: any) => this.normalizeStringArray(values)
+        .filter(value => this.isPermissionSafeReadText(value, hiddenReferenceTokens))
       return {
         sourceId: item.sourceId,
         sourceName: item.sourceName,
@@ -1545,41 +1595,81 @@ export class AiLocalToolService {
         role: item.role,
         memoryStatus: this.buildMemoryStatus(memory?.levels || item.levels),
         levels: memory?.levels || item.levels,
-        summary: String(memory?.semanticSummary?.observedSummary || '').trim()
-          || String(memory?.description || '').trim()
-          || this.buildSourceFallbackSummary(item, memory),
-        whenToUse: this.buildSourceWhenToUse(item, memory),
+        summary,
+        whenToUse: isAdmin || this.isPermissionSafeReadText(rawWhenToUse, hiddenReferenceTokens)
+          ? rawWhenToUse
+          : '',
         viewTypes: Array.isArray(memory?.viewTypes) ? memory.viewTypes : (Array.isArray(item.viewTypes) ? item.viewTypes : []),
         hasWorkflow: Boolean(memory?.hasWorkflow ?? item.hasWorkflow),
-        rowCountBucket: String(memory?.dataProfile?.rowCountBucket || item.rowCountBucket || 'unknown') as AiRowCountBucket,
-        dataProfile: memory?.dataProfile || {
-          rowCountBucket: String(item.rowCountBucket || 'unknown') as AiRowCountBucket,
-          viewTypes: Array.isArray(item.viewTypes) ? item.viewTypes : [],
-          hasWorkflow: Boolean(item.hasWorkflow),
-          enumSketches: [],
-        },
+        rowCountBucket: String(sourceDataProfile.rowCountBucket || item.rowCountBucket || 'unknown') as AiRowCountBucket,
+        dataProfile: isAdmin
+          ? sourceDataProfile
+          : this.projectSourceDataProfileForRead(sourceDataProfile),
         keyFields: this.buildSourceKeyFields({
           ...memory,
           fields,
           queryHints: visibleQueryHints,
         }),
-        recordRouteHints: safeSemanticHints.recordRouteHints,
-        typicalQuestions: safeSemanticHints.typicalQuestions,
+        recordRouteHints: isAdmin
+          ? safeSemanticHints.recordRouteHints
+          : safeSemanticHints.recordRouteHints.filter(text => this.isPermissionSafeReadText(text, hiddenReferenceTokens)),
+        typicalQuestions: isAdmin
+          ? safeSemanticHints.typicalQuestions
+          : safeSemanticHints.typicalQuestions.filter(text => this.isPermissionSafeReadText(text, hiddenReferenceTokens)),
         fields,
-        relations: memory?.relations || [],
+        relations: isAdmin
+          ? (memory?.relations || [])
+          : this.projectSourceRelations(memory?.relations, readableFieldIds, visibleSourceIds),
         queryHints: visibleQueryHints,
-        doNotUseFor: memory?.semanticSummary?.doNotUseFor || [],
+        doNotUseFor: isAdmin
+          ? (memory?.semanticSummary?.doNotUseFor || [])
+          : safeTextList(memory?.semanticSummary?.doNotUseFor),
       }
     }))
+    const projectedAppSummary = isAdmin
+      ? manifest.appSummary
+      : {
+          ...manifest.appSummary,
+          purpose: this.isPermissionSafeReadText(manifest.appSummary.purpose, hiddenReferenceTokens)
+            ? manifest.appSummary.purpose
+            : '',
+          domainKeywords: this.normalizeStringArray(manifest.appSummary.domainKeywords)
+            .filter(text => this.isPermissionSafeReadText(text, hiddenReferenceTokens)),
+          answerBoundaries: this.normalizeStringArray(manifest.appSummary.answerBoundaries)
+            .filter(text => this.isPermissionSafeReadText(text, hiddenReferenceTokens)),
+        }
+    const projectedEntryPoints = Array.isArray(manifest.entryPoints)
+      ? (isAdmin
+          ? manifest.entryPoints
+          : manifest.entryPoints.map(item => ({
+              ...item,
+              summary: this.isPermissionSafeReadText(item.summary, hiddenReferenceTokens)
+                ? item.summary
+                : '',
+            })))
+      : []
     const evidenceProfile = this.buildAppMemoryEvidenceProfile({
-      manifest,
+      manifest: isAdmin
+        ? manifest
+        : {
+            ...manifest,
+            appSummary: projectedAppSummary,
+            entryPoints: projectedEntryPoints,
+            semanticProfile: visibleSemanticProfile,
+          },
       sources: hydratedSources,
-      sourceMemoryMap,
+      sourceMemoryMap: isAdmin
+        ? sourceMemoryMap
+        : this.buildReadProjectedSourceMemoryMap(sourceIndex, sourceMemoryMap, readableFieldIdsMap, visibleSourceIds),
       sourceNameMap,
     })
-    const responseAppSummary = String(visibleSemanticProfile?.derivedSummary || visibleSemanticProfile?.summary || '').trim()
-      || manifest.appSummary.purpose
-      || `${manifest.appName} 褰撳墠鍖呭惈 ${manifest.sourceIndex.length} 涓暟鎹簮銆俙`
+    const responseAppSummary = String(
+      visibleSemanticProfile?.derivedSummary
+      || visibleSemanticProfile?.summary
+      || '',
+    ).trim()
+      || (isAdmin ? String(manifest.appSummary.purpose || '').trim() : '')
+      || `${manifest.appName} 当前包含 ${manifest.sourceIndex.length} 个数据源。`
     return {
       tool: 'get_app_memory',
       accessibleAppsSignature,
@@ -1597,14 +1687,14 @@ export class AiLocalToolService {
           sourceIndex: manifest.sourceIndex,
           viewProfile: manifest.viewProfile,
         }),
-        summary: responseAppSummary || `${manifest.appName} 当前包含 ${manifest.sourceIndex.length} 个数据源。`,
-        domainKeywords: manifest.appSummary.domainKeywords,
-        answerBoundaries: manifest.appSummary.answerBoundaries,
+        summary: responseAppSummary,
+        domainKeywords: projectedAppSummary.domainKeywords,
+        answerBoundaries: projectedAppSummary.answerBoundaries,
         memoryStatus: this.buildMemoryStatus(manifest.levels),
         levels: manifest.levels,
         viewProfile: this.buildDefaultViewProfile(manifest.viewProfile),
         workflowProfile: this.buildDefaultWorkflowProfile(manifest.workflowProfile),
-        entryPoints: Array.isArray(manifest.entryPoints) ? manifest.entryPoints : [],
+        entryPoints: projectedEntryPoints,
         warmupState: this.buildDefaultWarmupState(manifest.warmupState),
         semanticProfile: visibleSemanticProfile,
         counts: {
@@ -1617,7 +1707,14 @@ export class AiLocalToolService {
   }
 
   async readAppDataWithContext(context: AiToolExecutionContext, input: Record<string, any> = {}): Promise<AiReadAppDataOutput> {
+    return await this.runWithExecutionAccount(context, () => this.readAppDataWithContextUnderAccount(context, input))
+  }
+
+  private async readAppDataWithContextUnderAccount(context: AiToolExecutionContext, input: Record<string, any> = {}): Promise<AiReadAppDataOutput> {
     const app = await this.resolveApp(context, input, true)
+    if (String(input.mode || '').trim() === 'trash') {
+      return await this.readTrashAppDataWithContext(context, input, app)
+    }
     const featureFlags = await this.aiConfigService.getFeatureFlags(context.conversationProfile)
     const accessibleAppsSignature = featureFlags.searchAppsCatalogInvalidateEnabled
       ? await this.getAccessibleAppsSignatureForContext(context).catch(() => undefined)
@@ -1730,7 +1827,7 @@ export class AiLocalToolService {
         return await this.formDataService.getData(appId, [tableId], {
           pageNumber,
           pageSize,
-          stage: { $nin: [FormDataStage.DRAFT] },
+          stage: { $nin: [FormDataStage.DRAFT, FormDataStage.DELETED] },
           formatData: false,
           transformFormData: false,
           fillSubTable: false,
@@ -1750,7 +1847,15 @@ export class AiLocalToolService {
     factory: () => Promise<T>,
   ) {
     this.throwIfAborted(context?.signal)
-    if (RequestStorage.current?.req?.account) {
+    const accountId = String(context?.accountId || '').trim()
+    const currentAccount = RequestStorage.current?.req?.account
+    if (
+      accountId
+      && accountId !== '0'
+      && accountId !== 'system:warmup'
+      && currentAccount
+      && String(currentAccount.id || '').trim() === accountId
+    ) {
       const result = await factory()
       this.throwIfAborted(context?.signal)
       return result
@@ -1759,9 +1864,7 @@ export class AiLocalToolService {
     const account = await this.resolveExecutionAccount(context)
     this.throwIfAborted(context?.signal)
     if (!account) {
-      const result = await factory()
-      this.throwIfAborted(context?.signal)
-      return result
+      throw this.buildAccountContextMissingError()
     }
 
     return await new Promise<T>((resolve, reject) => {
@@ -1776,6 +1879,17 @@ export class AiLocalToolService {
     })
   }
 
+  private buildAccountContextMissingError() {
+    const error = new Error('\u5f53\u524d AI \u8bfb\u53d6\u7f3a\u5c11\u660e\u786e\u7684\u8d26\u53f7\u4e0a\u4e0b\u6587\uff0c\u5df2\u62d2\u7edd\u6267\u884c\u3002') as Error & {
+      code?: string
+      details?: Record<string, any>
+    }
+    error.name = 'AiReadAccessError'
+    error.code = 'ACCOUNT_CONTEXT_MISSING'
+    error.details = { reason: 'explicit_account_required' }
+    return error
+  }
+
   private throwIfAborted(signal?: AbortSignal) {
     if (!signal?.aborted) {
       return
@@ -1787,13 +1901,14 @@ export class AiLocalToolService {
 
   private async resolveExecutionAccount(context?: Pick<AiToolExecutionContext, 'accountId' | 'accountName'>) {
     const accountId = String(context?.accountId || '').trim()
-    if (!accountId || accountId === '0' || accountId === 'system:warmup') {
+    if (!accountId || accountId === '0') {
+      return null
+    }
+    if (accountId === 'system:warmup') {
       return await this.workbenchService.getAnonymousUser().catch(() => null)
     }
 
-    return await this.workbenchService.getUserById(accountId).catch(async () => {
-      return await this.workbenchService.getAnonymousUser().catch(() => null)
-    })
+    return await this.workbenchService.getUserById(accountId).catch(() => null)
   }
 
   private isRetryableTableReadError(error: unknown) {
@@ -2027,6 +2142,7 @@ export class AiLocalToolService {
           items: singleResult.result.records,
         })
         : [],
+      ...(singleResult.warnings?.length ? { warnings: singleResult.warnings } : {}),
     }
   }
 
@@ -2065,6 +2181,9 @@ export class AiLocalToolService {
       ? 'batch_record_rows'
       : (String(merged.mergedAggregation?.kind || '').trim() === 'summary_only' ? 'batch_record_total' : 'batch_record_aggregate')
     const relativeTimeRisk = this.buildRelativeTimeFilterRisk(context, request)
+    const referenceWarnings = this.mergeReferenceWarnings(
+      outcome.perTargetResults.flatMap(item => item.warnings || []),
+    )
 
     return {
       tool: 'read_app_data',
@@ -2120,6 +2239,7 @@ export class AiLocalToolService {
           items: merged.mergedRecords,
         })
         : [],
+      ...(referenceWarnings.length ? { warnings: referenceWarnings } : {}),
     }
   }
 
@@ -3112,6 +3232,7 @@ export class AiLocalToolService {
     return {
       target: resolvedTarget,
       result: singleResult,
+      warnings: Array.isArray(result?.warnings) ? result.warnings as AiReadAppDataWarning[] : [],
     }
   }
 
@@ -3175,6 +3296,7 @@ export class AiLocalToolService {
             fields: singleResult.result.fields,
             records: singleResult.result.records,
             aggregation: singleResult.result.aggregation,
+            ...(singleResult.warnings?.length ? { warnings: singleResult.warnings } : {}),
             durationMs: Math.max(0, Date.now() - targetStartedAt),
           }
         } catch (error) {
@@ -3439,7 +3561,11 @@ export class AiLocalToolService {
     }
   }
 
-  private throwReadAppDataInputError(message: string, code: string, details: Record<string, any>) {
+  private throwReadAppDataInputError(
+    message: string,
+    code: string,
+    details: Record<string, any>,
+  ): never {
     const error = new Error(message) as Error & { code?: string; details?: Record<string, any> }
     error.name = 'AiToolInputValidationError'
     error.code = code
@@ -3450,8 +3576,114 @@ export class AiLocalToolService {
     throw error
   }
 
+  private async readTrashAppDataWithContext(
+    context: AiToolExecutionContext,
+    input: Record<string, any>,
+    app: { id: string; name?: string },
+  ): Promise<AiReadAppDataOutput> {
+    const target = input.target && typeof input.target === 'object' ? input.target : null
+    const targets = Array.isArray(input.targets) ? input.targets : []
+    if (targets.length > 1) {
+      this.throwReadAppDataInputError(
+        'trash 模式一次只能读取一个数据源。',
+        'READ_APP_DATA_TRASH_TARGET_INVALID',
+        { appId: app.id },
+      )
+    }
+    const targetId = String(target?.id || targets[0]?.id || input.tableId || '').trim()
+    const { table, tables } = await this.resolveForm(context, { ...input, tableId: targetId }, true)
+    if (!table) {
+      this.throwReadAppDataInputError(
+        'trash 模式需要明确的数据源。',
+        'READ_APP_DATA_TRASH_TARGET_INVALID',
+        { appId: app.id, targetId },
+      )
+    }
+    const readableTable = await this.buildAiReadableTable(app.id, table)
+    const limit = Number(input.limit)
+    const pageSize = Math.max(1, Math.min(50, Math.floor(Number.isFinite(limit) && limit > 0 ? limit : 20)))
+    const buckets = await this.formDataService.getData(app.id, [readableTable.uid], {
+      pageNumber: 1,
+      pageSize,
+      stage: FormDataStage.DELETED,
+      formatData: true,
+      transformFormData: true,
+      fillSubTable: true,
+      transformRelated: true,
+      
+      transformRelatedResultObject: false,
+    } as any, {
+      enforceFieldReadAuth: true,
+    })
+    const bucket = Array.isArray(buckets) ? buckets[0] : null
+    const records = this.normalizeRecordItems(
+      this.projectReadableRecordRows(readableTable, Array.isArray(bucket?.rows) ? bucket.rows : [], tables),
+    )
+    const total = Number.isFinite(Number(bucket?.count)) ? Number(bucket?.count) : records.length
+    let fieldNames = Array.isArray(bucket?.fields)
+      ? bucket.fields
+        .filter((item: any): item is Field => Boolean(item) && !this.isSystemFieldSafe(item))
+        .map((item: Field) => item.alias || item.uid)
+      : []
+    if (!fieldNames.length) {
+      fieldNames = this.extractRecordFieldNames(readableTable, records)
+    }
+    const resolvedTarget = {
+      type: 'source' as const,
+      id: readableTable.uid,
+      appId: app.id,
+      name: readableTable.alias || readableTable.uid,
+    }
+    return {
+      tool: 'read_app_data',
+      status: 'ok',
+      summary: `回收站共 ${total} 条记录，返回 ${records.length} 条。`,
+      resolved: {
+        appId: app.id,
+        appName: app.name || app.id,
+        mode: 'trash',
+        target: resolvedTarget,
+        targets: [resolvedTarget],
+        request: {
+          executionPreference: 'auto',
+          returnMode: 'per_target',
+          partialPolicy: 'allow_partial',
+          batchSize: 1,
+        } as any,
+      },
+      result: {
+        kind: 'record_rows',
+        summary: '',
+        answerText: '',
+        itemsText: this.buildSearchRecordItemsText(readableTable, records, null, 'records', tables),
+        total,
+        matchedCount: total,
+        returnedRows: records.length,
+        resultCount: records.length,
+        fields: fieldNames,
+        records,
+        aggregation: null,
+        executionSummary: {
+          strategy: 'hard_serial',
+          executionPreference: 'auto',
+          returnMode: 'per_target',
+          partialPolicy: 'allow_partial',
+          batchSize: 1,
+          partial: false,
+          succeededCount: 1,
+          failedCount: 0,
+          queuedCount: 0,
+          timedOutCount: 0,
+          achievedConcurrency: 1,
+          circuitBroken: false,
+        },
+      },
+      evidence: this.buildRecordReadEvidence({ items: records }),
+    }
+  }
+
   private async readSourceRecordsWithContext(context: AiToolExecutionContext, input: Record<string, any>) {
-    const { app, table } = await this.resolveForm(context, input, true)
+    const { app, table, tables } = await this.resolveForm(context, input, true)
     const readableTable = await this.buildAiReadableTable(app.id, table)
     const resolvedInput = { ...input }
     const filterPlan = this.buildSearchFormFilterPlan(readableTable, resolvedInput)
@@ -3459,13 +3691,14 @@ export class AiLocalToolService {
     const timeBucketScanLimit = timeBucketRequest ? 10000 : undefined
     const page = this.normalizePageSize(resolvedInput.page, 1, 100000)
     const pageSize = this.normalizePageSize(resolvedInput.pageSize, 10, 50)
-    const orderBy = this.buildSearchFormOrderBy(table, resolvedInput.sortBy, resolvedInput.sortOrder)
+    const orderBy = this.buildSearchFormOrderBy(readableTable, resolvedInput.sortBy, resolvedInput.sortOrder)
     const hasFilters = Boolean(filterPlan.databaseFilters || filterPlan.postFilters)
     let bucketCount: number | undefined
     let filteredRows: Array<Record<string, any>> = []
     let pageRows: Array<Record<string, any>> = []
     let fieldNames: string[] = []
     let aggregation: RecordAggregationResult | null = null
+    const referenceIssues: ReferenceWarningIssue[] = []
 
     if (filterPlan.postFilters || timeBucketRequest) {
       const allRowsResult = await this.loadRowsForSearchFormPostFilter(app.id, table.uid, {
@@ -3492,12 +3725,14 @@ export class AiLocalToolService {
         orderBy,
         pageNumber: page,
         pageSize,
-        stage: { $nin: [FormDataStage.DRAFT] },
+        stage: { $nin: [FormDataStage.DRAFT, FormDataStage.DELETED] },
         formatData: true,
         transformFormData: true,
         fillSubTable: true,
         transformRelated: true,
-        transformRelatedResultObject: true,
+        
+        transformRelatedResultObject: false,
+        preserveRelatedIds: true,
       } as any, {
         enforceFieldReadAuth: true,
       })
@@ -3509,7 +3744,7 @@ export class AiLocalToolService {
           .filter((item): item is Field => Boolean(item) && !this.isSystemFieldSafe(item))
           .map(item => item.alias || item.uid)
         : []
-      aggregation = await this.buildRecordAggregation(app.id, readableTable, filterPlan.databaseFilters, context, resolvedInput)
+      aggregation = await this.buildRecordAggregation(app.id, readableTable, filterPlan.databaseFilters, context, resolvedInput, referenceIssues)
       filteredRows = pageRows
     }
 
@@ -3518,7 +3753,22 @@ export class AiLocalToolService {
     const timeBucketCount = aggregation && aggregation.kind === 'time_buckets'
       ? aggregation.returnedBucketCount
       : 0
-    const items = summaryOnlyAggregate || timeBucketAggregate ? [] : this.normalizeRecordItems(pageRows)
+    if (!summaryOnlyAggregate && !timeBucketAggregate) {
+      await this.hydrateRelationEntityValues(app.id, readableTable, pageRows)
+    }
+    if (!summaryOnlyAggregate && !timeBucketAggregate && pageRows.length) {
+      referenceIssues.push(...await this.collectUnresolvedReferenceIssues(readableTable, pageRows))
+    }
+    const relationIssues = !summaryOnlyAggregate && !timeBucketAggregate && pageRows.length
+      ? this.collectUnresolvedRelationIssues(readableTable, pageRows)
+      : []
+    const warnings = [
+      ...this.buildReferenceWarnings(this.mergeReferenceIssues(referenceIssues)),
+      ...this.buildRelationWarnings(relationIssues),
+    ]
+    const items = summaryOnlyAggregate || timeBucketAggregate
+      ? []
+      : this.normalizeRecordItems(this.projectReadableRecordRows(readableTable, pageRows, tables))
     const totalCount = filterPlan.postFilters
       ? filteredRows.length
       : (Number.isFinite(bucketCount) && Number(bucketCount) >= 0 ? Number(bucketCount) : items.length)
@@ -3546,9 +3796,11 @@ export class AiLocalToolService {
         items,
         aggregation,
         String(resolvedInput.mode || '').trim() === 'aggregate' ? 'aggregate' : 'records',
+        tables,
       ),
       items,
       aggregation,
+      ...(warnings.length ? { warnings } : {}),
       meta: {
         bucketCount,
         filters: filterPlan.databaseFilters || null,
@@ -4168,12 +4420,61 @@ export class AiLocalToolService {
   }
 
   async listAccessibleAppsForContext(context: AiToolExecutionContext) {
-    return await this.listAccessibleApps(context)
+    return await this.runWithExecutionAccount(context, () => this.listAccessibleApps(context))
   }
 
   async getAccessibleAppsSignatureForContext(context: AiToolExecutionContext) {
-    const apps = await this.listAccessibleApps(context)
-    return this.buildAccessibleAppsSignature(apps)
+    return await this.runWithExecutionAccount(context, async () => {
+      const apps = await this.listAccessibleApps(context)
+      return this.buildAccessibleAppsSignature(apps)
+    })
+  }
+
+  async resolveReadSafetyTokens(
+    context: Pick<AiToolExecutionContext, 'accountId' | 'accountName' | 'signal'>,
+    appIds: string[],
+  ) {
+    return await this.runWithExecutionAccount(context, async () => {
+      const hiddenFieldTokens = new Set<string>()
+      const internalTableTokens = new Set<string>()
+      const normalizedAppIds = [...new Set(
+        (Array.isArray(appIds) ? appIds : [])
+          .map(item => String(item || '').trim())
+          .filter(Boolean),
+      )]
+      const collectFields = (fields: Field[], readableFieldIds: Set<string>) => {
+        for (const field of Array.isArray(fields) ? fields : []) {
+          const fieldId = String(field?.uid || '').trim()
+          if (fieldId && !readableFieldIds.has(fieldId)) {
+            hiddenFieldTokens.add(fieldId)
+            const alias = String(field?.alias || '').trim()
+            if (alias.length > 1) {
+              hiddenFieldTokens.add(alias)
+            }
+          }
+          collectFields(field?.subTableFields || [], readableFieldIds)
+          collectFields(field?.relatedTableFields || [], readableFieldIds)
+        }
+      }
+      await Promise.all(normalizedAppIds.map(async appId => {
+        const body = await this.projectService.getNocodeBodyWithOtherDataSources(appId).catch(() => null)
+        const tables = [
+          ...(body?.formData?.tables || []),
+          ...((body?.otherDataSources || []).flatMap(source => source?.tables || [])),
+        ] as Table[]
+        await Promise.all(tables.map(async table => {
+          const tableId = String(table?.uid || '').trim()
+          if (!tableId) return
+          internalTableTokens.add(tableId)
+          const readableFieldIds = new Set(await this.getAiReadableFieldIds(appId, tableId))
+          collectFields(table.fields || [], readableFieldIds)
+        }))
+      }))
+      return {
+        hiddenFieldTokens: [...hiddenFieldTokens],
+        internalTableTokens: [...internalTableTokens],
+      }
+    })
   }
 
   async canReuseCachedToolOutput(
@@ -4237,7 +4538,20 @@ export class AiLocalToolService {
     const apps = await this.listAccessibleAppsFromServices(context)
     const aiScopedApps = this.applyAiPermissionToApps(apps, this.workbenchService.getAiPermissionConfig())
     const scopedApps = this.applyAppScopeToApps(aiScopedApps, context.appScope)
-    return await this.filterAppsWithReadableBody(scopedApps)
+    const account = await this.resolveReadVisibilityAccount(context)
+    return await this.filterAppsWithReadableBody(scopedApps, account)
+  }
+
+  private async resolveReadVisibilityAccount(context: AiToolExecutionContext): Promise<Account | null> {
+    const accountId = String(context.accountId || '').trim()
+    if (!accountId || accountId === '0' || accountId === 'system:warmup') {
+      return null
+    }
+    const currentAccount = RequestStorage.current?.req?.account
+    if (currentAccount && String(currentAccount.id || '').trim() === accountId) {
+      return currentAccount
+    }
+    return await this.workbenchService.getUserById(accountId).catch(() => null)
   }
 
   private buildAccessibleAppsSignature(
@@ -4269,7 +4583,6 @@ export class AiLocalToolService {
       : await this.projectService.getSharePermissionsByAccountId(accountId)
     return this.normalizeAccessibleAppItems(apps)
   }
-
   private applyAppScopeToApps(
     apps: Array<{ id: string; name?: string; groupId?: string; createTime?: any; sort?: any }>,
     appScope?: AiToolExecutionContext['appScope'],
@@ -4301,12 +4614,26 @@ export class AiLocalToolService {
 
   private async filterAppsWithReadableBody(
     apps: Array<{ id: string; name?: string; groupId?: string; createTime?: any; sort?: any }>,
+    account?: Account | null,
   ) {
+    if (!account) {
+      return []
+    }
+    const requiresPermissionCheck = !isSystemAdminAccount(account)
     const readableApps = await Promise.all(
       apps.map(async app => {
         try {
           const body = await this.projectService.getNocodeBody(app.id)
-          return body ? app : null
+          if (!body) {
+            return null
+          }
+          if (
+            requiresPermissionCheck
+            && !await this.projectService.canReadNocodeByAccount(app.id, account)
+          ) {
+            return null
+          }
+          return app
         } catch {
           return null
         }
@@ -4730,9 +5057,10 @@ export class AiLocalToolService {
 
   private async resolveForm(context: AiToolExecutionContext, input: Record<string, any>, required = false) {
     const app = await this.resolveApp(context, input, required)
-    if (!app) return { app: null, table: null }
+    if (!app) return { app: null, table: null, tables: [] as Table[] }
     const body = await this.projectService.getNocodeBody(app.id)
-    const tables = (body?.formData?.tables || []).filter(item => !item.meta?.extra?.primaryTable)
+    const allTables = (body?.formData?.tables || []) as Table[]
+    const tables = allTables.filter(item => !item.meta?.extra?.primaryTable)
     const explicitTableId = String(input.tableId || '').trim()
     const explicitTableName = String(input.tableName || '').trim()
     if (explicitTableName) {
@@ -4740,13 +5068,68 @@ export class AiLocalToolService {
     }
     if (explicitTableId) {
       const matched = tables.find(item => item.uid === explicitTableId)
-      if (matched) return { app, table: matched }
+      if (matched) return { app, table: matched, tables: allTables }
       throw new Error(`应用“${app.name}”中不存在 sourceId/tableId="${explicitTableId}" 对应的数据源。请先调 get_app_memory，使用返回的 sources[].sourceId。`)
     }
     if (required) {
       throw new Error(`当前还无法确定数据源。请先调 get_app_memory 查看应用“${app.name}”的 sources，再在 read_app_data 中显式传 target.id。`)
     }
-    return { app, table: null }
+    return { app, table: null, tables: allTables }
+  }
+
+  
+  private projectReadableRecordRows(table: Table, rows: Array<Record<string, any>>, tables: Table[] = []) {
+    const businessFieldKeys = new Set(
+      this.getNonSystemFields(table).map(field => String(field.uid || '').trim()),
+    )
+    const subTables = new Map<string, Table>()
+    for (const field of table.fields || []) {
+      const subTableUID = String(field.meta?.extra?.subTableUID?.[1] || '').trim()
+      const subTable = subTableUID ? tables.find(item => item.uid === subTableUID) : undefined
+      if (subTable) subTables.set(String(field.uid || '').trim(), subTable)
+    }
+    const recordIdKey = String(getUUIDSystemField(table.fields || [])?.uid || '').trim()
+    return (Array.isArray(rows) ? rows : []).map(row => {
+      const record: Record<string, any> = {}
+      for (const [key, value] of Object.entries(row || {})) {
+        const baseKey = key.endsWith('_entity')
+          ? key.slice(0, -7)
+          : (key.endsWith('_ids') ? key.slice(0, -4) : key)
+        if (!businessFieldKeys.has(baseKey)) continue
+        const subTable = subTables.get(baseKey)
+        record[key] = subTable && Array.isArray(value)
+          ? this.projectReadableSubTableRows(subTable, value)
+          : value
+      }
+      const recordId = recordIdKey ? row?.[recordIdKey] : undefined
+      if (recordId !== undefined && recordId !== null && recordId !== '') {
+        record.recordId = recordId
+      }
+      return record
+    })
+  }
+
+  
+  private projectReadableSubTableRows(subTable: Table, rows: any[]) {
+    const businessFieldKeys = new Set(
+      this.getNonSystemFields(subTable).map(field => String(field.uid || '').trim()),
+    )
+    const rowIdKey = String(getUUIDSystemField(subTable.fields || [])?.uid || '').trim()
+    return rows.map(row => {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) return row
+      const projected: Record<string, any> = {}
+      for (const [key, value] of Object.entries(row)) {
+        const baseKey = key.endsWith('_entity')
+          ? key.slice(0, -7)
+          : (key.endsWith('_ids') ? key.slice(0, -4) : key)
+        if (businessFieldKeys.has(baseKey)) projected[key] = value
+      }
+      const rowId = rowIdKey ? row?.[rowIdKey] : undefined
+      if (rowId !== undefined && rowId !== null && rowId !== '') {
+        projected.rowId = rowId
+      }
+      return projected
+    })
   }
 
   private normalizeRecordItems(value: any) {
@@ -4765,7 +5148,9 @@ export class AiLocalToolService {
   private normalizeRecordValue(value: any): any {
     if (value === null || value === undefined) return value
     if (typeof value === 'string') return value
-    if (typeof value === 'number' || typeof value === 'boolean') return value
+    
+    if (typeof value === 'number') return Number.isFinite(value) ? value : null
+    if (typeof value === 'boolean') return value
     if (Array.isArray(value)) return value.map(item => this.normalizeRecordValue(item))
     if (typeof value === 'object') {
       const importantObject = { id: value.id, name: value.name, uid: value.uid, alias: value.alias }
@@ -4776,7 +5161,8 @@ export class AiLocalToolService {
           return result
         }, {} as Record<string, any>)
       }
-      return JSON.stringify(value)
+      
+      return this.normalizeRecordItem(value)
     }
     return String(value)
   }
@@ -4847,11 +5233,10 @@ export class AiLocalToolService {
         continue
       }
 
-      const field = this.resolveField(table, key)
-      const fieldKey = field?.uid || this.resolveFieldKey(table, key)
-      if (!fieldKey) {
-        continue
-      }
+      this.assertNotFilterStructureKey(table, key)
+      this.assertReadableFilterField(table, key)
+      const field = this.resolveQueryField(table, key)
+      const fieldKey = field?.uid || key
       const normalizedValue = this.normalizeFieldFilterValue(value)
       if (normalizedValue === undefined) {
         continue
@@ -4947,9 +5332,10 @@ export class AiLocalToolService {
         if (normalized) accumulator[key] = normalized
         return accumulator
       }
-      const field = this.resolveField(table, key)
-      const fieldKey = field?.uid || this.resolveFieldKey(table, key)
-      if (!fieldKey) return accumulator
+      this.assertNotFilterStructureKey(table, key)
+      this.assertReadableFilterField(table, key)
+      const field = this.resolveQueryField(table, key)
+      const fieldKey = field?.uid || key
       const normalizedValue = this.normalizeFieldFilterValue(value)
       if (normalizedValue === undefined) return accumulator
       accumulator[fieldKey] = normalizedValue
@@ -5222,16 +5608,60 @@ export class AiLocalToolService {
       : null
   }
 
-  private resolveFieldKey(table: any, key: string) {
+  
+  private resolveQueryField(table: any, key: string) {
     const normalizedKey = String(key || '').trim()
-    if (!normalizedKey) return ''
-    return this.resolveField(table, normalizedKey)?.uid || normalizedKey
+    if (!normalizedKey) return null
+    const businessField = this.resolveField(table, normalizedKey)
+    if (businessField) return businessField
+    const lowered = normalizedKey.toLowerCase()
+    if (lowered !== 'recordid' && lowered !== '_uuid') return null
+    return getUUIDSystemField(table?.fields || []) || null
+  }
+
+  private assertReadableFilterField(table: Table, key: string) {
+    if (this.resolveQueryField(table, key) || this.isSystemFieldKey(key)) {
+      return
+    }
+    this.throwReadAppDataInputError(
+      `字段“${key}”不可读或不存在，无法筛选。请改用字段显示名或字段 uid；App Plan 的字段 key 不能直接用，字段 uid 可从 get_app_summary.bindings 获取（工作台内可调 get_app_memory 查看可读字段）。`,
+      'FIELD_NOT_READABLE',
+      {
+        field: key,
+      },
+    )
+  }
+
+  private assertNotFilterStructureKey(table: Table, key: string) {
+    if (!['logic', 'condition', 'conditions'].includes(key) || this.resolveField(table, key)) {
+      return
+    }
+    this.throwReadAppDataInputError(
+      `filters 格式不正确：「${key}」是筛选结构字段，不是表单字段。filters 以字段为 key，例如 {"客户名称":"示例"} 或 {"客户名称":{"$contains":"示例"}}；组合条件用 $and/$or/$not。`,
+      'READ_APP_DATA_FILTER_FORMAT_INVALID',
+      {
+        key,
+      },
+    )
   }
 
   private buildSearchFormOrderBy(table: any, sortBy: any, sortOrder: any) {
-    const fieldKey = this.resolveFieldKey(table, String(sortBy || '').trim())
-    if (!fieldKey) return undefined
-    return { [fieldKey]: sortOrder === 'asc' ? SortType.ASC : SortType.DESC }
+    const normalizedSortBy = String(sortBy || '').trim()
+    if (!normalizedSortBy) return undefined
+    const field = this.resolveQueryField(table, normalizedSortBy)
+    if (!field) {
+      if (this.isSystemFieldKey(normalizedSortBy)) {
+        return { [normalizedSortBy]: sortOrder === 'asc' ? SortType.ASC : SortType.DESC }
+      }
+      this.throwReadAppDataInputError(
+        `字段“${normalizedSortBy}”不可读或不存在，无法排序。请改用字段显示名或字段 uid；App Plan 的字段 key 不能直接用，字段 uid 可从 get_app_summary.bindings 获取（工作台内可调 get_app_memory 查看可读字段）。`,
+        'FIELD_NOT_READABLE',
+        {
+          field: normalizedSortBy,
+        },
+      )
+    }
+    return { [field.uid]: sortOrder === 'asc' ? SortType.ASC : SortType.DESC }
   }
 
   private async loadRowsForSearchFormPostFilter(
@@ -5259,12 +5689,14 @@ export class AiLocalToolService {
           orderBy: options.orderBy,
           pageNumber: page,
           pageSize: currentPageSize,
-          stage: { $nin: [FormDataStage.DRAFT] },
+          stage: { $nin: [FormDataStage.DRAFT, FormDataStage.DELETED] },
           formatData,
           transformFormData: true,
           fillSubTable: true,
           transformRelated: true,
-          transformRelatedResultObject: true,
+          
+          transformRelatedResultObject: false,
+          preserveRelatedIds: true,
         } as any, {
           enforceFieldReadAuth: true,
         })
@@ -5593,6 +6025,7 @@ export class AiLocalToolService {
     items: Array<Record<string, any>>,
     aggregation?: RecordAggregationResult | null,
     mode: 'records' | 'aggregate' = 'records',
+    tables: Table[] = [],
   ) {
     if (mode === 'aggregate') {
       return this.buildAggregationItemsText(aggregation)
@@ -5600,7 +6033,7 @@ export class AiLocalToolService {
 
     const sections = [
       this.buildAggregationItemsText(aggregation),
-      items.length ? `记录样本:\n${this.buildRecordTableText(table, items)}` : '',
+      items.length ? `记录样本:\n${this.buildRecordTableText(table, items, tables)}` : '',
     ].filter(Boolean)
 
     return sections.join('\n\n')
@@ -5612,6 +6045,7 @@ export class AiLocalToolService {
     filters: Record<string, any> | null,
     context: AiToolExecutionContext,
     input: Record<string, any>,
+    referenceIssues?: ReferenceWarningIssue[],
   ): Promise<RecordAggregationResult | null> {
     if (this.resolveTimeBucketAggregationRequest(table, input)) {
       throw new Error(AI_LOCAL_TOOL_COPY.timeGranularityBucketOnly)
@@ -5649,12 +6083,19 @@ export class AiLocalToolService {
         .filter(item => item.count > 0),
     )
 
-    const groupedItems = (await this.hydrateRecordAggregationItems(
-      appId,
-      table,
+    const organizeHydrated = await this.hydrateOrganizeAggregationItems(
       groupField,
-      aggregationItems,
-    ))
+      await this.hydrateRecordAggregationItems(
+        appId,
+        table,
+        groupField,
+        aggregationItems,
+      ),
+    )
+    if (organizeHydrated.issues.length && referenceIssues) {
+      referenceIssues.push(...organizeHydrated.issues)
+    }
+    const groupedItems = organizeHydrated.items
       .filter(item => item.count > 0)
       .sort((left, right) =>
         right.count - left.count
@@ -5707,6 +6148,208 @@ export class AiLocalToolService {
       allGroups: groupedItems,
       itemsText: this.buildValueCountTableText(returnedGroups, groupField.alias || groupField.uid),
     }
+  }
+
+  
+  private async hydrateOrganizeAggregationItems(
+    field: Field,
+    items: Array<{ value: string; count: number; referenceIds?: string[] }>,
+  ): Promise<{
+    items: Array<{ value: string; count: number; referenceIds?: string[] }>
+    issues: ReferenceWarningIssue[]
+  }> {
+    const subType = field?.meta?.subType
+    if (!items.length || (subType !== 'account' && subType !== 'department')) {
+      return { items, issues: [] }
+    }
+
+    const tokenized = items.map(item => ({
+      ...item,
+      ids: this.splitOrganizeAggregationValue(item.value),
+    }))
+    const ids = this.uniqueStrings(tokenized.flatMap(item => item.ids))
+    if (!ids.length) {
+      return { items, issues: [] }
+    }
+
+    const organizeCache = this.moduleRef.get(OrganizeCacheService, { strict: false })
+    const nameById = subType === 'account'
+      ? await organizeCache.resolveUserDisplayNames(ids)
+      : await organizeCache.resolveDepartmentNames(ids)
+    const unresolved = ids.filter(id => !nameById.has(id) && this.isReferenceValueToken(id))
+
+    const merged = new Map<string, { value: string; count: number; referenceIds: string[] }>()
+    tokenized.forEach(item => {
+      const value = item.ids.map(id => nameById.get(id) || id).join('、') || item.value
+      const entry = merged.get(value) || { value, count: 0, referenceIds: [] }
+      entry.count += item.count
+      entry.referenceIds.push(...item.ids)
+      merged.set(value, entry)
+    })
+
+    return {
+      items: Array.from(merged.values()).map(item => ({
+        value: item.value,
+        count: item.count,
+        referenceIds: this.uniqueStrings(item.referenceIds),
+      })),
+      issues: unresolved.length
+        ? [{
+          fieldUid: field.uid,
+          fieldName: field.alias || field.uid,
+          values: unresolved.slice(0, 20),
+        }]
+        : [],
+    }
+  }
+
+  private splitOrganizeAggregationValue(value: string) {
+    return String(value || '')
+      .split(/[、,]/)
+      .map(item => item.trim())
+      .filter(item => item && item !== 'null' && item !== 'undefined')
+  }
+
+  private async collectUnresolvedReferenceIssues(
+    table: Table,
+    rows: Array<Record<string, any>>,
+  ): Promise<ReferenceWarningIssue[]> {
+    const issues: ReferenceWarningIssue[] = []
+    const organizeFields = this.getNonSystemFields(table).filter(field => (
+      field?.meta?.subType === 'account' || field?.meta?.subType === 'department'
+    ))
+    for (const field of organizeFields) {
+      const values = this.uniqueStrings(rows.flatMap(row => {
+        const entityValue = row?.[`${field.uid}_entity`]
+        const primaryValue = this.getRowValue(row, field)
+        return this.splitOrganizeAggregationValue(
+          String(entityValue || primaryValue || ''),
+        )
+      }))
+      if (!values.length) continue
+      const organizeCache = this.moduleRef.get(OrganizeCacheService, { strict: false })
+      const isDepartment = field.meta?.subType === 'department'
+      const nameById = isDepartment
+        ? await organizeCache.resolveDepartmentNames(values)
+        : await organizeCache.resolveUserDisplayNames(values)
+      
+      const knownNames = new Set<string>(isDepartment
+        ? (await organizeCache.getAllDepartments()).map(item => String(item?.name || '').trim())
+        : (await organizeCache.getAllUsers()).flatMap(item => [
+          String(item?.realname || '').trim(),
+          String(item?.user || '').trim(),
+        ]))
+      const unresolved = values.filter(value => (
+        !nameById.has(value)
+        && !knownNames.has(value)
+        && this.isReferenceValueToken(value)
+      ))
+      if (unresolved.length) {
+        issues.push({
+          fieldUid: field.uid,
+          fieldName: field.alias || field.uid,
+          values: unresolved.slice(0, 20),
+        })
+      }
+    }
+    return issues
+  }
+
+  private isReferenceValueToken(value: string) {
+    return /^[a-z0-9]{12,32}$/i.test(value)
+  }
+
+  private mergeReferenceIssues(issues: ReferenceWarningIssue[]): ReferenceWarningIssue[] {
+    const merged = new Map<string, ReferenceWarningIssue>()
+    issues.forEach(issue => {
+      const entry = merged.get(issue.fieldUid) || {
+        fieldUid: issue.fieldUid,
+        fieldName: issue.fieldName,
+        values: [],
+      }
+      entry.values = this.uniqueStrings([...entry.values, ...issue.values])
+      merged.set(issue.fieldUid, entry)
+    })
+    return Array.from(merged.values()).map(item => ({
+      ...item,
+      values: item.values.slice(0, 20),
+    }))
+  }
+
+  private mergeReferenceWarnings(warnings: AiReadAppDataWarning[]): AiReadAppDataWarning[] {
+    const merged = new Map<string, AiReadAppDataWarning>()
+    for (const warning of warnings) {
+      const fieldUid = String(warning.details?.fieldUid || '')
+      const key = `${warning.code}:${fieldUid}`
+      const existing = merged.get(key)
+      if (!existing) {
+        merged.set(key, warning)
+        continue
+      }
+      const existingValues = Array.isArray(existing.details?.values) ? existing.details!.values as unknown[] : []
+      const nextValues = Array.isArray(warning.details?.values) ? warning.details!.values as unknown[] : []
+      existing.details = {
+        ...existing.details,
+        values: this.uniqueStrings([...existingValues, ...nextValues].map(item => String(item ?? '')))
+          .slice(0, 20),
+      }
+    }
+    return Array.from(merged.values())
+  }
+
+  private buildReferenceWarnings(issues: ReferenceWarningIssue[]): AiReadAppDataWarning[] {
+    return issues.map(issue => ({
+      code: 'READ_REFERENCE_UNRESOLVED',
+      message: `字段“${issue.fieldName}”有无法解析的成员/部门值，已按原始 ID 返回；可能是账号已删除或引用数据不在当前可见范围。`,
+      details: {
+        fieldUid: issue.fieldUid,
+        fieldName: issue.fieldName,
+        values: issue.values.slice(0, 20),
+      },
+    }))
+  }
+
+  
+  private collectUnresolvedRelationIssues(
+    table: Table,
+    rows: Array<Record<string, any>>,
+  ): ReferenceWarningIssue[] {
+    const issues: ReferenceWarningIssue[] = []
+    for (const field of this.getNonSystemFields(table)) {
+      if (field.meta?.extra?.widgetType !== 'widget.form.relatedData') continue
+      const fieldUid = String(field.uid || '').trim()
+      if (!fieldUid) continue
+      const unresolved: string[] = []
+      for (const row of rows) {
+        const ids = row?.[`${fieldUid}_ids`]
+        const entities = row?.[`${fieldUid}_entity`]
+        if (!Array.isArray(ids) || !Array.isArray(entities)) continue
+        ids.forEach((id, index) => {
+          const value = String(id ?? '').trim()
+          if (!this.isReferenceValueToken(value)) return
+          if (String(entities[index] ?? '').trim() === value) unresolved.push(value)
+        })
+      }
+      if (!unresolved.length) continue
+      issues.push({
+        fieldUid,
+        fieldName: String(field.alias || fieldUid),
+        values: this.uniqueStrings(unresolved),
+      })
+    }
+    return issues
+  }
+
+  private buildRelationWarnings(issues: ReferenceWarningIssue[]): AiReadAppDataWarning[] {
+    return issues.map(issue => ({
+      code: 'READ_RELATION_UNRESOLVED',
+      message: `字段“${issue.fieldName}”有无法解析的关联记录，已按原始 ID 返回；可能是记录已删除或不在当前可见范围。`,
+      details: {
+        fieldUid: issue.fieldUid,
+        fieldName: issue.fieldName,
+        values: issue.values.slice(0, 20),
+      },
+    }))
   }
 
   private async hydrateRecordAggregationItems(
@@ -5780,7 +6423,7 @@ export class AiLocalToolService {
       },
       pageNumber: 1,
       pageSize: Math.min(Math.max(relatedValues.length, 1), 5000),
-      stage: { $nin: [FormDataStage.DRAFT] },
+      stage: { $nin: [FormDataStage.DRAFT, FormDataStage.DELETED] },
       formatData: true,
       transformFormData: true,
       fillSubTable: true,
@@ -5804,15 +6447,51 @@ export class AiLocalToolService {
     }, new Map<string, string>())
   }
 
+  
+  private async hydrateRelationEntityValues(
+    appId: string,
+    table: Table,
+    rows: Array<Record<string, any>>,
+  ) {
+    if (!rows.length) return
+    for (const field of this.getNonSystemFields(table)) {
+      if (!this.isRelatedField(field)) continue
+      
+      if (field.meta?.extra?.widgetType === 'widget.form.relatedData') continue
+      const values = this.uniqueStrings(rows.flatMap(row => {
+        const value = this.getRowValue(row, field)
+        return (Array.isArray(value) ? value : [value])
+          .map(item => String(item || '').trim())
+      }))
+      if (!values.length) continue
+      const displayMap = await this.loadRelatedAggregationDisplayMap(appId, table, field, values)
+      if (!displayMap.size) continue
+      rows.forEach(row => {
+        const value = this.getRowValue(row, field)
+        const display = (Array.isArray(value) ? value : [value])
+          .map(item => displayMap.get(String(item || '').trim()) || '')
+          .filter(Boolean)
+          .join(',')
+        if (display) {
+          row[`${field.uid}_entity`] = display
+        }
+      })
+    }
+  }
+
   private resolveAggregationDisplayField(table: Table) {
+    const textField = this.getNonSystemFields(table)
+      .find(item => this.isTextLikeField(item) && !this.isRelatedField(item))
+    if (textField) {
+      return textField
+    }
+
     const titleField = table.fields.find(item => item?.meta?.name === SystemField.DATA_TITLE)
     if (titleField) {
       return titleField
     }
 
-    return this.getNonSystemFields(table).find(item => this.isTextLikeField(item) && !this.isRelatedField(item))
-      || this.getNonSystemFields(table)[0]
-      || null
+    return this.getNonSystemFields(table)[0] || null
   }
 
   private buildRecordAggregationFromRows(
@@ -6018,7 +6697,7 @@ export class AiLocalToolService {
       return null
     }
 
-    return this.assertAiFieldReadable(table, this.resolveField(table, groupBy), groupBy)
+    return this.assertAiFieldReadable(table, this.resolveQueryField(table, groupBy), groupBy)
   }
 
   private resolveTimeBucketAggregationRequest(table: Table, input: Record<string, any>) {
@@ -6068,7 +6747,7 @@ export class AiLocalToolService {
 
     return {
       [dataStageField.uid]: {
-        $ne: FormDataStage.DRAFT,
+        $nin: [FormDataStage.DRAFT, FormDataStage.DELETED],
       },
     }
   }
@@ -6141,6 +6820,12 @@ export class AiLocalToolService {
     return Math.min(Math.round(normalized), max)
   }
 
+  private normalizePageOffset(value: unknown) {
+    const normalized = Number(value)
+    if (!Number.isFinite(normalized) || normalized <= 0) return 0
+    return Math.floor(normalized)
+  }
+
   private normalizeOptionalLimit(value: any, max: number) {
     if (value === undefined || value === null || value === '') return null
     const normalized = Number(value)
@@ -6198,7 +6883,15 @@ export class AiLocalToolService {
 
   private getRelatedTableId(field: Field | null | undefined) {
     const relatedTableUID = field?.meta?.extra?.relatedTableUID
-    return Array.isArray(relatedTableUID) ? String(relatedTableUID[1] || '').trim() : ''
+    if (Array.isArray(relatedTableUID)) {
+      return String(relatedTableUID[1] || '').trim()
+    }
+    
+    const sourceToken = field?.meta?.extra?.['other-table-field']
+    if (typeof sourceToken === 'string') {
+      return String(sourceToken.split('.')[1] || '').trim()
+    }
+    return ''
   }
 
   private isRelatedField(field: Field | null | undefined, relatedTableId?: string) {
@@ -6274,18 +6967,37 @@ export class AiLocalToolService {
     return lines.join('\n')
   }
 
-  private buildRecordTableText(table: Table, items: Array<Record<string, any>>) {
+  
+  private resolveSubTableFieldLabels(table: Table, key: string, tables: Table[]) {
+    const parentUid = key.endsWith('_entity') ? key.slice(0, -7) : key
+    const field = (table?.fields || []).find(item => item.uid === parentUid)
+    const subTableUID = String(field?.meta?.extra?.subTableUID?.[1] || '').trim()
+    const subTable = subTableUID ? tables.find(item => item.uid === subTableUID) : undefined
+    if (!subTable) return null
+    const labels = new Map<string, string>()
+    this.getNonSystemFields(subTable).forEach(child => {
+      const uid = String(child.uid || '').trim()
+      if (!uid) return
+      labels.set(uid, String(child.alias || child.meta?.name || uid).trim())
+    })
+    return labels
+  }
+
+  private buildRecordTableText(table: Table, items: Array<Record<string, any>>, tables: Table[] = []) {
     const columns = this.resolveRecordPreviewColumns(table, items)
     if (!columns.length) {
       return ''
     }
 
+    const fieldLabels = columns.map(column => this.resolveSubTableFieldLabels(table, column.key, tables))
     const lines = [
       `| # | ${columns.map(item => this.escapeMarkdownTableCell(item.label)).join(' | ')} |`,
       `| ---: | ${columns.map(() => '---').join(' | ')} |`,
       ...items.map((item, index) =>
-        `| ${index + 1} | ${columns.map(column =>
-          this.escapeMarkdownTableCell(this.stringifyRecordPreviewValue(item?.[column.key]))
+        `| ${index + 1} | ${columns.map((column, columnIndex) =>
+          this.escapeMarkdownTableCell(
+            this.stringifyRecordPreviewValue(item?.[column.key], fieldLabels[columnIndex]),
+          )
         ).join(' | ')} |`,
       ),
     ]
@@ -6313,11 +7025,22 @@ export class AiLocalToolService {
       if (!rows.some(item => Object.prototype.hasOwnProperty.call(item || {}, field.uid))) {
         return
       }
+      
+      const entityKey = `${field.uid}_entity`
+      const useEntity = this.isRelatedField(field)
+        && rows.some(item => Object.prototype.hasOwnProperty.call(item || {}, entityKey))
       columns.push({
-        key: field.uid,
+        key: useEntity ? entityKey : field.uid,
         label: field.alias || field.uid,
       })
       seen.add(field.uid)
+    })
+
+    const systemKeys = new Set<string>()
+    ;(table?.fields || []).forEach(field => {
+      if (!this.isSystemFieldSafe(field)) return
+      if (field.uid) systemKeys.add(field.uid)
+      if (field.meta?.uid) systemKeys.add(field.meta.uid)
     })
 
     const extraKeys = Array.from(new Set(
@@ -6325,7 +7048,9 @@ export class AiLocalToolService {
     )).filter(key =>
       !seen.has(key)
       && !/_entity$/i.test(key)
-      && !this.isSystemFieldKey(key),
+      && !/_ids$/i.test(key)
+      && !this.isSystemFieldKey(key)
+      && !systemKeys.has(key),
     )
 
     extraKeys.forEach(key => {
@@ -6343,7 +7068,7 @@ export class AiLocalToolService {
   }
 
   private isSystemFieldSafe(field: Field | null | undefined) {
-    return Boolean(field?.meta?.name) && isSystemField(field as Field)
+    return Boolean(field) && isBuiltinField(field as Field)
   }
 
   private isSystemFieldKey(value: string) {
@@ -6355,8 +7080,8 @@ export class AiLocalToolService {
   }
 
   private escapeMarkdownTableCell(value: string) {
-    // AI markdown rendering disables raw HTML, so multiline cell values
-    // must be flattened instead of emitting literal <br/> text.
+    
+    
     const normalized = String(value || '')
       .replace(/\s*(?:\r?\n)+\s*/g, ' / ')
       .replace(/\|/g, '\\|')
@@ -6404,7 +7129,11 @@ export class AiLocalToolService {
     if (normalized === 'records') {
       return 'records'
     }
-    throw new Error('read_app_data 必须显式传入合法的 mode。可选值为 records、aggregate。')
+    this.throwReadAppDataInputError(
+      'read_app_data 必须显式传入合法的 mode。可选值为 records、aggregate。',
+      'READ_APP_DATA_MODE_INVALID',
+      { mode: typeof value === 'string' ? value : value === undefined ? null : typeof value },
+    )
   }
 
   private scoreSearchTextMatch(value: any, keywords: string[]) {
@@ -7200,6 +7929,134 @@ export class AiLocalToolService {
     }
   }
 
+  private resolveHiddenSourceReferenceTokens(
+    sourceIndex: AiAppMemoryManifest['sourceIndex'],
+    sourceMemoryMap: Map<string, any>,
+    readableFieldIdsMap: Map<string, string[]>,
+  ) {
+    const tokens: string[] = []
+    for (const item of sourceIndex) {
+      const memory = sourceMemoryMap.get(item.sourceId)
+      if (!memory) {
+        continue
+      }
+      const readableFieldIds = readableFieldIdsMap.get(String(item.sourceId || '').trim()) || []
+      const visibleMemory = this.filterAiSourceMemoryFields(memory, readableFieldIds)
+      const visibleTokens = new Set(
+        this.buildSourceSemanticReferenceTokens({
+          sourceName: item.sourceName,
+          fields: visibleMemory.fields,
+          queryHints: visibleMemory.queryHints,
+        })
+          .map(token => this.normalizeComparableText(token))
+          .filter(Boolean),
+      )
+      tokens.push(
+        ...this.buildSourceSemanticReferenceTokens(memory)
+          .map(token => this.normalizeComparableText(token))
+          .filter(token => Boolean(token) && !visibleTokens.has(token)),
+      )
+    }
+    return this.uniqueStrings(tokens)
+  }
+
+  private isPermissionSafeReadText(value: any, hiddenReferenceTokens: string[]) {
+    const normalized = this.normalizeComparableText(value)
+    if (!normalized || !hiddenReferenceTokens.length) {
+      return true
+    }
+    return !hiddenReferenceTokens.some(token => normalized.includes(token))
+  }
+
+  private projectSourceDataProfileForRead(profile?: AiSourceDataProfile | null): AiSourceDataProfile {
+    return {
+      rowCountBucket: (profile?.rowCountBucket || 'unknown') as AiRowCountBucket,
+      lastCountedAt: profile?.lastCountedAt,
+      viewTypes: profile?.viewTypes,
+      hasWorkflow: profile?.hasWorkflow,
+      enumSketches: [],
+    }
+  }
+
+  private projectSourceRelations(
+    relations: any,
+    readableFieldIds: string[],
+    visibleSourceIds: Set<string>,
+  ) {
+    const readableIds = new Set(
+      (Array.isArray(readableFieldIds) ? readableFieldIds : [])
+        .map(item => String(item || '').trim())
+        .filter(Boolean),
+    )
+    return (Array.isArray(relations) ? relations : []).filter((relation: any) => {
+      const fieldId = String(relation?.fieldId || '').trim()
+      const targetSourceId = String(relation?.targetSourceId || '').trim()
+      return Boolean(fieldId)
+        && readableIds.has(fieldId)
+        && Boolean(targetSourceId)
+        && visibleSourceIds.has(targetSourceId)
+    })
+  }
+
+  private buildReadProjectedSourceMemoryMap(
+    sourceIndex: AiAppMemoryManifest['sourceIndex'],
+    sourceMemoryMap: Map<string, any>,
+    readableFieldIdsMap: Map<string, string[]>,
+    visibleSourceIds: Set<string>,
+  ) {
+    const projected = new Map<string, any>()
+    for (const item of sourceIndex) {
+      const memory = sourceMemoryMap.get(item.sourceId)
+      if (!memory) {
+        continue
+      }
+      const readableFieldIds = readableFieldIdsMap.get(String(item.sourceId || '').trim()) || []
+      const visibleMemory = this.filterAiSourceMemoryFields(memory, readableFieldIds)
+      projected.set(item.sourceId, {
+        ...memory,
+        description: '',
+        semanticSummary: undefined,
+        fields: visibleMemory.fields,
+        queryHints: visibleMemory.queryHints,
+        relations: this.projectSourceRelations(memory.relations, readableFieldIds, visibleSourceIds),
+        dataProfile: this.projectSourceDataProfileForRead(memory.dataProfile),
+      })
+    }
+    return projected
+  }
+
+  private buildReadProjectedSemanticProfile(
+    profile: AiAppMemoryManifest['semanticProfile'] | null | undefined,
+    hiddenReferenceTokens: string[],
+  ) {
+    const base = {
+      ...this.buildEmptySemanticProfile(),
+      ...(profile || {}),
+    }
+    const safeText = (value: any) => {
+      const text = String(value || '').trim()
+      return text && this.isPermissionSafeReadText(text, hiddenReferenceTokens) ? text : ''
+    }
+    const safeList = (values: any) => this.normalizeStringArray(values)
+      .filter(text => this.isPermissionSafeReadText(text, hiddenReferenceTokens))
+    return {
+      summary: safeText(base.summary),
+      derivedSummary: safeText(base.derivedSummary),
+      businessDomain: safeText(base.businessDomain) || undefined,
+      primaryUseCases: safeList(base.primaryUseCases),
+      keyEntities: safeList(base.keyEntities),
+      keyActions: safeList(base.keyActions),
+      featureTags: safeList(base.featureTags),
+      relationOverview: safeList(base.relationOverview),
+      sourceRoleHints: safeList(base.sourceRoleHints),
+      doNotUseFor: safeList(base.doNotUseFor),
+      confidence: Number(base.confidence || 0),
+      evidenceCount: Number(base.evidenceCount || 0),
+      lastVerifiedAt: base.lastVerifiedAt,
+      generatedBy: base.generatedBy || 'heuristic',
+    }
+  }
+
   private buildSourceSemanticReferenceTokens(source: {
     sourceName?: string
     fields?: any[]
@@ -7230,7 +8087,7 @@ export class AiLocalToolService {
     }
 
     this.throwReadAppDataInputError(
-      `字段“${rawField}”不存在于数据源“${table.alias || table.uid}”中，或当前无读取权限。请先调 get_app_memory 查看当前可读字段后再重试。`,
+      `字段“${rawField}”不存在于数据源“${table.alias || table.uid}”中，或当前无读取权限。请改用字段显示名或字段 uid；App Plan 的字段 key 不能直接用，字段 uid 可从 get_app_summary.bindings 获取（工作台内可调 get_app_memory 查看可读字段）。`,
       'READ_APP_DATA_FIELD_NOT_FOUND',
       {
         tableId: String(table?.uid || '').trim() || undefined,
@@ -7623,7 +8480,7 @@ export class AiLocalToolService {
   }
 
   private buildSemanticObservationWriteback(
-    request: { mode: 'records' | 'aggregate' },
+    request: { mode: AiReadAppDataMode },
     output: AiReadAppDataOutput,
   ) {
     if (!output || !['ok', 'partial'].includes(String(output.status || ''))) {
@@ -7793,11 +8650,29 @@ export class AiLocalToolService {
     return 'huge'
   }
 
-  private stringifyRecordPreviewValue(value: any) {
+  private stringifyRecordPreviewValue(value: any, fieldLabels?: Map<string, string> | null) {
     if (value === null || value === undefined) return ''
     if (typeof value === 'string') return value
-    if (typeof value === 'number' || typeof value === 'boolean') return String(value)
-    if (Array.isArray(value)) return value.map(item => this.stringifyRecordPreviewValue(item)).join('、')
+    if (typeof value === 'number') return Number.isFinite(value) ? String(value) : ''
+    if (typeof value === 'boolean') return String(value)
+    if (Array.isArray(value)) {
+      
+      if (value.some(item => item && typeof item === 'object' && !Array.isArray(item))) {
+        const rows = value.map(item => Object.entries(item || {})
+          .filter(([key]) => !/Id$/i.test(key))
+          .map(([key, entry]) => {
+            const text = this.stringifyRecordPreviewValue(entry)
+            if (!text) return ''
+            const label = fieldLabels?.get(key)
+            return label ? `${label}=${text}` : text
+          })
+          .filter(Boolean)
+          .join(' / '))
+          .filter(Boolean)
+        return rows.length ? `${rows.length} 行: ${rows.join('；')}` : ''
+      }
+      return value.map(item => this.stringifyRecordPreviewValue(item)).join('、')
+    }
     if (typeof value === 'object') {
       return JSON.stringify(value)
     }

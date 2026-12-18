@@ -33,6 +33,7 @@
               :class="[
                 cell.type === 'normal' ? cell.column.headerClassName : getBlankCellClass(cell),
                 cell.type === 'normal' && cell.column.fixed ? `is-fixed-${cell.column.fixed}` : '',
+                cell.type === 'normal' && cell.column.key === lastLeafColumnKey ? 'is-last-leaf' : '',
               ]"
               :data-row-index="rowIndex"
               :data-row-span="cell.type === 'normal' ? cell.rowSpan : 1"
@@ -238,6 +239,7 @@ import {
   resolveVirtualTableContainerStyle,
   resolveVirtualTableMinRowHeight,
 } from "./layout";
+import { collectResizableDataColumnWidths } from "./column-utils";
 import {
   resolveVirtualViewportCoverageAction,
   resolveVirtualViewportCompensation,
@@ -383,6 +385,10 @@ const props = defineProps({
     type: Function as PropType<(row: Record<string, any>, rowIndex: number) => VirtualTableRowSpanBoundary | undefined>,
     default: undefined,
   },
+  fillWidth: {
+    type: Boolean,
+    default: false,
+  },
   getCellProps: {
     type: Function as PropType<(
       descriptor: VirtualVisibleColumnDescriptor,
@@ -453,7 +459,7 @@ defineSlots<{
 const emit = defineEmits<{
   (event: "cell-click", payload: { row: Record<string, any>; column: VirtualTableColumn; rowIndex: number; event: MouseEvent }): void;
   (event: "cell-dblclick", payload: { row: Record<string, any>; column: VirtualTableColumn; rowIndex: number; event: MouseEvent }): void;
-  (event: "column-width-change", payload: { column: VirtualTableColumn; width: number }): void;
+  (event: "column-width-change", payload: { column: VirtualTableColumn; width: number; columnWidths?: Record<string, number> }): void;
   (event: "cell-edit-start", payload: { row: Record<string, any>; column: VirtualTableColumn; rowIndex: number; cell: VirtualTableCellId; resolvedEditor?: VirtualTableResolvedEditor }): void;
   (event: "cell-edit-commit", payload: { row: Record<string, any>; column: VirtualTableColumn; rowIndex: number; cell: VirtualTableCellId; previousValue: any; nextValue: any; reason?: string; result: VirtualTableEditCommitResult<Record<string, any>>; resolvedEditor?: VirtualTableResolvedEditor }): void;
   (event: "cell-edit-cancel", payload: { row: Record<string, any>; column: VirtualTableColumn; rowIndex: number; cell: VirtualTableCellId; reason?: string; resolvedEditor?: VirtualTableResolvedEditor }): void;
@@ -550,9 +556,11 @@ const {
   footerHeight: toRef(props, "footerHeight"),
   getCellSpan: toRef(props, "getCellSpan"),
   getRowSpanBoundary: toRef(props, "getRowSpanBoundary"),
+  fillWidth: toRef(props, "fillWidth"),
 });
 
 const rowClassName = computed(() => props.rowClassName);
+const lastLeafColumnKey = computed(() => leafColumns.value[leafColumns.value.length - 1]?.key);
 const isAutoRowHeight = computed(() => resolvedMinRowHeight.value <= 0);
 const isHorizontalVirtualizing = computed(() => {
   const normalDescriptorCount = visibleColumnDescriptors.value.filter((descriptor) => descriptor.type === "normal").length;
@@ -1661,10 +1669,13 @@ const startColumnResize = (cell: { column: VirtualTableColumn }, event: MouseEve
 
   const handleMouseUp = (upEvent: MouseEvent) => {
     const nextWidth = getClampedColumnWidth(cell.column, startWidth + upEvent.clientX - startX);
+    
+    const columnWidths = collectResizableDataColumnWidths(leafColumns.value);
     clearColumnWidthOverride(cell.column.key);
     emit("column-width-change", {
       column: cell.column,
       width: nextWidth,
+      columnWidths,
     });
     window.removeEventListener("mousemove", handleMouseMove);
     window.removeEventListener("mouseup", handleMouseUp);
@@ -1958,6 +1969,11 @@ defineExpose({
   background: transparent;
   cursor: col-resize;
   z-index: 2;
+}
+
+
+.virtual-table__header-cell.is-last-leaf .virtual-table__column-resize-handle {
+  right: 0;
 }
 
 .virtual-table__header-text,

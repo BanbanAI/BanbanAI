@@ -54,10 +54,22 @@ const createTray = () => {
   tray.on("click", showMainWindow);
 };
 
+async function setDesktopOrigin(serverApp: StartedServer["app"], url: string) {
+  // Agent 服务会间接加载实体，必须等 initServer 设置 global.mongoLike 后再导入。
+  const { AgentDaemonManager } = await import("./modules/agent-gateway/daemon/agent-daemon.manager");
+  serverApp.get(AgentDaemonManager).setDesktopOrigin(url);
+}
+
 async function startElectronServerOnce(config: ServerLaunchConfig): Promise<StartedServer> {
   const { app: serverApp, transport } = await initServer(config);
   serverApp.useLogger(electronLogger);
-  await transport.listen();
+  try {
+    await transport.listen();
+    await setDesktopOrigin(serverApp, transport.url);
+  } catch (error) {
+    await serverApp.close();
+    throw error;
+  }
   unbindScheduledTriggerResume?.();
   unbindScheduledTriggerResume = bindScheduledTriggerResume(powerMonitor, serverApp.get(ScheduledTriggerSystemWake));
   const advertisedUrl = config.baseURL || transport.url.replace("127.0.0.1", getLocalIp());
@@ -210,6 +222,7 @@ export async function applyElectronServerConfig(next: ServerLaunchConfig) {
       advertisedUrl: next.baseURL || transport.url.replace("127.0.0.1", getLocalIp()),
     };
     if (activeConfig) Object.assign(activeConfig, next, { listen: transport.port });
+    await setDesktopOrigin(previous.app, transport.url);
     setElectronClientOrigin(transport.url);
     await mainWindow?.loadURL(`${transport.url}/#/server`);
   } catch (error) {
@@ -227,6 +240,7 @@ export async function applyElectronServerConfig(next: ServerLaunchConfig) {
         url: transport.url,
         advertisedUrl: previous.advertisedUrl,
       };
+      await setDesktopOrigin(previous.app, transport.url);
       setElectronClientOrigin(transport.url);
       await mainWindow?.loadURL(`${transport.url}/#/server`).catch(() => undefined);
     } catch {

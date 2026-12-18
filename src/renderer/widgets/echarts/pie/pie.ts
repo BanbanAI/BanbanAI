@@ -380,6 +380,10 @@ export class Pie extends Echarts {
             visible: false,
             children: [
               {
+                name: "animation-display",
+                default: false,
+              },
+              {
                 name: "animation-display-type",
                 visible: false
               },
@@ -571,6 +575,10 @@ export class Pie extends Echarts {
     let legendUnitPadding = this.getOption<number>("legend-unit-padding");
     let legendLimit = this.getOption<number>("legend-text-limit");
     return {
+      
+      ...(sourceData.length
+        ? { data: sourceData.map(item => item.name).filter(name => name !== undefined && name !== null && name !== "") }
+        : { data: [] }),
       textStyle: {
         color: this.toEchartsColor(legendFont.color as Color) || this.toEchartsColor(this.getOption<Color>("legend-color")),
         fontSize: legendFont.size || this.getOption<number>("legend-font-size"),

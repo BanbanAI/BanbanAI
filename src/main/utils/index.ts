@@ -1,5 +1,5 @@
 import path, { join } from 'path';
-import { readdir, stat, mkdir, rm, rename, access } from 'fs/promises';
+import { readdir, stat, mkdir, rm, rename, access, readFile } from 'fs/promises';
 import fs from 'fs';
 import { unzip } from '@main/utils/zip';
 import md5 from "md5";
@@ -89,6 +89,8 @@ export async function moveFile(oldPath: string, newPath: string) {
   }
 }
 
+export const md5Salt = "--md5--salt--";
+
 export const encodePassword = (password: string) => {
   return md5(`--md5--salt--${password}`);
 }
@@ -97,6 +99,24 @@ export function replaceStringInJson(json, targetString: string | RegExp, toStrin
   const jsonStr = JSON.stringify(json);
   const repalcedJsonStr = jsonStr.replaceAll(targetString, toString);
   return JSON.parse(repalcedJsonStr);
+}
+
+// SheetJS 读取无 BOM 的 CSV 时默认按 cp1252 解码，中文会乱码，需要先自行嗅探编码再按字符串解析。
+function decodeCsvText(buffer: Buffer): string {
+  if (buffer.length >= 3 && buffer[0] === 0xef && buffer[1] === 0xbb && buffer[2] === 0xbf) {
+    return new TextDecoder('utf-8').decode(buffer.subarray(3));
+  }
+  if (buffer.length >= 2 && buffer[0] === 0xff && buffer[1] === 0xfe) {
+    return new TextDecoder('utf-16le').decode(buffer.subarray(2));
+  }
+  if (buffer.length >= 2 && buffer[0] === 0xfe && buffer[1] === 0xff) {
+    return new TextDecoder('utf-16be').decode(buffer.subarray(2));
+  }
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+  } catch {
+    return new TextDecoder('gb18030').decode(buffer);
+  }
 }
 
 export async function parseExcelData(fullPath: string, maxRows?: number): Promise<ExcelFileData> {
@@ -123,7 +143,9 @@ export async function parseExcelData(fullPath: string, maxRows?: number): Promis
       : fullFileName.replace(/\.\w+$/, ''); // 备用：直接移除扩展名
   
   // 读取文件并解析为工作簿对象
-  const workbook = XLSX.readFile(fullPath, { cellDates: true });
+  const workbook = path.extname(fullPath).toLowerCase() === '.csv'
+    ? XLSX.read(decodeCsvText(await readFile(fullPath)), { type: 'string', cellDates: true })
+    : XLSX.readFile(fullPath, { cellDates: true });
   // 获取所有表名
   const sheetNames = workbook.SheetNames;
   let originSheetsData: ExcelFileData['originSheetsData'] = {};

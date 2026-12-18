@@ -48,6 +48,14 @@ export class AuthService {
     throw new Error(`no sucn account(id=${id})`);
   }
 
+  async resolveAccountId(input: string): Promise<string | null> {
+    const value = String(input || "").trim();
+    if (!value) return null;
+    const user = await this.organizeCache.getUserById(value)
+      || await this.organizeCache.getUserByAccount(value);
+    return user ? String(user.id) : null;
+  }
+
   filterUserInfo(user: WorkbenchUser | CachedOrganizeUser): Account & { isSuperAdmin: boolean; usePermissions?: Record<string, any> } {
     const isSuperAdmin = user.user === ADMIN_USERNAME;
     const isAdmin = user.isAdmin || isSuperAdmin;

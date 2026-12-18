@@ -427,6 +427,7 @@ export class HeatMap extends Echarts {
     if (xDims.length && yDims.length && valueDims.length) {
       let dataRows = this.getData().getRows([yDims[0].uid, xDims[0].uid, valueDims[0].uid])
       dataRows = this.getDataAfterSort(dataRows);
+      dataRows = this.resolveDimensionDisplayValues(dataRows, [yDims[0].uid, xDims[0].uid]);
       dataRows.forEach((item) => {
         let arr = [];
         arr.push(item[yDims[0].uid[2]]);

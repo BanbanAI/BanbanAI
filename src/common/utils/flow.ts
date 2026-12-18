@@ -93,6 +93,24 @@ export const getProcessVersionStatus = (process?: NocodeProcess | null, version?
   return version > enabledVersion ? ProcessVersionStatus.DESIGNING : ProcessVersionStatus.HISTORY;
 }
 
+
+export const getProcessWorkingVersion = (process?: NocodeProcess | null) => {
+  if (!process) {
+    return 0;
+  }
+  const enabledVersion = getEnabledProcessVersion(process);
+  const versions = getProcessVersionNumbers(process);
+  const latestVersion = versions.length ? versions[versions.length - 1] : 0;
+  if (
+    latestVersion
+    && latestVersion !== enabledVersion
+    && getProcessVersionStatus(process, latestVersion) === ProcessVersionStatus.DESIGNING
+  ) {
+    return latestVersion;
+  }
+  return enabledVersion || latestVersion;
+}
+
 export const getProcessVersionStatusMap = (process?: NocodeProcess | null) => {
   const versionStatusMap: Record<string, ProcessVersionStatus> = {};
   for (const version of getProcessVersionNumbers(process)) {
@@ -866,3 +884,4 @@ export class SubscribeTaskManager {
     return left;
   }
 }
+

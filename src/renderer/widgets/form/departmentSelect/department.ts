@@ -93,7 +93,7 @@ export class Department extends FormElement {
   private _allDepartmentsList = ref<DepartmentType[]>([]);
 
   get currentAccount(): Account {
-    return passportState.account;
+    return passportState.account as Account;
   }
   get allUserList() {
     return this._allUserList.value

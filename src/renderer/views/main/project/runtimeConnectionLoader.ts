@@ -27,6 +27,7 @@ import {
   resolveRefreshOptionTableUIDs,
   waitForAll,
 } from "@renderer/b2/utils/auto-refresh.util";
+import type { ReadDataHooks } from "@renderer/b2/types";
 
 export type RuntimeSource = AggregateRuntimeSource & TableAggregateRuntimeSource;
 
@@ -40,6 +41,7 @@ type LoadBuckets = (options: {
   nocodeId: string,
   tableUIDs: string[],
   options?: QueryOptions,
+  onRequestError?: (error: unknown) => void,
 }) => Promise<Bucket[]>;
 
 export type RuntimeConnectionLoaderOptions = {
@@ -236,7 +238,7 @@ export function createRuntimeConnectionLoader(options: RuntimeConnectionLoaderOp
     return bucket;
   };
 
-  const loadBucket = async (optionTableUID: OptionTableUID, queryOptions?: QueryOptions) => {
+  const loadBucket = async (optionTableUID: OptionTableUID, queryOptions?: QueryOptions, hooks?: ReadDataHooks) => {
     const source = getRuntimeSource(optionTableUID?.[0]);
     const nocodeId = getTargetNocodeId(source);
     if (!source || !nocodeId) return undefined;
@@ -245,6 +247,7 @@ export function createRuntimeConnectionLoader(options: RuntimeConnectionLoaderOp
       nocodeId,
       tableUIDs: [optionTableUID[1]],
       options: queryOptions,
+      onRequestError: hooks?.onRequestError,
     });
 
     return mergeBucketsWithTableAggregateFields(source.uid, buckets || [], {
@@ -324,9 +327,9 @@ export function createRuntimeConnectionLoader(options: RuntimeConnectionLoaderOp
     })));
   };
 
-  const readDataByOptions = async (optionTableUID?: OptionTableUID, queryOptions?: QueryOptions) => {
+  const readDataByOptions = async (optionTableUID?: OptionTableUID, queryOptions?: QueryOptions, hooks?: ReadDataHooks) => {
     if (!optionTableUID?.[0] || !optionTableUID?.[1]) return undefined;
-    return await loadBucket(optionTableUID, queryOptions);
+    return await loadBucket(optionTableUID, queryOptions, hooks);
   };
 
   const reset = () => {

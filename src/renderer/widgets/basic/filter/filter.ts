@@ -1,6 +1,6 @@
 import { RuleFunc, RuleFuncTextMapping, FormElementConfiguration, RuleFuncValue } from "@common/types/nocode";
 import { formElementInstances } from "@renderer/utils/instance";
-import { SystemField, isNocodeFormData, transformCondition, getSystemColumnConfigurations } from "@common/utils/connection";
+import { SystemField, isNocodeFormData, transformCondition, getSystemColumnConfigurations, getUUIDSystemField } from "@common/utils/connection";
 import { DefinedOptions, OptionFileValue, OptionFieldValue } from "@renderer/b2/types";
 import { Widget, FilterWidget } from "@renderer/b2/controllers/widget";
 import { Color } from "@renderer/b2/color";
@@ -10,7 +10,7 @@ import { nextTick, ref, Ref, toRaw, toRef, watch } from "vue";
 import resource from "./locales";
 import { equals, isEmpty } from '@common/utils/object';
 import i18next from "@renderer/widgets/i18next";
-import { Field, FieldUID, TableUID, WhereCondition } from "@common/types/project";
+import { Field, FieldUID, OptionTableUID, TableUID, WhereCondition } from "@common/types/project";
 import LinkageFieldsSettingDialog from "./LinkageFieldsSettingDialog.vue"
 import dayjs from "dayjs";
 import { fetchDistinct } from "../../form/_common/distinct";
@@ -662,7 +662,10 @@ export class DataFilter extends FilterWidget {
       }
       allFieldDistinct = Array.from(new Set(allFieldDistinct));
       const linkageField = this.getLinkageFieldByTable(tables.find(t => t.uid === selectTables[0]?.value), relationshipFieldValue);
-      if (linkageField?.meta?.subType === 'account') {
+      const relatedOptions = await this.resolveRelatedFieldOptions(linkageField, allFieldDistinct);
+      if (relatedOptions) {
+        this.relationshipDefaultOptions = relatedOptions;
+      } else if (linkageField?.meta?.subType === 'account') {
         let accounts = [];
         for (const itemId of allFieldDistinct) {
           const account = await this.getBoard().getOrganizationAccount(itemId);
@@ -690,7 +693,10 @@ export class DataFilter extends FilterWidget {
       const filters = tableFilters ? {[curLinkageTable.uid]: tableFilters[curLinkageTable.uid]} : {};
       const fieldDistinct = await this.otherTableFieldValue(curLinkageTable.uid, linkageFieldId as FieldUID, {filters});
       const linkageField = curLinkageTable.fields.find(item => item.uid === linkageFieldId);
-      if (linkageField?.meta?.subType === 'account') {
+      const relatedOptions = await this.resolveRelatedFieldOptions(linkageField, fieldDistinct);
+      if (relatedOptions) {
+        this.relationshipDefaultOptions = relatedOptions;
+      } else if (linkageField?.meta?.subType === 'account') {
         let accounts = [];
         for (const itemId of fieldDistinct) {
           const account = await this.getBoard().getOrganizationAccount(itemId);
@@ -926,6 +932,35 @@ export class DataFilter extends FilterWidget {
       }
     }
     return otherFieldValue.value;
+  }
+
+  
+  private async resolveRelatedFieldOptions(linkageField?: Field, values: unknown[] = []) {
+    if (linkageField?.meta?.extra?.widgetType !== "widget.form.relatedData" || isEmpty(values)) return null;
+    const relatedTableUID = linkageField.meta?.extra?.relatedTableUID as OptionTableUID | undefined;
+    if (!relatedTableUID?.[0] || !relatedTableUID?.[1]) return null;
+    const relatedTable = this.getTable(relatedTableUID);
+    const uuidField = relatedTable ? getUUIDSystemField(relatedTable.fields) : undefined;
+    const titleField = relatedTable?.fields?.find(field => field.meta?.name === SystemField.DATA_TITLE);
+    if (!uuidField?.uid || !titleField?.uid) return null;
+    const ids = Array.from(new Set(values.map(item => String(item)).filter(Boolean)));
+    if (!ids.length) return null;
+    const bucket = await this.getBoard().readDataByOptions(relatedTableUID, {
+      filters: {
+        [relatedTableUID[1]]: [{ [uuidField.uid]: { $in: ids } }],
+      },
+    }, {
+      onRequestError: () => undefined,
+    }).catch(() => undefined);
+    const titles = new Map<string, string>();
+    for (const row of bucket?.rows || []) {
+      const id = String(row?.[uuidField.uid] ?? "");
+      const title = row?.[titleField.uid];
+      if (id && title !== undefined && title !== null && String(title) !== "") {
+        titles.set(id, String(title));
+      }
+    }
+    return values.map(item => ({ label: titles.get(String(item)) || String(item), value: item }));
   }
 
   applyFilter(filters: any) {
