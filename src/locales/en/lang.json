@@ -12053,7 +12053,7 @@
     "createEntryHintMissingBuild": "If “Create apps” is not listed on the authorization page, this Agent does not support app creation; use a different Agent",
     "copyMcpUrl": "Copy MCP address",
     "copyConnectCommand": "Copy setup command",
-    "connectCommand": "Help me connect to this MCP service: name \"Formix\", transport Streamable HTTP, URL {{mcpUrl}}, authentication OAuth 2.1. If the client has no OAuth option, leave the authentication details empty. Once added, open the authorization page in any available browser so I can sign in and authorize. If you cannot open a browser automatically, send me the authorization link. After authorization succeeds, tell me what this MCP can do.",
+    "connectCommand": "Help me connect this MCP server: name \"Formix\", transport Streamable HTTP, URL {{mcpUrl}}, authentication OAuth 2.1. If the client has no OAuth option, leave the authentication fields empty. After adding it, open the authorization page in an available browser so I can sign in and authorize. If the browser cannot be opened automatically, send me the authorization link. Once authorized, tell me what this MCP can do.",
     "stepGenericAddressTitle": "Copy the MCP address",
     "stepGenericAddressDescription": "Add a connector or MCP server in the AI Agent and paste {{mcpUrl}}. Choose Streamable HTTP as the transport (some clients label it HTTP; do not choose STDIO).",
     "stepGenericTransportTitle": "No authentication details needed",

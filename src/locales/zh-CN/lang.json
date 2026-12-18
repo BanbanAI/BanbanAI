@@ -12028,7 +12028,7 @@
     "createEntryHintMissingBuild": "如果授权页没有「创建应用」这一项，说明该Agent不支持新建应用，请换用其他Agent",
     "copyMcpUrl": "复制 MCP 地址",
     "copyConnectCommand": "复制接入指令",
-    "connectCommand": "请帮我连接这个 MCP 服务：名称“banban”，传输方式 Streamable HTTP，地址 {{mcpUrl}}，认证方式 OAuth 2.1。如果客户端没有 OAuth 选项，认证信息留空即可。添加完成后，通过可用的浏览器打开授权页面，让我完成登录和授权。如果无法自动打开浏览器，请把授权链接发给我。授权成功后，告诉我这个MCP能做什么。",
+    "connectCommand": "请帮我连接这个 MCP 服务：名称“banban”，传输方式 Streamable HTTP，地址 {{mcpUrl}}，认证方式 OAuth 2.1。如果客户端没有 OAuth 选项，认证信息留空即可。添加完成后，通过可用的浏览器打开授权页面，让我完成登录和授权。如果无法自动打开浏览器，请把授权链接发给我。授权成功后，告诉我这个 MCP 能做什么。",
     "stepGenericAddressTitle": "复制 MCP 地址",
     "stepGenericAddressDescription": "在 AI Agent 中添加连接器或 MCP 服务器，粘贴地址 {{mcpUrl}}。传输类型选择 Streamable HTTP（部分客户端显示为 HTTP，请勿选择 STDIO）。",
     "stepGenericTransportTitle": "无需填写认证信息",
