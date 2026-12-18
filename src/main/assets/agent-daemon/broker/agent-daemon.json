@@ -1,0 +1,31 @@
+{
+  "protocolVersion": 8,
+  "builtAt": "2026-12-16T17:31:35.346Z",
+  "bundleSha256": "5e0b3d5a82d86208f4fb4549f4477454749f39abef14243e14503e0d4a2a2d61",
+  "variants": [
+    {
+      "flavor": "electron",
+      "filename": "electron-20.18.3-win-x64.jsc",
+      "bytes": 770504,
+      "sha256": "a7752b2843b98efabf2644ea0b4bf4118d9ec5f5627efa29f78aec94ba96863f",
+      "inputSha256": "5e0b3d5a82d86208f4fb4549f4477454749f39abef14243e14503e0d4a2a2d61",
+      "node": "20.18.3",
+      "v8": "13.0.245.25-electron.0",
+      "electron": "33.4.11",
+      "platform": "win32",
+      "arch": "x64",
+      "executorSha256": "ee739ce6708a25ca00465967e6662d17e4a79fb1c02feabaf1b2187f03ca573c"
+    }
+  ],
+  "nativeVariants": [
+    {
+      "name": "banban-quota-broker",
+      "filename": "banban-quota-broker-win-x64.exe",
+      "platform": "win32",
+      "arch": "x64",
+      "protocolVersion": 8,
+      "bytes": 2835456,
+      "sha256": "ee739ce6708a25ca00465967e6662d17e4a79fb1c02feabaf1b2187f03ca573c"
+    }
+  ]
+}

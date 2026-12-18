@@ -1,0 +1,8 @@
+{
+  "listen": 16666,
+  "agentGateway": {
+    "employeeAccessEnabled": true,
+    "writeProposalTtlMinutes": 1440,
+    "maxWriteProposalsPerHour": 300
+  }
+}
