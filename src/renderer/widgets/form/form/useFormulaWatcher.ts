@@ -46,7 +46,7 @@ function getFormulaWidgetById(formElement: FormElement, widgetId: string) {
 
   const segments = widgetId.split(".");
   if (segments.length === 1) {
-    return topForm.container.getChildWidgets(true).find(widget => widget.uid === widgetId) as FormElement | undefined;
+    return topForm.container.getChildWidget(widgetId) as FormElement | undefined;
   }
 
   if (segments.length >= 3) {

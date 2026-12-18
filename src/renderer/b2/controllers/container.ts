@@ -1,7 +1,7 @@
 import { unique } from "@common/utils/unique";
 import { WidgetSoul } from "@common/types/project";
 import { BaseWidget, Widget } from "./widget";
-import { EffectScope, nextTick, reactive, watch, effectScope, toRaw } from "vue";
+import { EffectScope, nextTick, reactive, toRaw, watch, effectScope } from "vue";
 import { Board } from "./board";
 import { loadWidget, markWidgetDirty, resolveWidget } from "../utils/widget.util";
 import { finalizationRegistry } from "../finalization";
@@ -229,20 +229,28 @@ export class Container {
     if (!isEmpty(this.reloadingWidgets)) throw new Error(i18next.t("containerTs.saveError"));
   }
 
+  private buildChildWidgetMap(): Map<string, BaseWidget> {
+    const map = new Map<string, BaseWidget>();
+    const walk = (container: Container) => {
+      for (const widget of toRaw(container.widgets)) {
+        const soul = (widget as any).soul;
+        const widgetUid = soul ? toRaw(soul).uid : widget.uid;
+        if (!map.has(widgetUid)) map.set(widgetUid, widget);
+        if (widget.container) walk(widget.container);
+      }
+    };
+    walk(this);
+    return map;
+  }
+
   getChildWidget(uid: string) {
     const board = this.owner.getBoard();
     if (this._childWidgetMap && this._childWidgetMapRevision === board.widgetTreeRevision) {
       return this._childWidgetMap.get(uid);
     }
-    const map = new Map<string, BaseWidget>();
-    for (const widget of this.getChildWidgets(true)) {
-      const soul = (widget as any).soul;
-      const widgetUid = soul ? toRaw(soul).uid : widget.uid;
-      if (!map.has(widgetUid)) map.set(widgetUid, widget);
-    }
-    this._childWidgetMap = map;
+    this._childWidgetMap = this.buildChildWidgetMap();
     this._childWidgetMapRevision = board.widgetTreeRevision;
-    return map.get(uid);
+    return this._childWidgetMap.get(uid);
   }
 
   /**

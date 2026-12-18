@@ -254,6 +254,9 @@ export class Board extends Element {
   getInstancedWidget(uid: string) {
     return this._instancedWidgets[uid];
   }
+  get widgetInstanceVersion() {
+    return this._instanceUpdateTime.widgets;
+  }
   private _widgetTreeRevision = 0;
   get widgetTreeRevision() {
     return this._widgetTreeRevision;

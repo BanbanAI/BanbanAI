@@ -8,7 +8,7 @@ import { Widget } from "@renderer/b2/controllers/widget";
 import { AbstractForm, AbstractSubForm, FormElement, isSubForm } from "@renderer/b2/controllers/form";
 import resource from "./locales";
 import i18next from "@renderer/widgets/i18next";
-import { watch, Ref, ref, computed, defineAsyncComponent } from "vue";
+import { watch, Ref, ref, computed, defineAsyncComponent, nextTick } from "vue";
 import VisibilityRuleList from "./components/visibility/VisibilityRuleList.vue";
 import LinkageRuleList from "./components/linkage/LinkageRuleList.vue";
 import { meetRuleFuncs } from "./types";
@@ -467,8 +467,28 @@ export class Form extends AbstractForm {
     }
 
     if (!this.isEditable) {
-      this.watchFieldsFill();
+      this.watchFieldsFillWhenWidgetsReady();
     }
+  }
+
+  private watchFieldsFillWhenWidgetsReady() {
+    const widgets = this.container.widgets;
+    if (widgets.length) {
+      this.watchFieldsFill();
+      return;
+    }
+    this.effectScope.run(() => {
+      const stop = watch(
+        () => this.container.widgets.length,
+        (length) => {
+          if (!length) return;
+          nextTick(() => {
+            stop?.();
+            this.watchFieldsFill();
+          })
+        },
+      );
+    });
   }
 
   async getTableData(tableUID: OptionTableUID, options: QueryOptions={}): Promise<any[]> {
@@ -600,6 +620,7 @@ export class Form extends AbstractForm {
     const pendingRuntimeSubFormConditions = new Set<string>();
     watch(
       () => {
+        this.container.getChildWidgets(true);
         // 收集所有条件字段的值
         return {
           value:rule.conditions.reduce<Record<string, any>>((prev, item) => {

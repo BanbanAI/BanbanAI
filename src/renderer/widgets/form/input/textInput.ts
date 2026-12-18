@@ -434,11 +434,12 @@ export class TextInput extends FormElement {
   public otherTableDataCache: Record<string, Record<string, any>> = {};
 
   resolveFormSetting() {
+    const superSetting = super.resolveFormSetting() || {};
     return {
-      ...super.resolveFormSetting(),
+      ...superSetting,
       subType: "text",
       extra: {
-        ...(super.resolveFormSetting()?.extra || {}),
+        ...(superSetting.extra || {}),
         scanInput: this.isScanInput,
         encryption: {
           enable: this.isEnableEncrypt,

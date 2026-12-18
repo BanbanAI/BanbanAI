@@ -568,11 +568,12 @@ export class NumberInput extends FormElement {
       range: this.getOption<number[]>("range"),
     }
 
+    const superSetting = super.resolveFormSetting() || {};
     return {
-      ...super.resolveFormSetting(),
+      ...superSetting,
       subType: "number",
       extra: {
-        ...(super.resolveFormSetting()?.extra || {}),
+        ...(superSetting.extra || {}),
         ...extra,
       }
     };
