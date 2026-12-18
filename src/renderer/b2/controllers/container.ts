@@ -153,6 +153,14 @@ export class Container {
     return max + this.gap;
   }
 
+  
+  public isBottomMostWidget(widget: BaseWidget) {
+    const bottom = widget.gridTop + widget.gridHeight;
+    return this.widgets.every(other => (
+      other === widget || other.gridTop + other.gridHeight <= bottom
+    ));
+  }
+
   public autoArrange() {
     if (!this.owner.status.isVisible) return;
     const widgets = [...this.widgets].sort((a, b)=>{

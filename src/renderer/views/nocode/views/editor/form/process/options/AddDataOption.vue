@@ -47,6 +47,7 @@
             :sourceTables="props.options.sourceTables"
             ref="dataSourceFormRef"
             :targetFields="props.options.targetFields"
+            :currentSubformOptions="currentSubTableItems"
           >
             <template #default-header-extra="{ index }">
               <div

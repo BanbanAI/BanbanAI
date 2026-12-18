@@ -236,6 +236,14 @@
         </el-button>
       </div>
       <div class="filter-wrapper right-compact">
+        <view-action-button-group
+          v-if="viewActionItems.length"
+          class="view-actions"
+          :items="viewActionItems"
+          :maxVisible="2"
+          size="small"
+          @execute="emit('executeViewAction', $event)"
+        />
         <div class="compact-popover-container" :class="{['visible-count-'+headerVisibleOptionCount]: true}">
           <!-- 不显示触发按钮, 仅用于显示弹窗 -->
           <table-filter ref="tableFilterRef" v-if="tableProps.filterable" :columns="availableColumns" />

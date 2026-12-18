@@ -357,7 +357,7 @@ export class BoxDiagram extends Axis {
         let Q2Index = (valueLength + 1) / 2;
         let Q3Index = (valueLength + 1) / 4 * 3;
         dataInfo["Q1"] = Math.round(Q1Index) == Math.floor(Q1Index) ? values[Math.floor(Q1Index) - 1] * 0.75 + values[Math.ceil(Q1Index) - 1] * 0.25 : values[Math.floor(Q1Index) - 1] * 0.25 + values[Math.ceil(Q1Index) - 1] * 0.75;
-        dataInfo["Q2"] = (values[Math.floor(Q2Index) - 1] + values[Math.ceil(Q2Index) - 1]) * 0.5;
+        dataInfo["Q2"] = (Number(values[Math.floor(Q2Index) - 1]) + Number(values[Math.ceil(Q2Index) - 1])) * 0.5;
         dataInfo["Q3"] = Math.round(Q3Index) == Math.floor(Q3Index) ? values[Math.floor(Q3Index) - 1] * 0.75 + values[Math.ceil(Q3Index) - 1] * 0.25 : values[Math.floor(Q3Index) - 1] * 0.25 + values[Math.ceil(Q3Index) - 1] * 0.75;
       }
       if (sourceData?.alias?.length) {

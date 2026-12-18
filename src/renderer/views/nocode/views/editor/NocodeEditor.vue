@@ -760,6 +760,7 @@ import type { NocodeDataSourceConnection } from "@common/utils/connection";
 import type Node from 'element-plus/es/components/tree/src/model/node'
 import { useRoute, useRouter } from "vue-router";
 import { formDesignerPanelState, setFormDesignerPanelVisible } from "./editorPanelPinning";
+import { readRememberedEditorAiPanelVisible, writeRememberedEditorAiPanelVisible } from "./ai/editorAiPanelVisibility";
 import type { FormElement } from "@renderer/b2/controllers/form";
 import type { FormulaConfig } from "@common/utils/formula";
 import { ArrowDownBold } from '@element-plus/icons-vue'
@@ -1916,7 +1917,10 @@ const aiDraftBlockingState = ref<NocodeEditorAiDraftPersistenceState | null>(nul
 const aiDraftSourceState = ref<NocodeEditorAiDraftPersistenceState | null>(null);
 const activeAiFlowIssueState = ref<NocodeEditorAiFlowIssueState | null>(null);
 const aiDraftBlockingClearedAt = ref(0);
-const editorAiVisible = ref(true);
+const editorAiVisible = ref(readRememberedEditorAiPanelVisible() ?? true);
+watch(editorAiVisible, (visible) => {
+  writeRememberedEditorAiPanelVisible(visible);
+});
 const editorAiPanelRef = ref<{
   refreshStagedState?: () => Promise<void>
   focusTextarea?: () => Promise<void>
@@ -3940,7 +3944,7 @@ const saveNocodeConnections = async (options: { preserveAiDraftState?: boolean; 
     },
   }).catch((error) => {
     if (handleNocodeSyncConflictError(error, nocodeSignIsLatest)) return;
-    ElMessage.error(error.message);
+    ElMessage.error(error?.response?.data?.message || error.message);
     return false;
   });
 }

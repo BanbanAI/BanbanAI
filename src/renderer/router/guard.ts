@@ -29,8 +29,15 @@ const isToConfiguration = () => {
 
 const whitelistRoutes = ["/nocode/form", "/share", "/chat", "/signature/handwritten", "/dev/virtual-table"];
 
+
+const isRenderCaptureRoute = (to: RouteLocationNormalized) => (
+  to.path.includes("/preview")
+  && typeof to.query.renderToken === "string"
+  && Boolean(to.query.renderToken)
+);
+
 export const workbenchBeforeEach = async (to: RouteLocationNormalized, from: RouteLocationNormalized) => {
-  if (whitelistRoutes.some(item => to.path.includes(item))) {
+  if (whitelistRoutes.some(item => to.path.includes(item)) || isRenderCaptureRoute(to)) {
     return true;
   }
   const { meta } = to.redirectedFrom || {};
@@ -88,7 +95,7 @@ export const serverBeforeEach = async (to: RouteLocationNormalized, from: RouteL
     return !isToConfiguration() ? "/" : true;
   }
 
-  if (whitelistRoutes.some(item => to.path.includes(item))) {
+  if (whitelistRoutes.some(item => to.path.includes(item)) || isRenderCaptureRoute(to)) {
     return true;
   }
   const { meta } = to.redirectedFrom || {};

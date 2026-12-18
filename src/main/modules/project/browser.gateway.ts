@@ -8,10 +8,10 @@ import { handleMergeProjectBody } from "@common/utils";
 import { Gateway } from "./gateway";
 import { MikroORM } from "@mikro-orm/core";
 import { UserWrapper } from "../user";
-import AsyncLock from 'async-lock';
 import { WorkbenchService } from "../workbench/workbench.service";
 import { OfficeService } from "../office/office.service";
 import { isEmpty } from "@common/utils/object";
+import { DesignLockService } from "./design-lock.service";
 
 @Injectable()
 @WebSocketGateway({
@@ -24,7 +24,6 @@ import { isEmpty } from "@common/utils/object";
 })
 export class BrowserGateway extends Gateway implements OnGatewayConnection {
   protected readonly logger = new Logger("BrowserGateway");
-  private lock = new AsyncLock({ timeout: 60 * 1000 });
   private readonly projectCoEditingInfo: Record<string, CoEditingAccounts> = {};  // 协作状态
   constructor(
     protected readonly orm: MikroORM, // used by @UseRequestContext()
@@ -33,6 +32,7 @@ export class BrowserGateway extends Gateway implements OnGatewayConnection {
     protected readonly userRest: UserRest,
     protected readonly officeService: OfficeService,
     @Inject("USER") protected user: UserWrapper,
+    protected readonly designLock: DesignLockService,
   ) {
     super();
   }
@@ -199,7 +199,13 @@ export class BrowserGateway extends Gateway implements OnGatewayConnection {
       };
     }
     
-    const data = await this.lock.acquire(projectId, async () => {
+    const data = await this.designLock.withLock(nocodeId || projectId, async () => {
+      try {
+        await this.projectService.assertNocodeWritable(nocodeId);
+      } catch (error) {
+        socket.emit('error', { message: error.message });
+        return false;
+      }
       const originProjectBody = await this.projectService.getProjectBody(nocodeId, projectId);
       //  根据editModule 和 boardsId来保存相应的部分
       const projectBody = await handleMergeProjectBody(coEditingAccount, originProjectBody, newProjectBody);

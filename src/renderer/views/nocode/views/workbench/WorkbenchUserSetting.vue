@@ -65,23 +65,25 @@ passportState.init()
 provide(ORGANIZE_UTIL, organizeUtil)
 provideActiveOrganizeTab(activeOrganizeTab)
 
-const tabList = computed(() => ([
-  {
-    label: `${i18next.t('WorkbenchUserSetting.userInfo')}`,
-    name: 'user',
-    icon: IWorkbenchOrganizeUser,
-  },
-  {
-    label: `${i18next.t('WorkbenchUserSetting.preference')}`,
-    name: 'setting',
-    icon: IWorkbenchOrganizePermission,
-  },
-  {
-    label: `${i18next.t('WorkbenchUserSetting.api')}`,
-    name: 'api',
-    icon: INocodeAppSettingUnion,
-  }
-]))
+const tabList = computed(() => {
+  return [
+    {
+      label: `${i18next.t('WorkbenchUserSetting.userInfo')}`,
+      name: 'user',
+      icon: IWorkbenchOrganizeUser,
+    },
+    {
+      label: `${i18next.t('WorkbenchUserSetting.preference')}`,
+      name: 'setting',
+      icon: IWorkbenchOrganizePermission,
+    },
+    {
+      label: `${i18next.t('WorkbenchUserSetting.api')}`,
+      name: 'api',
+      icon: INocodeAppSettingUnion,
+    },
+  ]
+})
 </script>
 
 <style scoped lang='scss'>

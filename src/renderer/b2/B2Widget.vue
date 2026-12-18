@@ -30,7 +30,7 @@
     <div class="b2widget-body" ref="bodyRef"
       :style="{ perspective: widget.rotate.x === 0 && widget.rotate.y === 0?'unset':`${widget.size.width + widget.size.height}px`,overflow:widgetBodyOverflow, ...bodyBorder }">
       <div class="rotate-layer" :style="{ transform: widgetRotate }">
-        <div class="header" v-if="!widget.isFormMode && [FormTableRuntime.BOARD_EDITOR, FormTableRuntime.BOARD_VIEWER].includes(widget?.getBoard()?.runtime)">
+        <div class="header" :class="{ 'header-overlay': headerOverlay }" v-if="headerVisible">
           <span class="title" :style="titleStyle" v-if="widget.widgetTitleEnabled">{{ widget.widgetTitle }}</span>
 
           <div class="header-btn-wrapper" :class="{show: hoverWidget?.uid === widget.uid && !isDraggingWidget}" v-if="widget?.getBoard()?.runtime === FormTableRuntime.BOARD_EDITOR">
@@ -68,6 +68,12 @@
               <div class="message-tip">{{ inValidMessageTip }}</div>
             </div>
           </div>
+          <div class="b2widget-data-state" v-if="externalDataStateTip">
+            <div class="message-container">
+              <div class="message-tip">{{ externalDataStateTip }}</div>
+            </div>
+          </div>
+          <div class="b2widget-sample-badge" :class="{ 'in-editor': isBoardEditor }" v-if="showSampleDataBadge">{{ $t('b2Widget.sampleData') }}</div>
         </div>
       </div>
       <template v-for="(mockBoard, teleportId) in widget.mockBoardMap" :key="teleportId">
@@ -105,6 +111,16 @@ const isDraggingWidget = inject(IS_DRAGGING_WIDGET);
 const hasWidgetMounted = inject(HAS_WIDGET_MOUNTED);
 
 const props = defineProps(["overflow"]);
+
+const boardRuntime = computed(() => widget.getBoard()?.runtime);
+const headerVisible = computed(() => {
+  if (widget.isFormMode) return false;
+  const runtime = boardRuntime.value;
+  if (![FormTableRuntime.BOARD_EDITOR, FormTableRuntime.BOARD_VIEWER].includes(runtime)) return false;
+  
+  return widget.widgetTitleEnabled || runtime === FormTableRuntime.BOARD_EDITOR;
+});
+const headerOverlay = computed(() => headerVisible.value && !widget.widgetTitleEnabled);
 
 const handleContextMenuShow = function (ev: MouseEvent) {
   if (widget.isPlaying || !widget.isEditable) return;
@@ -175,6 +191,24 @@ const isShowWidgetStyle = computed(() => {
   }
   return false;
 })
+
+const isBoardEditor = computed(() => boardRuntime.value === FormTableRuntime.BOARD_EDITOR);
+
+const showSampleDataBadge = computed(() => {
+  return !isDataInvalid.value && !isShowWidgetStyle.value && widget.isSampleData;
+});
+
+
+const externalDataStateTip = computed(() => {
+  if (isDataInvalid.value || isShowWidgetStyle.value) return "";
+  const status = widget.externalDataStatus;
+  if (status === "empty") return i18next.t("b2Widget.noData");
+  if (status === "error") {
+    const reason = widget.externalDataErrorMessage;
+    return reason ? `${i18next.t("b2Widget.loadFailed")}：${reason}` : i18next.t("b2Widget.loadFailed");
+  }
+  return "";
+});
 
 const titleStyle = computed<CSSProperties>(() => { 
   const titleFont = widget.getOption<OptionFontValue>("widget-font");
@@ -438,6 +472,7 @@ provide(CLOSE_MOCKBOARD, (teleportId, remove=true)=>{
   .b2widget-body {
     width: 100%;
     height: 100%;
+    position: relative;
     // overflow: hidden;
     .rotate-layer {
       width: 100%;
@@ -453,6 +488,19 @@ provide(CLOSE_MOCKBOARD, (teleportId, remove=true)=>{
         font-weight: 700;
         display: flex;
         justify-content: space-between;
+
+        &.header-overlay {
+          position: absolute;
+          top: 0;
+          right: 0;
+          left: auto;
+          z-index: 10;
+          pointer-events: none;
+
+          .header-btn-wrapper.show {
+            pointer-events: auto;
+          }
+        }
 
         .header-btn-wrapper {
           column-gap: 6px;
@@ -534,7 +582,8 @@ provide(CLOSE_MOCKBOARD, (teleportId, remove=true)=>{
     }
   }
 
-  .b2widget-invalid-warpper{
+  .b2widget-invalid-warpper,
+  .b2widget-data-state{
     display: none;
     position: absolute;
     top: 0;
@@ -549,6 +598,7 @@ provide(CLOSE_MOCKBOARD, (teleportId, remove=true)=>{
     border-radius: 4px;
 
     .message-container{
+      max-width: 86%;
 
       .message-tip{
         font-size: 12px;
@@ -558,6 +608,39 @@ provide(CLOSE_MOCKBOARD, (teleportId, remove=true)=>{
         color: var(--text-color-secondary);
        }
 
+    }
+  }
+
+  .b2widget-data-state{
+    display: flex;
+    z-index: 5;
+
+    .message-tip{
+      word-break: break-all;
+    }
+  }
+
+  .b2widget-sample-badge{
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    z-index: 9;
+    height: 18px;
+    padding: 0 6px;
+    font-size: 12px;
+    line-height: 18px;
+    border-radius: 3px;
+    color: var(--text-color-secondary);
+    background-color: var(--bg-color-page);
+    border: 1px solid var(--border-color);
+    opacity: 0.85;
+    pointer-events: none;
+
+    &.in-editor{
+      color: var(--el-color-warning);
+      background-color: var(--el-color-warning-light-9);
+      border-color: var(--el-color-warning-light-7);
+      opacity: 1;
     }
   }
 

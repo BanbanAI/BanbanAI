@@ -3,6 +3,8 @@
  * @see https://www.electron.build/configuration/configuration
  */
 import { spawnSync } from "child_process";
+import { createHash } from "crypto";
+import { existsSync, readFileSync } from "fs";
 import { Configuration } from "electron-builder";
 import { join } from "path";
 
@@ -74,6 +76,11 @@ export const electronBuilderConfig = (config: BuilderConfig): Configuration => {
     files: [
       "**/*",
     ],
+    // 原生模块无法从 asar 内 dlopen，必须解包到 app.asar.unpacked。
+    asarUnpack: [
+      "**/assets/agent-daemon/agent-executor-*",
+      "**/assets/agent-daemon/broker/*.exe",
+    ],
     fileAssociations: config.fileAssociations || [
       {
         ext: "bb",
@@ -144,6 +151,8 @@ export const electronBuilderConfig = (config: BuilderConfig): Configuration => {
       },
       hardenedRuntime: true,
       gatekeeperAssess: false,
+      // 执行器在生成 Agent 字节码前已签名，重复签名会改变绑定的摘要。
+      signIgnore: ["/Contents/Resources/app\\.asar\\.unpacked/main/assets/agent-daemon/agent-executor-mac-(x64|arm64)$"],
       entitlements: join(resourceDir, "mac/entitlements.mac.plist"),
       entitlementsInherit: join(resourceDir, "mac/entitlements.mac.plist")
     },
@@ -174,11 +183,54 @@ export const electronBuilderConfig = (config: BuilderConfig): Configuration => {
     },
     beforePack: async (context) => {
       console.log("beforePack");
+      if (context.electronPlatformName === "darwin") {
+        const agentDir = join(config.appDir, "main/assets/agent-daemon");
+        const executor = join(agentDir, `agent-executor-mac-${process.arch}`);
+        if (!existsSync(executor)) {
+          throw new Error("缺少 Mac Agent 执行器，请先在对应架构的 Mac 构建并同步 Agent 产物。");
+        }
+        const manifestPath = join(agentDir, "agent-daemon.json");
+        if (!existsSync(manifestPath)) throw new Error("缺少 Mac Agent 产物清单，请重新构建并同步 Agent 产物。");
+        const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+        const native = manifest.nativeVariants?.find(item => item.name === "agent-executor"
+          && item.platform === "darwin" && item.arch === process.arch);
+        const variant = manifest.variants?.find(item => item.flavor === "electron"
+          && item.platform === "darwin" && item.arch === process.arch);
+        const actual = readFileSync(executor);
+        const digest = createHash("sha256").update(actual).digest("hex");
+        if (!native || !variant || !existsSync(join(agentDir, variant.filename))
+          || native.bytes !== actual.length || native.sha256 !== digest || variant.executorSha256 !== digest) {
+          throw new Error("Mac Agent 清单与执行器不匹配，请重新构建并同步完整 Agent 产物。");
+        }
+        const result = spawnSync("/usr/bin/codesign", ["--verify", "--strict", executor], { encoding: "utf8" });
+        if (result.status !== 0) {
+          throw new Error(`Mac Agent 执行器未正确签名，请重新构建并同步 Agent 产物：${result.stderr || result.error || ""}`);
+        }
+      }
     },
     afterSign: async (context) => {
       console.log("afterSign");
       //公证notarizing
       if (context.electronPlatformName === "darwin") {
+        const executor = join("main/assets/agent-daemon", `agent-executor-mac-${process.arch}`);
+        const original = join(config.appDir, executor);
+        if (existsSync(original)) {
+          const appPath = join(context.appOutDir, `${context.packager.appInfo.productName}.app`);
+          const packaged = join(appPath, "Contents/Resources/app.asar.unpacked", executor);
+          if (!existsSync(packaged) || !readFileSync(original).equals(readFileSync(packaged))) {
+            throw new Error("Mac Agent 执行器在打包签名后发生变化，无法通过完整性校验。");
+          }
+          const signingTeam = (file: string) => {
+            const result = spawnSync("/usr/bin/codesign", ["-dv", "--verbose=4", file], { encoding: "utf8" });
+            if (result.status !== 0) throw new Error(`无法读取 Mac 签名信息：${result.stderr || result.error || ""}`);
+            return String(result.stderr).match(/^TeamIdentifier=(.+)$/m)?.[1]?.trim();
+          };
+          const appTeam = signingTeam(appPath);
+          const executorTeam = signingTeam(packaged);
+          if (!appTeam || !executorTeam || appTeam !== executorTeam) {
+            throw new Error(`Mac Agent 执行器和应用的签名团队不一致（应用：${appTeam || "未知"}，执行器：${executorTeam || "未知"}），请使用相同证书重新构建 Agent。`);
+          }
+        }
         if (!hasDeveloperIdCertificate()) {
           console.log("未检测到 Developer ID 证书，跳过公证（产物未签名/未公证，仅供本地使用）");
           return;

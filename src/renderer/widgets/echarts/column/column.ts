@@ -1,4 +1,4 @@
-import { PrivateData, OptionFieldUID } from "@common/types/project";
+import { PrivateData, OptionFieldUID, PrivateDataConnectionUID, PrivateDataTableUID } from "@common/types/project";
 import { DefinedOptions, OptionFontValue, OptionFileValue, OptionFieldValue, WidgetMetaData, ChartClickState } from "@renderer/b2/types";
 import { Color } from "@renderer/b2/color";
 import { Widget } from "@renderer/b2/controllers/widget";
@@ -68,6 +68,15 @@ export class Column extends Axis {
                 alias: i18next.t("axisGroup"),
                 type: "field(recommend=string, min=0, max=1)",
                 visible: true,
+              },
+              {
+                name: "axis-y",
+                type: "field(aggs=sum|none|max|min|mean|count|distinct, min=0)",
+                default: [
+                  {"uid":[PrivateDataConnectionUID, PrivateDataTableUID,"f_value1"], "__opt_type":"field", "summary":"sum"},
+                  {"uid":[PrivateDataConnectionUID, PrivateDataTableUID,"f_value2"], "__opt_type":"field", "summary":"sum"},
+                  {"uid":[PrivateDataConnectionUID, PrivateDataTableUID,"f_value3"], "__opt_type":"field", "summary":"sum"},
+                ]
               }
             ]
           }
@@ -993,19 +1002,24 @@ export class Column extends Axis {
     return false;
   }
 
+  override getPrivateData(): PrivateData {
+    return this.ensureSamplePrivateData(super.getPrivateData());
+  }
+
   protected getDefaultPrivateData(): PrivateData {
     return {
       fields: [
         { uid: "f_name", alias: "分类", type: "string" },
         { uid: "f_value1", alias: "值1", type: "number" },
         { uid: "f_value2", alias: "值2", type: "number" },
+        { uid: "f_value3", alias: "值3", type: "number" },
       ],
       rows: [
-        { f_name: '示例1', f_value1: 1048, f_value2: 650 },
-        { f_name: '示例2', f_value1: 735, f_value2: 650 },
-        { f_name: '示例3', f_value1: 580, f_value2: 650 },
-        { f_name: '示例4', f_value1: 1005, f_value2: 650 },
-        { f_name: '示例5', f_value1: 700, f_value2: 650 },
+        { f_name: '示例1', f_value1: 1048, f_value2: 820, f_value3: 600 },
+        { f_name: '示例2', f_value1: 735, f_value2: 470, f_value3: 520 },
+        { f_name: '示例3', f_value1: 580, f_value2: 690, f_value3: 400 },
+        { f_name: '示例4', f_value1: 1005, f_value2: 540, f_value3: 720 },
+        { f_name: '示例5', f_value1: 700, f_value2: 760, f_value3: 450 },
       ],
     };
   }

@@ -20,6 +20,7 @@ import { randomBytes } from "crypto";
 import AsyncLock from "async-lock";
 import { serverConfig, updateConfig } from "@main/config";
 import { OrganizeCacheService } from "./organize-cache.service";
+import type { AgentEmployeeAccessService } from "../agent-gateway/agent-employee-access.service";
 
 type UsePermissions = Record<string, any>;
 
@@ -377,11 +378,113 @@ export class WorkbenchService implements OnApplicationBootstrap {
       if (user.user === ADMIN_USERNAME) throw new Error(global.i18next.t('workbenchService.illegalOperation'));
       await this.workbenchUserRepository.removeAndFlush(user);
       this.organizeCache.invalidateUsers("user-permanently-removed");
+      await this.revokeAgentAuthorizations([user.id], "member_removed");
     } catch (error) {
       this.logger.error("removeUserPermanently error: ", error);
       throw new Error("Failed to remove user");
     }
     return 'remove success';
+  }
+
+  private isResignedUser(user?: Partial<WorkbenchUser> | null) {
+    return user?.resigned === true;
+  }
+
+  private async getMemberByIdForHandover(id: string, includeResignedUser = false) {
+    const user = await this.workbenchUserRepository.findOne({ id });
+    if (!user) {
+      throw new Error("User not found");
+    }
+    if (user.user === ADMIN_USERNAME) {
+      throw new Error(global.i18next.t('workbenchService.illegalOperation'));
+    }
+    if (!includeResignedUser && this.isResignedUser(user)) {
+      throw new Error("User not found");
+    }
+    return user;
+  }
+
+  public async getActiveMemberById(id: string) {
+    return await this.getMemberByIdForHandover(id, false);
+  }
+
+  public async setUserDisabled(ids: string[], disabled: boolean) {
+    const normalizedIds = Array.from(new Set(
+      (Array.isArray(ids) ? ids : [])
+        .map(item => String(item || "").trim())
+        .filter(Boolean),
+    ));
+    if (!normalizedIds.length) {
+      throw new Error("User not found");
+    }
+    if (typeof disabled !== "boolean") {
+      throw new Error("Invalid disabled status");
+    }
+    const users = await this.workbenchUserRepository.find({
+      id: { $in: normalizedIds },
+      $or: [
+        { resigned: false },
+        { resigned: null },
+      ],
+    });
+    const changedUsers = users.filter(user => user.disabled !== disabled);
+    if (!changedUsers.length) {
+      return { isOverLimit: false, users };
+    }
+    for (const user of changedUsers) {
+      user.disabled = disabled;
+      user.updateTime = Date.now();
+    }
+    try {
+      await this.workbenchUserRepository.persistAndFlush(changedUsers);
+      this.organizeCache.invalidateUsers("user-status-updated");
+    } catch (error) {
+      this.logger.error("setUserDisabled error: ", error);
+      throw new Error("Failed to update user status");
+    }
+    if (disabled) {
+      await this.revokeAgentAuthorizations(changedUsers.map(user => user.id), "member_disabled");
+    }
+    return { isOverLimit: false, users };
+  }
+
+  public async removeUser(id: string) {
+    try {
+      const user = await this.workbenchUserRepository.findOne({ id });
+      if (!user) {
+        throw new Error("User not found");
+      }
+      if (user.user === ADMIN_USERNAME) throw new Error(global.i18next.t('workbenchService.illegalOperation'));
+      user.deleteTime = Date.now();
+      user.resigned = true;
+      user.disabled = true;
+      user.updateTime = user.deleteTime;
+      await this.workbenchUserRepository.persistAndFlush(user);
+      this.organizeCache.invalidateUsers("user-removed");
+      await this.revokeAgentAuthorizations([user.id], "member_removed");
+    } catch (error) {
+      this.logger.error("removeUser error: ", error);
+      throw new Error("Failed to remove user");
+    }
+    return 'remove success';
+  }
+
+  private async revokeAgentAuthorizations(accountIds: ReadonlyArray<string>, reason: string) {
+    let employeeAccess: AgentEmployeeAccessService | null = null;
+    for (const accountId of new Set(accountIds)) {
+      if (!accountId) continue;
+      try {
+        if (!employeeAccess) {
+          const { AgentEmployeeAccessService: AccessService } = await import("../agent-gateway/agent-employee-access.service");
+          employeeAccess = this.moduleRef.get(AccessService, { strict: false });
+        }
+        await employeeAccess.revokeAllForPrincipal(accountId, "", reason);
+      } catch (error) {
+        this.logger.warn(
+          `revoke agent authorizations failed(account=${accountId}): ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
   }
 
   // 部门列表

@@ -6,6 +6,7 @@
     :columns="virtualColumns"
     :rows="rows"
     :row-key="getVirtualRowKey"
+    :fill-width="fillWidth"
     :loading="loading"
     :estimated-row-height="estimatedRowHeight"
     :min-row-height="minRowHeight"
@@ -252,7 +253,7 @@ import { Field, OptionTableUID, Row, TableUID } from "@common/types/project";
 import { FormCondition, RuleFunc, RuleFuncTextMapping, RuleFuncValue } from "@common/types/nocode";
 import { SystemField } from "@common/utils/connection";
 import { usePassportStore } from "@renderer/stores";
-import { isAutoComputeColumn, isColumnSortDisabled } from "./column-capability";
+import { isAutoComputeColumn, isColumnSortDisabled, isUnfilterableAutoComputeColumn } from "./column-capability";
 import { useTableProps } from "./hooks";
 import { Column, Table } from "./table";
 import {
@@ -367,6 +368,10 @@ const props = defineProps({
   tableWidthData: {
     type: Object as PropType<Record<string, number>>,
     default: () => ({}),
+  },
+  fillWidth: {
+    type: Boolean,
+    default: false,
   },
   getRecordActionItems: {
     type: Function as PropType<(placement: ViewActionPlacement, row?: Row) => ActionItem[]>,
@@ -499,7 +504,7 @@ const emit = defineEmits<{
   (event: "cell-click", payload: { row: Row; column: VirtualTableColumn; event: MouseEvent }): void;
   (event: "row-activate", payload: { row: Row; column: VirtualTableColumn; event: MouseEvent; syncSelectedRow: boolean }): void;
   (event: "header-action", payload: HeaderActionPayload): void;
-  (event: "column-width-change", payload: { column: Column; width: number }): void;
+  (event: "column-width-change", payload: { column: Column; width: number; columnWidths?: Record<string, number> }): void;
   (event: "header-filter-menu-open", payload: { column: Column; parentColumn?: Column }): void;
   (event: "header-filter-menu-close", payload: { column: Column; parentColumn?: Column }): void;
   (event: "header-filter-clear"): void;
@@ -844,7 +849,7 @@ const shouldShowHeaderFilterPanel = (column: VirtualTableColumn, isLeaf: boolean
   if (!sourceColumn) {
     return false;
   }
-  return !isSystemColumnWithoutSortAndFilter(sourceColumn) && !isAutoComputeColumn(sourceColumn);
+  return !isSystemColumnWithoutSortAndFilter(sourceColumn) && !isUnfilterableAutoComputeColumn(sourceColumn);
 };
 
 const showHeaderMenu = (column: VirtualTableColumn, isLeaf: boolean) => {
@@ -1141,7 +1146,11 @@ const handleHeaderAction = (actionKey: NocodeHeaderActionKey, column: VirtualTab
   });
 };
 
-const handleColumnWidthChange = (payload: { column: VirtualTableColumn; width: number }) => {
+const handleColumnWidthChange = (payload: {
+  column: VirtualTableColumn;
+  width: number;
+  columnWidths?: Record<string, number>;
+}) => {
   const sourceColumn = payload.column.meta?.sourceColumn as Column | undefined;
   if (!sourceColumn?.uid) {
     return;
@@ -1149,6 +1158,7 @@ const handleColumnWidthChange = (payload: { column: VirtualTableColumn; width: n
   emit("column-width-change", {
     column: sourceColumn,
     width: payload.width,
+    columnWidths: payload.columnWidths,
   });
 };
 

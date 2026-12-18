@@ -28,6 +28,7 @@ export class GlobalExceptionFilter implements ExceptionFilter<unknown> {
       response.status(exception.getStatus()).json({
         code: exception["code"] ?? "error",
         message: exception.message,
+        ...(exception["details"] ? { details: exception["details"] } : {}),
       });
     } else if (exception instanceof Error) {
       response.status(response.statusCode >= 400 ? response.statusCode: 400).json({

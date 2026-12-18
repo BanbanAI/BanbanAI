@@ -9,12 +9,23 @@ export type ColumnLike = {
   type?: string,
   extra?: {
     widgetType?: string,
+    formula?: unknown,
   } | Record<string, any>,
   subColumns?: ColumnLike[],
 }
 
 export const isAutoComputeColumn = (column?: Pick<ColumnLike, "extra"> | null) => {
   return column?.extra?.widgetType === AUTO_COMPUTE_WIDGET_TYPE;
+};
+
+
+
+export const isFormulaAutoComputeColumn = (column?: Pick<ColumnLike, "extra"> | null) => {
+  return isAutoComputeColumn(column) && Boolean(column?.extra?.formula);
+};
+
+export const isUnfilterableAutoComputeColumn = (column?: Pick<ColumnLike, "extra"> | null) => {
+  return isAutoComputeColumn(column) && !isFormulaAutoComputeColumn(column);
 };
 
 export const findColumnByFieldId = (columns: ColumnLike[] = [], fieldId?: string | null): ColumnLike | null => {
@@ -35,6 +46,10 @@ export const findColumnByFieldId = (columns: ColumnLike[] = [], fieldId?: string
 
 export const isAutoComputeFieldId = (columns: ColumnLike[] = [], fieldId?: string | null) => {
   return isAutoComputeColumn(findColumnByFieldId(columns, fieldId));
+};
+
+export const isUnfilterableAutoComputeFieldId = (columns: ColumnLike[] = [], fieldId?: string | null) => {
+  return isUnfilterableAutoComputeColumn(findColumnByFieldId(columns, fieldId));
 };
 
 const SORT_DISABLED_SYSTEM_FIELDS = [
@@ -62,7 +77,7 @@ export const isColumnSortDisabled = (column?: ColumnLike | null) => {
 };
 
 export const filterAutoComputeConditions = <T extends { uid?: string }>(conditions: T[] = [], columns: ColumnLike[] = []) => {
-  return conditions.filter(condition => !isAutoComputeFieldId(columns, condition.uid));
+  return conditions.filter(condition => !isUnfilterableAutoComputeFieldId(columns, condition.uid));
 };
 
 export const filterAutoComputeSortFields = <T extends { field?: string }>(sortFields: T[] = [], columns: ColumnLike[] = []) => {

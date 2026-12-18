@@ -3,6 +3,7 @@ import { calculateAggregation } from "@renderer/utils/autoCompute";
 import { formatNumberWithSeparator } from "@common/utils/amount";
 import { isNocodeFormData, SystemField, isSystemField, transformCondition } from "@common/utils/connection";
 import { replaceByFormula, findIdByFormula, collectFormulaFieldUsages, createFormulaRuntimeByWidget, getFormulaStr } from "@common/utils/formula";
+import { isAutoComputeFormula } from "@common/utils/autoComputeConfig";
 import { SelectIdOfForm, FormLinkageCondition, SelectChoice, DefinedOptions, LogicalOperator } from "@renderer/b2/types";
 import { AbstractForm, FormElement, SubFormRow } from "@renderer/b2/controllers/form";
 import resource from "./locales";
@@ -17,6 +18,7 @@ import { ElInput } from "element-plus";
 import { debounce } from "lodash";
 import { FilterRule } from "./types";
 import { resolveDataSourceSelectionMeta } from "../_common/page-permission";
+import { hasUnresolvedQuickComputeCondition } from "../_common/defaultQuickCompute";
 
 export class AutoCompute extends FormElement {
   static resource = resource as any;
@@ -134,7 +136,20 @@ export class AutoCompute extends FormElement {
     }
 
     const comparisonForm = this.getComparisonFormElement(condition.comparisonUid);
-    return comparisonForm ? comparisonForm.inputValue : condition.value;
+    if (comparisonForm) return comparisonForm.inputValue;
+
+    const currentSubFormRow = this.currentSubFormRow;
+    const [subFormFieldId, subFieldId] = condition.comparisonUid.split(".");
+    const currentSubForm = currentSubFormRow?.parent as FormElement | undefined;
+    if (currentSubFormRow && subFieldId && currentSubForm
+      && (!currentSubForm.fieldId || [currentSubForm.uid, currentSubForm.fieldId].includes(subFormFieldId))) {
+      const field = this.findElementByUidOrFieldId(currentSubForm.children as FormElement[], subFieldId);
+      const fieldId = field?.fieldId || subFieldId;
+      const row = currentSubFormRow.getRow();
+      if (row && Object.prototype.hasOwnProperty.call(row, fieldId)) return row[fieldId];
+    }
+
+    return condition.value;
   }
 
   get runtimeDataFilter() {
@@ -269,9 +284,11 @@ export class AutoCompute extends FormElement {
       return;
     }
 
+    const dataFilter = this.runtimeDataFilter as FilterRule;
+    if (hasUnresolvedQuickComputeCondition(dataFilter)) return;
     this.inputValue = await calculateAggregation({
       otherTableFieldUID: this.otherTableFieldUID,
-      dataFilter: this.runtimeDataFilter as FilterRule,
+      dataFilter,
       nocodeId: dataSourceMeta.nocodeId,
       aggregateType: this.aggregateType as AggregationType,
       decimal: this.decimal
@@ -699,7 +716,9 @@ export class AutoCompute extends FormElement {
   }
 
   get computeType() {
-    return this.getOption<"quickCompute"|"formula">("compute-type");
+    const type = this.getOption<"quickCompute"|"formula">("compute-type");
+    if (type) return type;
+    return isAutoComputeFormula(this.field?.meta?.extra) ? "formula" : type;
   }
 
   private getOtherTableMeta() {
@@ -741,7 +760,7 @@ export class AutoCompute extends FormElement {
   }
 
   get formulaValue() {
-    return this.getOption<string>("compute-formula");
+    return this.getOption<string>("compute-formula") || this.field?.meta?.extra?.formula;
   }
 
   get formulaValueStr() {

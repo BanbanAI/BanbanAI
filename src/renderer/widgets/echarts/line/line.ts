@@ -55,6 +55,7 @@ export class Line extends Axis {
                 default:[
                   {"uid":[PrivateDataConnectionUID, PrivateDataTableUID,"f_value1"], "__opt_type":"field", "summary":"sum"},
                   {"uid":[PrivateDataConnectionUID, PrivateDataTableUID,"f_value2"], "__opt_type":"field", "summary":"sum"},
+                  {"uid":[PrivateDataConnectionUID, PrivateDataTableUID,"f_value3"], "__opt_type":"field", "summary":"sum"},
                 ]
               },
               {
@@ -676,6 +677,9 @@ export class Line extends Axis {
       ]
     } as WidgetMetaData);
   }
+  override getPrivateData(): PrivateData {
+    return this.ensureSamplePrivateData(super.getPrivateData());
+  }
   protected getDefaultPrivateData(): PrivateData {
     return {
       fields: [
@@ -685,11 +689,11 @@ export class Line extends Axis {
         { uid: "f_value3", alias: "值3", type: "number" },
       ],
       rows: [
-        { f_name: '示例1', f_value1: 1048, f_value2: 610, f_value3:500},
-        { f_name: '示例2', f_value1: 735, f_value2: 285, f_value3:500},
-        { f_name: '示例3', f_value1: 580, f_value2: 550, f_value3:500},
-        { f_name: '示例4', f_value1: 1005, f_value2: 600, f_value3:500},
-        { f_name: '示例5', f_value1: 700, f_value2: 650, f_value3:500},
+        { f_name: '示例1', f_value1: 1048, f_value2: 610, f_value3:600},
+        { f_name: '示例2', f_value1: 735, f_value2: 285, f_value3:520},
+        { f_name: '示例3', f_value1: 580, f_value2: 550, f_value3:400},
+        { f_name: '示例4', f_value1: 1005, f_value2: 600, f_value3:720},
+        { f_name: '示例5', f_value1: 700, f_value2: 650, f_value3:450},
       ],
     };
   }

@@ -23,10 +23,11 @@
         :headerVisibleOptionCount="4"
         :preViewFilterRules="widget.preViewFilterRules"
         :topLimit="widget.topLimit"
-        :isShowIndex="false"
-        :showSelectionSequence="widget.showIndex"
+        :isShowCheck="false"
+        :isShowIndex="widget.showIndex"
         :fixedColumnCount="widget.fixedColumnCount"
         :carouselSettings="widget.carouselSettings"
+        :fillWidth="true"
       />
     </div>
   </b2-widget>

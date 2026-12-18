@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { Agent } from "@common/types/agent";
+import type { AgentGatewayRequestContext } from "@common/types/agentGateway";
 import { AiThread, AiThreadShare } from "@main/modules/ai/ai.types";
 
 //TODO
@@ -16,6 +17,8 @@ declare module "express" {
     },
 
     agent?: Agent,
+
+    agentGateway?: AgentGatewayRequestContext,
 
     aiThread?: AiThread,
 
