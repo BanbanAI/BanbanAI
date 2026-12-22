@@ -1,15 +1,16 @@
-import { Injectable, OnApplicationBootstrap, Logger } from '@nestjs/common';
+import { Injectable, OnApplicationBootstrap, OnModuleDestroy, Logger } from '@nestjs/common';
 import { dirname, extname, join } from 'path';
 import { getRuntime } from '@main/runtime';
 import { execFile, spawn } from 'child_process';
 import { existsSync } from 'fs';
 import os from "os";
 import { unique } from '@common/utils/unique';
-import { cp, rename, rm, readFile, chmod, readdir } from 'fs/promises';
+import { cp, rename, rm, readFile, chmod, readdir, mkdir } from 'fs/promises';
 import { detectLinuxPackageType, LinuxPackageType } from '@main/utils/linuxType';
 import { unzipFile } from '@main/utils';
 import getPort from 'get-port';
 import net from 'net';
+import { pathToFileURL } from 'url';
 import {
   OfficeRuntimeError,
   OfficeStartupSingleFlight,
@@ -34,7 +35,7 @@ type OfficeCommandResult = {
 }
 
 @Injectable()
-export class OfficeService implements OnApplicationBootstrap {
+export class OfficeService implements OnApplicationBootstrap, OnModuleDestroy {
   private officeDir: string;
   private sofficePath: string;
   private pythonPath: string;
@@ -57,6 +58,10 @@ export class OfficeService implements OnApplicationBootstrap {
         void this.startup().catch(error => this.logOfficeFailure('warmup', error));
       }
     });
+  }
+
+  onModuleDestroy() {
+    return this.stopOfficeProcess();
   }
 
   private get isMac() {
@@ -206,10 +211,22 @@ export class OfficeService implements OnApplicationBootstrap {
     // }
   }
 
-  private stopOfficeProcess() {
+  private async stopOfficeProcess() {
     const processRef = this.officeProcess;
     if (!processRef) return;
     this.officeProcess = null;
+    if (this.isWin && processRef.pid) {
+      try {
+        await this.runOfficeCommand('taskkill', [
+          '/PID',
+          String(processRef.pid),
+          '/T',
+          '/F',
+        ], 'stop');
+        return;
+      } catch {
+      }
+    }
     if (!processRef.killed) {
       processRef.kill();
     }
@@ -227,12 +244,14 @@ export class OfficeService implements OnApplicationBootstrap {
     if (await this.isListenerRunning()) {
       return { success: true };
     }
-    this.stopOfficeProcess();
+    await this.stopOfficeProcess();
 
     let processRef: ReturnType<typeof spawn>;
     try {
       this.port = await getPort({ port: this.port || 2002, host: this.host });
       await this.ensureExecutable();
+      const profileDir = join(dirname(this.officeDir), 'office-profile', String(this.port));
+      await mkdir(profileDir, { recursive: true });
       processRef = spawn(this.sofficePath, [
         '--headless',
         `--accept=socket,host=${this.host},port=${this.port};urp;`,
@@ -240,7 +259,8 @@ export class OfficeService implements OnApplicationBootstrap {
         '--norestore',
         '--nodefault',
         '--nologo',
-        '--nofirststartwizard'
+        '--nofirststartwizard',
+        `-env:UserInstallation=${pathToFileURL(profileDir).href}`,
       ], {
         windowsHide: true
       });
@@ -285,7 +305,7 @@ export class OfficeService implements OnApplicationBootstrap {
     } else {
       this.logger.warn(`office startup failed type=${result && result.type || 'unknown'}`);
       if (this.officeProcess === processRef) {
-        this.stopOfficeProcess();
+        await this.stopOfficeProcess();
       }
     }
     return result;
@@ -332,29 +352,11 @@ export class OfficeService implements OnApplicationBootstrap {
   }
 
   private async stopOfficeProcessForInstall() {
-    const processRef = this.officeProcess;
-    if (!processRef) {
-      if (this.usesListener && await this.probeSocket()) {
-        throw new Error(global.i18next.t('officeService.serviceStopFailed'));
-      }
-      return;
+    if (!this.officeProcess && this.usesListener && await this.probeSocket()) {
+      throw new Error(global.i18next.t('officeService.serviceStopFailed'));
     }
 
-    this.officeProcess = null;
-    if (this.isWin && processRef.pid) {
-      try {
-        await this.runOfficeCommand('taskkill', [
-          '/PID',
-          String(processRef.pid),
-          '/T',
-          '/F',
-        ], 'stop');
-      } catch {
-        if (!processRef.killed) processRef.kill();
-      }
-    } else if (!processRef.killed) {
-      processRef.kill();
-    }
+    await this.stopOfficeProcess();
 
     if (this.usesListener && !await this.waitForSocketClosed()) {
       throw new Error(global.i18next.t('officeService.serviceStopFailed'));
