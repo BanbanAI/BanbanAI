@@ -54,7 +54,32 @@ const hasDeveloperIdCertificate = () => {
   return result.status === 0 && String(result.stdout).includes("Developer ID Application");
 };
 
+const isPython3 = (executable: string) => spawnSync(
+  executable,
+  ["-c", "import sys; sys.exit(0 if sys.version_info >= (3, 6) else 1)"],
+  { encoding: "utf8" },
+).status === 0;
+
+// dmg-builder 的脚本需要 Python 3；找不到 python3 时它会静默回退到 `python`，
+// 而 macOS 上的 /usr/bin/python 可能是 Python 2，会报 f-string SyntaxError。
+const ensureMacDmgPython = () => {
+  if (process.platform !== "darwin") return;
+  if (process.env.PYTHON_PATH) {
+    if (!isPython3(process.env.PYTHON_PATH)) {
+      throw new Error(`PYTHON_PATH 不是可用的 Python 3（需要 3.6+）：${process.env.PYTHON_PATH}`);
+    }
+    return;
+  }
+  const python3 = ["python3", "/opt/homebrew/bin/python3", "/usr/local/bin/python3", "/usr/bin/python3"]
+    .find(candidate => isPython3(candidate));
+  if (!python3) {
+    throw new Error("未找到 Python 3，无法构建 dmg：请先安装 Python 3（xcode-select --install 或 brew install python3）。");
+  }
+  process.env.PYTHON_PATH = python3;
+};
+
 export const electronBuilderConfig = (config: BuilderConfig): Configuration => {
+  ensureMacDmgPython();
   const resourceDir = config.resourceDir ? config.resourceDir: "builder/resource/";
   const appId = (config.appId || "work.banban") + (config.appIdSuffix || "");
   const dmgIcon = join(resourceDir, "dmg/dmg-icon.icns");
