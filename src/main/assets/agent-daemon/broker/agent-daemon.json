@@ -1,20 +1,124 @@
 {
-  "protocolVersion": 8,
-  "builtAt": "2026-12-16T17:31:35.346Z",
-  "bundleSha256": "5e0b3d5a82d86208f4fb4549f4477454749f39abef14243e14503e0d4a2a2d61",
+  "protocolVersion": 11,
+  "builtAt": "2026-12-23T01:19:46.065Z",
+  "bundleSha256": "c24ecefc18459afc053394857e266d332f9c3a9f5ab62219d21f9746853b9526",
   "variants": [
     {
       "flavor": "electron",
       "filename": "electron-20.18.3-win-x64.jsc",
-      "bytes": 770504,
-      "sha256": "a7752b2843b98efabf2644ea0b4bf4118d9ec5f5627efa29f78aec94ba96863f",
-      "inputSha256": "5e0b3d5a82d86208f4fb4549f4477454749f39abef14243e14503e0d4a2a2d61",
+      "bytes": 2040376,
+      "sha256": "a5ed5f0ae8e25f3eaf79858b4f16b137c294ae1add7e489c40389010a4b352b8",
+      "inputSha256": "c24ecefc18459afc053394857e266d332f9c3a9f5ab62219d21f9746853b9526",
       "node": "20.18.3",
       "v8": "13.0.245.25-electron.0",
       "electron": "33.4.11",
       "platform": "win32",
       "arch": "x64",
-      "executorSha256": "ee739ce6708a25ca00465967e6662d17e4a79fb1c02feabaf1b2187f03ca573c"
+      "executorSha256": "51c8a264106cd943ed0e9d293d1834644c2ef2675ede4eefe4ab98f80fcb7e8a"
+    },
+    {
+      "flavor": "server",
+      "filename": "node-26.14.0-win-x64.jsc",
+      "bytes": 2219552,
+      "sha256": "37c0d1a8a1efb62b840f67cd195fdbacdecdf032a50be1bef61a16a4889ace89",
+      "inputSha256": "c24ecefc18459afc053394857e266d332f9c3a9f5ab62219d21f9746853b9526",
+      "node": "26.14.0",
+      "v8": "14.6.202.34-node.58",
+      "electron": null,
+      "platform": "win32",
+      "arch": "x64",
+      "executorSha256": "51c8a264106cd943ed0e9d293d1834644c2ef2675ede4eefe4ab98f80fcb7e8a"
+    },
+    {
+      "flavor": "server",
+      "filename": "node-25.9.0-win-x64.jsc",
+      "bytes": 2220424,
+      "sha256": "e0072eb529ea92b0f92328670568caf35a47594ce2ddfc5df495ef0b78e34109",
+      "inputSha256": "c24ecefc18459afc053394857e266d332f9c3a9f5ab62219d21f9746853b9526",
+      "node": "25.9.0",
+      "v8": "14.1.146.11-node.25",
+      "electron": null,
+      "platform": "win32",
+      "arch": "x64",
+      "executorSha256": "51c8a264106cd943ed0e9d293d1834644c2ef2675ede4eefe4ab98f80fcb7e8a"
+    },
+    {
+      "flavor": "server",
+      "filename": "node-24.23.0-win-x64.jsc",
+      "bytes": 2198488,
+      "sha256": "c239339f6c640190788b763909c220aae0b17a7bc5c33b39ef66367aaacc202f",
+      "inputSha256": "c24ecefc18459afc053394857e266d332f9c3a9f5ab62219d21f9746853b9526",
+      "node": "24.23.0",
+      "v8": "13.6.233.17-node.66",
+      "electron": null,
+      "platform": "win32",
+      "arch": "x64",
+      "executorSha256": "51c8a264106cd943ed0e9d293d1834644c2ef2675ede4eefe4ab98f80fcb7e8a"
+    },
+    {
+      "flavor": "server",
+      "filename": "node-23.11.1-win-x64.jsc",
+      "bytes": 2199880,
+      "sha256": "b2edd180b85bb0bd2aa287e9289f714eff55d43f46174d630e1bc402f68b800a",
+      "inputSha256": "c24ecefc18459afc053394857e266d332f9c3a9f5ab62219d21f9746853b9526",
+      "node": "23.11.1",
+      "v8": "12.9.202.28-node.14",
+      "electron": null,
+      "platform": "win32",
+      "arch": "x64",
+      "executorSha256": "51c8a264106cd943ed0e9d293d1834644c2ef2675ede4eefe4ab98f80fcb7e8a"
+    },
+    {
+      "flavor": "server",
+      "filename": "node-22.24.0-win-x64.jsc",
+      "bytes": 2199112,
+      "sha256": "b96a0f5ee3d73f370463c6e6d9cf8341e66c359aa38ea36cf87b5ed1bc0a331e",
+      "inputSha256": "c24ecefc18459afc053394857e266d332f9c3a9f5ab62219d21f9746853b9526",
+      "node": "22.24.0",
+      "v8": "12.4.254.21-node.57",
+      "electron": null,
+      "platform": "win32",
+      "arch": "x64",
+      "executorSha256": "51c8a264106cd943ed0e9d293d1834644c2ef2675ede4eefe4ab98f80fcb7e8a"
+    },
+    {
+      "flavor": "server",
+      "filename": "node-21.7.3-win-x64.jsc",
+      "bytes": 2138728,
+      "sha256": "5877dd0c990c300d750908083fd4947c1886f85f3026caba2ff8ea6a358dcfae",
+      "inputSha256": "c24ecefc18459afc053394857e266d332f9c3a9f5ab62219d21f9746853b9526",
+      "node": "21.7.3",
+      "v8": "11.8.172.17-node.20",
+      "electron": null,
+      "platform": "win32",
+      "arch": "x64",
+      "executorSha256": "51c8a264106cd943ed0e9d293d1834644c2ef2675ede4eefe4ab98f80fcb7e8a"
+    },
+    {
+      "flavor": "server",
+      "filename": "node-20.19.6-win-x64.jsc",
+      "bytes": 2135408,
+      "sha256": "74fd9a89c0da3972fbd7826680367ebb727b2e2a141295ec6db4befb40ca9ab9",
+      "inputSha256": "c24ecefc18459afc053394857e266d332f9c3a9f5ab62219d21f9746853b9526",
+      "node": "20.19.6",
+      "v8": "11.3.244.8-node.33",
+      "electron": null,
+      "platform": "win32",
+      "arch": "x64",
+      "executorSha256": "51c8a264106cd943ed0e9d293d1834644c2ef2675ede4eefe4ab98f80fcb7e8a"
+    },
+    {
+      "flavor": "server",
+      "filename": "node-20.11.1-win-x64.jsc",
+      "bytes": 2135464,
+      "sha256": "90f536a69a0975a4855d34bd97efbd813a373182805124bb685d73285ca74810",
+      "inputSha256": "c24ecefc18459afc053394857e266d332f9c3a9f5ab62219d21f9746853b9526",
+      "node": "20.11.1",
+      "v8": "11.3.244.8-node.17",
+      "electron": null,
+      "platform": "win32",
+      "arch": "x64",
+      "executorSha256": "51c8a264106cd943ed0e9d293d1834644c2ef2675ede4eefe4ab98f80fcb7e8a"
     }
   ],
   "nativeVariants": [
@@ -23,9 +127,11 @@
       "filename": "banban-quota-broker-win-x64.exe",
       "platform": "win32",
       "arch": "x64",
-      "protocolVersion": 8,
-      "bytes": 2835456,
-      "sha256": "ee739ce6708a25ca00465967e6662d17e4a79fb1c02feabaf1b2187f03ca573c"
+      "protocolVersion": 11,
+      "bytes": 3610112,
+      "sha256": "51c8a264106cd943ed0e9d293d1834644c2ef2675ede4eefe4ab98f80fcb7e8a",
+      "permitKid": "rel-8470fbcf61530a29",
+      "permitPublicKeyHex": "b948bbdbeed564ea77087cb412e19a501691370aca9c7abdf44ce9d803c9297c"
     }
   ]
 }

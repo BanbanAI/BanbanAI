@@ -1,0 +1,953 @@
+{
+  "version": 2,
+  "alg": "ed25519",
+  "signContext": "banban-agent-quota-permit:v2\n",
+  "kid": "test-v1",
+  "publicKeyHex": "bc3406bfd22e419046f0601d13e3bf509ec7147a686984c20935b22c681945cb",
+  "cases": [
+    {
+      "name": "valid-update-app",
+      "permit": {
+        "kid": "test-v1",
+        "alg": "ed25519",
+        "payload": "eyJhY2NvdW50SWQiOiJtZW1iZXItMDAxIiwiY2xpZW50SWQiOiJjbGllbnQtMDAxIiwiZGVwbG95bWVudElkIjoiYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAiLCJlc3RpbWF0ZSI6MSwiZXhwaXJlc0F0IjoxNzY2MjAwNjAwMDAwLCJncmFudElkIjoiZ3JhbnQtMDAxIiwiaG9zdEFjdGlvbiI6ImJ1aWxkZXIudXBkYXRlQXBwIiwiaW5wdXRIYXNoIjoiNzVhM2ZmZWYwM2FlMDBlZDI2NjBjMThjMmZjMzZhNmVkNjc1MDQ5NTg3ZGQxYzVjMzBlOTNmM2JkYjg1MTI5MSIsImlzc3VlZEF0IjoxNzY2MjAwMDAwMDAwLCJsZWRnZXJTZXEiOjQyLCJvcGVyYXRpb25JZCI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMSIsInByaW5jaXBhbCI6Im1lbWJlci0wMDEiLCJzdGF0ZUhlYWQiOiIyYzg3MDM2ODUwNTJmYjFmZWRjNmM1ZTVkMDZjOTA2YTA2ZjU3MmE5Zjg3NGJiNGM3OTcyZTgwNjBiMTFjYjc3IiwidG9vbCI6InVwZGF0ZV9hcHAiLCJ2IjoyfQ",
+        "sig": "B2LUeVA3vBQq4u-sojhaFjREA_2QT_XJtONKYZ3S8bAZK-61qgVE2PjtHlHj_WGK58CUE1aeD9pvMboyMC7CAA"
+      },
+      "payload": {
+        "v": 2,
+        "operationId": "11111111-1111-4111-8111-111111111111",
+        "deploymentId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "tool": "update_app",
+        "hostAction": "builder.updateApp",
+        "inputHash": "75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291",
+        "accountId": "member-001",
+        "principal": "member-001",
+        "clientId": "client-001",
+        "grantId": "grant-001",
+        "estimate": 1,
+        "issuedAt": 1766200000000,
+        "expiresAt": 1766200600000,
+        "ledgerSeq": 42,
+        "stateHead": "2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77"
+      },
+      "canonicalPayload": "{\"accountId\":\"member-001\",\"clientId\":\"client-001\",\"deploymentId\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"estimate\":1,\"expiresAt\":1766200600000,\"grantId\":\"grant-001\",\"hostAction\":\"builder.updateApp\",\"inputHash\":\"75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291\",\"issuedAt\":1766200000000,\"ledgerSeq\":42,\"operationId\":\"11111111-1111-4111-8111-111111111111\",\"principal\":\"member-001\",\"stateHead\":\"2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77\",\"tool\":\"update_app\",\"v\":2}",
+      "signatureValid": true,
+      "now": 1766200001000,
+      "requireFresh": true,
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "name": "valid-create-app",
+      "permit": {
+        "kid": "test-v1",
+        "alg": "ed25519",
+        "payload": "eyJhY2NvdW50SWQiOiJtZW1iZXItMDAyIiwiY2xpZW50SWQiOiJjbGllbnQtMDAxIiwiZGVwbG95bWVudElkIjoiYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAiLCJlc3RpbWF0ZSI6MywiZXhwaXJlc0F0IjoxNzY2MjAwNjAwMDAwLCJncmFudElkIjoiZ3JhbnQtMDAxIiwiaG9zdEFjdGlvbiI6ImJ1aWxkZXIuY3JlYXRlQXBwIiwiaW5wdXRIYXNoIjoiMzE1MWU0YjRhMjA1NDE5ODMzMjcyYjViZDZiNTZhZmNjNTgwZjRiY2YxNGJjOTNlZGYzODg4MzRlZDA2MzdiZCIsImlzc3VlZEF0IjoxNzY2MjAwMDAwMDAwLCJsZWRnZXJTZXEiOjQyLCJvcGVyYXRpb25JZCI6IjIyMjIyMjIyLTIyMjItNDIyMi04MjIyLTIyMjIyMjIyMjIyMiIsInByaW5jaXBhbCI6Im1lbWJlci0wMDIiLCJzdGF0ZUhlYWQiOiIyYzg3MDM2ODUwNTJmYjFmZWRjNmM1ZTVkMDZjOTA2YTA2ZjU3MmE5Zjg3NGJiNGM3OTcyZTgwNjBiMTFjYjc3IiwidG9vbCI6ImNyZWF0ZV9hcHAiLCJ2IjoyfQ",
+        "sig": "q9jBFSwUYD5DtjxL_4wDpCy4pgEjwoRd1Ntj1g8hOGG4K10F-LlpOjFLUFVXGpCf7v5P0y_qK76EbyEGcE3OAg"
+      },
+      "payload": {
+        "v": 2,
+        "operationId": "22222222-2222-4222-8222-222222222222",
+        "deploymentId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "tool": "create_app",
+        "hostAction": "builder.createApp",
+        "inputHash": "3151e4b4a205419833272b5bd6b56afcc580f4bcf14bc93edf388834ed0637bd",
+        "accountId": "member-002",
+        "principal": "member-002",
+        "clientId": "client-001",
+        "grantId": "grant-001",
+        "estimate": 3,
+        "issuedAt": 1766200000000,
+        "expiresAt": 1766200600000,
+        "ledgerSeq": 42,
+        "stateHead": "2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77"
+      },
+      "canonicalPayload": "{\"accountId\":\"member-002\",\"clientId\":\"client-001\",\"deploymentId\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"estimate\":3,\"expiresAt\":1766200600000,\"grantId\":\"grant-001\",\"hostAction\":\"builder.createApp\",\"inputHash\":\"3151e4b4a205419833272b5bd6b56afcc580f4bcf14bc93edf388834ed0637bd\",\"issuedAt\":1766200000000,\"ledgerSeq\":42,\"operationId\":\"22222222-2222-4222-8222-222222222222\",\"principal\":\"member-002\",\"stateHead\":\"2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77\",\"tool\":\"create_app\",\"v\":2}",
+      "signatureValid": true,
+      "now": 1766200001000,
+      "requireFresh": true,
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "name": "valid-read-app-data",
+      "permit": {
+        "kid": "test-v1",
+        "alg": "ed25519",
+        "payload": "eyJhY2NvdW50SWQiOiJtZW1iZXItMDAxIiwiY2xpZW50SWQiOiJjbGllbnQtMDAxIiwiZGVwbG95bWVudElkIjoiYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAiLCJlc3RpbWF0ZSI6MSwiZXhwaXJlc0F0IjoxNzY2MjAwNjAwMDAwLCJncmFudElkIjoiZ3JhbnQtMDAxIiwiaG9zdEFjdGlvbiI6InJlYWRDYXBhYmlsaXR5Lmludm9rZSIsImlucHV0SGFzaCI6IjU5YTgyNTEzYTY3NzBiMTQ0MWRiMmRmNDVmZWQ4NGE5NzA2ZmUxNTNmYWQxYjc2MTliNGJkMTI2NGUwM2U2NDYiLCJpc3N1ZWRBdCI6MTc2NjIwMDAwMDAwMCwibGVkZ2VyU2VxIjo0Miwib3BlcmF0aW9uSWQiOiIzMzMzMzMzMy0zMzMzLTQzMzMtODMzMy0zMzMzMzMzMzMzMzMiLCJwcmluY2lwYWwiOiJtZW1iZXItMDAxIiwic3RhdGVIZWFkIjoiMmM4NzAzNjg1MDUyZmIxZmVkYzZjNWU1ZDA2YzkwNmEwNmY1NzJhOWY4NzRiYjRjNzk3MmU4MDYwYjExY2I3NyIsInRvb2wiOiJyZWFkX2FwcF9kYXRhIiwidiI6Mn0",
+        "sig": "imL1qTICu4Cer13XaqHaQjtXIWtxvWjfysMARIc6zmrZ_as0zNmFZrOdyfrpRlCyermuxM00X1oKz1qPzuFBDA"
+      },
+      "payload": {
+        "v": 2,
+        "operationId": "33333333-3333-4333-8333-333333333333",
+        "deploymentId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "tool": "read_app_data",
+        "hostAction": "readCapability.invoke",
+        "inputHash": "59a82513a6770b1441db2df45fed84a9706fe153fad1b7619b4bd1264e03e646",
+        "accountId": "member-001",
+        "principal": "member-001",
+        "clientId": "client-001",
+        "grantId": "grant-001",
+        "estimate": 1,
+        "issuedAt": 1766200000000,
+        "expiresAt": 1766200600000,
+        "ledgerSeq": 42,
+        "stateHead": "2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77"
+      },
+      "canonicalPayload": "{\"accountId\":\"member-001\",\"clientId\":\"client-001\",\"deploymentId\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"estimate\":1,\"expiresAt\":1766200600000,\"grantId\":\"grant-001\",\"hostAction\":\"readCapability.invoke\",\"inputHash\":\"59a82513a6770b1441db2df45fed84a9706fe153fad1b7619b4bd1264e03e646\",\"issuedAt\":1766200000000,\"ledgerSeq\":42,\"operationId\":\"33333333-3333-4333-8333-333333333333\",\"principal\":\"member-001\",\"stateHead\":\"2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77\",\"tool\":\"read_app_data\",\"v\":2}",
+      "signatureValid": true,
+      "now": 1766200001000,
+      "requireFresh": true,
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "name": "valid-max-length-fields",
+      "permit": {
+        "kid": "test-v1",
+        "alg": "ed25519",
+        "payload": "eyJhY2NvdW50SWQiOiJhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiY2xpZW50SWQiOiJjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjIiwiZGVwbG95bWVudElkIjoiZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZCIsImVzdGltYXRlIjoyLCJleHBpcmVzQXQiOjE3NjYyMDA2MDAwMDAsImdyYW50SWQiOiJnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnIiwiaG9zdEFjdGlvbiI6IndyaXRlQ2FwYWJpbGl0eS5wcm9wb3NlQXBwQ2hhbmdlIiwiaW5wdXRIYXNoIjoiNzVhM2ZmZWYwM2FlMDBlZDI2NjBjMThjMmZjMzZhNmVkNjc1MDQ5NTg3ZGQxYzVjMzBlOTNmM2JkYjg1MTI5MSIsImlzc3VlZEF0IjoxNzY2MjAwMDAwMDAwLCJsZWRnZXJTZXEiOjQyLCJvcGVyYXRpb25JZCI6Im9vb29vb29vb29vb29vb29vb29vb29vb29vb29vb29vb29vb29vb29vb29vb29vb29vb29vb29vb29vb29vb29vb29vb29vb29vb29vb29vb29vb29vb29vb29vb29vb29vb28iLCJwcmluY2lwYWwiOiJwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwIiwic3RhdGVIZWFkIjoiMmM4NzAzNjg1MDUyZmIxZmVkYzZjNWU1ZDA2YzkwNmEwNmY1NzJhOWY4NzRiYjRjNzk3MmU4MDYwYjExY2I3NyIsInRvb2wiOiJwcm9wb3NlX2FwcF9jaGFuZ2UiLCJ2IjoyfQ",
+        "sig": "_UekFWrd38YGak3Y3eVLFKLrrDVNeSNQW9b5IHODocdwVTn-S-wpbkIn5xcx78NXP08bnOmCVi7quUDk3zF2Bw"
+      },
+      "payload": {
+        "v": 2,
+        "operationId": "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo",
+        "deploymentId": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "tool": "propose_app_change",
+        "hostAction": "writeCapability.proposeAppChange",
+        "inputHash": "75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291",
+        "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "principal": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
+        "clientId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "grantId": "gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg",
+        "estimate": 2,
+        "issuedAt": 1766200000000,
+        "expiresAt": 1766200600000,
+        "ledgerSeq": 42,
+        "stateHead": "2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77"
+      },
+      "canonicalPayload": "{\"accountId\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"clientId\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"deploymentId\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"estimate\":2,\"expiresAt\":1766200600000,\"grantId\":\"gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg\",\"hostAction\":\"writeCapability.proposeAppChange\",\"inputHash\":\"75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291\",\"issuedAt\":1766200000000,\"ledgerSeq\":42,\"operationId\":\"oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo\",\"principal\":\"pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\",\"stateHead\":\"2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77\",\"tool\":\"propose_app_change\",\"v\":2}",
+      "signatureValid": true,
+      "now": 1766200001000,
+      "requireFresh": true,
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "name": "valid-escaped-strings",
+      "permit": {
+        "kid": "test-v1",
+        "alg": "ed25519",
+        "payload": "eyJhY2NvdW50SWQiOiJhY2MtXCJ4XCItXFwt5LitIiwiY2xpZW50SWQiOiJjbGllbnQtMDAxIiwiZGVwbG95bWVudElkIjoiYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAiLCJlc3RpbWF0ZSI6MSwiZXhwaXJlc0F0IjoxNzY2MjAwNjAwMDAwLCJncmFudElkIjoiZ3JhbnQtMDAxIiwiaG9zdEFjdGlvbiI6ImJ1aWxkZXIudXBkYXRlQXBwIiwiaW5wdXRIYXNoIjoiNzVhM2ZmZWYwM2FlMDBlZDI2NjBjMThjMmZjMzZhNmVkNjc1MDQ5NTg3ZGQxYzVjMzBlOTNmM2JkYjg1MTI5MSIsImlzc3VlZEF0IjoxNzY2MjAwMDAwMDAwLCJsZWRnZXJTZXEiOjQyLCJvcGVyYXRpb25JZCI6Im9wLVwicVwiLVxcLXNsYXNoLy1cbi10XHQt5LitIiwicHJpbmNpcGFsIjoicC1cInlcIiIsInN0YXRlSGVhZCI6IjJjODcwMzY4NTA1MmZiMWZlZGM2YzVlNWQwNmM5MDZhMDZmNTcyYTlmODc0YmI0Yzc5NzJlODA2MGIxMWNiNzciLCJ0b29sIjoidXBkYXRlX2FwcCIsInYiOjJ9",
+        "sig": "HMaZmwIYv4J4ps4Yn9js0buHHpiOw3FYBkCnaXa3kc051Z_Tnx5MwLurhPSekYR2yRQ2EB8QyFp5smQwDJiFBA"
+      },
+      "payload": {
+        "v": 2,
+        "operationId": "op-\"q\"-\\-slash/-\n-t\t-中",
+        "deploymentId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "tool": "update_app",
+        "hostAction": "builder.updateApp",
+        "inputHash": "75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291",
+        "accountId": "acc-\"x\"-\\-中",
+        "principal": "p-\"y\"",
+        "clientId": "client-001",
+        "grantId": "grant-001",
+        "estimate": 1,
+        "issuedAt": 1766200000000,
+        "expiresAt": 1766200600000,
+        "ledgerSeq": 42,
+        "stateHead": "2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77"
+      },
+      "canonicalPayload": "{\"accountId\":\"acc-\\\"x\\\"-\\\\-中\",\"clientId\":\"client-001\",\"deploymentId\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"estimate\":1,\"expiresAt\":1766200600000,\"grantId\":\"grant-001\",\"hostAction\":\"builder.updateApp\",\"inputHash\":\"75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291\",\"issuedAt\":1766200000000,\"ledgerSeq\":42,\"operationId\":\"op-\\\"q\\\"-\\\\-slash/-\\n-t\\t-中\",\"principal\":\"p-\\\"y\\\"\",\"stateHead\":\"2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77\",\"tool\":\"update_app\",\"v\":2}",
+      "signatureValid": true,
+      "now": 1766200001000,
+      "requireFresh": true,
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "name": "valid-skew-after-expiry-boundary",
+      "permit": {
+        "kid": "test-v1",
+        "alg": "ed25519",
+        "payload": "eyJhY2NvdW50SWQiOiJtZW1iZXItMDAxIiwiY2xpZW50SWQiOiJjbGllbnQtMDAxIiwiZGVwbG95bWVudElkIjoiYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAiLCJlc3RpbWF0ZSI6MSwiZXhwaXJlc0F0IjoxNzY2MjAwNjAwMDAwLCJncmFudElkIjoiZ3JhbnQtMDAxIiwiaG9zdEFjdGlvbiI6ImJ1aWxkZXIudXBkYXRlQXBwIiwiaW5wdXRIYXNoIjoiNzVhM2ZmZWYwM2FlMDBlZDI2NjBjMThjMmZjMzZhNmVkNjc1MDQ5NTg3ZGQxYzVjMzBlOTNmM2JkYjg1MTI5MSIsImlzc3VlZEF0IjoxNzY2MjAwMDAwMDAwLCJsZWRnZXJTZXEiOjQyLCJvcGVyYXRpb25JZCI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMSIsInByaW5jaXBhbCI6Im1lbWJlci0wMDEiLCJzdGF0ZUhlYWQiOiIyYzg3MDM2ODUwNTJmYjFmZWRjNmM1ZTVkMDZjOTA2YTA2ZjU3MmE5Zjg3NGJiNGM3OTcyZTgwNjBiMTFjYjc3IiwidG9vbCI6InVwZGF0ZV9hcHAiLCJ2IjoyfQ",
+        "sig": "B2LUeVA3vBQq4u-sojhaFjREA_2QT_XJtONKYZ3S8bAZK-61qgVE2PjtHlHj_WGK58CUE1aeD9pvMboyMC7CAA"
+      },
+      "payload": {
+        "v": 2,
+        "operationId": "11111111-1111-4111-8111-111111111111",
+        "deploymentId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "tool": "update_app",
+        "hostAction": "builder.updateApp",
+        "inputHash": "75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291",
+        "accountId": "member-001",
+        "principal": "member-001",
+        "clientId": "client-001",
+        "grantId": "grant-001",
+        "estimate": 1,
+        "issuedAt": 1766200000000,
+        "expiresAt": 1766200600000,
+        "ledgerSeq": 42,
+        "stateHead": "2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77"
+      },
+      "canonicalPayload": "{\"accountId\":\"member-001\",\"clientId\":\"client-001\",\"deploymentId\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"estimate\":1,\"expiresAt\":1766200600000,\"grantId\":\"grant-001\",\"hostAction\":\"builder.updateApp\",\"inputHash\":\"75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291\",\"issuedAt\":1766200000000,\"ledgerSeq\":42,\"operationId\":\"11111111-1111-4111-8111-111111111111\",\"principal\":\"member-001\",\"stateHead\":\"2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77\",\"tool\":\"update_app\",\"v\":2}",
+      "signatureValid": true,
+      "now": 1766200660000,
+      "requireFresh": true,
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "name": "valid-skew-before-issued-boundary",
+      "permit": {
+        "kid": "test-v1",
+        "alg": "ed25519",
+        "payload": "eyJhY2NvdW50SWQiOiJtZW1iZXItMDAxIiwiY2xpZW50SWQiOiJjbGllbnQtMDAxIiwiZGVwbG95bWVudElkIjoiYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAiLCJlc3RpbWF0ZSI6MSwiZXhwaXJlc0F0IjoxNzY2MjAwNjAwMDAwLCJncmFudElkIjoiZ3JhbnQtMDAxIiwiaG9zdEFjdGlvbiI6ImJ1aWxkZXIudXBkYXRlQXBwIiwiaW5wdXRIYXNoIjoiNzVhM2ZmZWYwM2FlMDBlZDI2NjBjMThjMmZjMzZhNmVkNjc1MDQ5NTg3ZGQxYzVjMzBlOTNmM2JkYjg1MTI5MSIsImlzc3VlZEF0IjoxNzY2MjAwMDAwMDAwLCJsZWRnZXJTZXEiOjQyLCJvcGVyYXRpb25JZCI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMSIsInByaW5jaXBhbCI6Im1lbWJlci0wMDEiLCJzdGF0ZUhlYWQiOiIyYzg3MDM2ODUwNTJmYjFmZWRjNmM1ZTVkMDZjOTA2YTA2ZjU3MmE5Zjg3NGJiNGM3OTcyZTgwNjBiMTFjYjc3IiwidG9vbCI6InVwZGF0ZV9hcHAiLCJ2IjoyfQ",
+        "sig": "B2LUeVA3vBQq4u-sojhaFjREA_2QT_XJtONKYZ3S8bAZK-61qgVE2PjtHlHj_WGK58CUE1aeD9pvMboyMC7CAA"
+      },
+      "payload": {
+        "v": 2,
+        "operationId": "11111111-1111-4111-8111-111111111111",
+        "deploymentId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "tool": "update_app",
+        "hostAction": "builder.updateApp",
+        "inputHash": "75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291",
+        "accountId": "member-001",
+        "principal": "member-001",
+        "clientId": "client-001",
+        "grantId": "grant-001",
+        "estimate": 1,
+        "issuedAt": 1766200000000,
+        "expiresAt": 1766200600000,
+        "ledgerSeq": 42,
+        "stateHead": "2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77"
+      },
+      "canonicalPayload": "{\"accountId\":\"member-001\",\"clientId\":\"client-001\",\"deploymentId\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"estimate\":1,\"expiresAt\":1766200600000,\"grantId\":\"grant-001\",\"hostAction\":\"builder.updateApp\",\"inputHash\":\"75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291\",\"issuedAt\":1766200000000,\"ledgerSeq\":42,\"operationId\":\"11111111-1111-4111-8111-111111111111\",\"principal\":\"member-001\",\"stateHead\":\"2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77\",\"tool\":\"update_app\",\"v\":2}",
+      "signatureValid": true,
+      "now": 1766199940000,
+      "requireFresh": true,
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "name": "valid-followup-expired-allowed",
+      "permit": {
+        "kid": "test-v1",
+        "alg": "ed25519",
+        "payload": "eyJhY2NvdW50SWQiOiJtZW1iZXItMDAxIiwiY2xpZW50SWQiOiJjbGllbnQtMDAxIiwiZGVwbG95bWVudElkIjoiYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAiLCJlc3RpbWF0ZSI6MSwiZXhwaXJlc0F0IjoxNzY2MjAwNjAwMDAwLCJncmFudElkIjoiZ3JhbnQtMDAxIiwiaG9zdEFjdGlvbiI6ImJ1aWxkZXIudXBkYXRlQXBwIiwiaW5wdXRIYXNoIjoiNzVhM2ZmZWYwM2FlMDBlZDI2NjBjMThjMmZjMzZhNmVkNjc1MDQ5NTg3ZGQxYzVjMzBlOTNmM2JkYjg1MTI5MSIsImlzc3VlZEF0IjoxNzY2MjAwMDAwMDAwLCJsZWRnZXJTZXEiOjQyLCJvcGVyYXRpb25JZCI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMSIsInByaW5jaXBhbCI6Im1lbWJlci0wMDEiLCJzdGF0ZUhlYWQiOiIyYzg3MDM2ODUwNTJmYjFmZWRjNmM1ZTVkMDZjOTA2YTA2ZjU3MmE5Zjg3NGJiNGM3OTcyZTgwNjBiMTFjYjc3IiwidG9vbCI6InVwZGF0ZV9hcHAiLCJ2IjoyfQ",
+        "sig": "B2LUeVA3vBQq4u-sojhaFjREA_2QT_XJtONKYZ3S8bAZK-61qgVE2PjtHlHj_WGK58CUE1aeD9pvMboyMC7CAA"
+      },
+      "payload": {
+        "v": 2,
+        "operationId": "11111111-1111-4111-8111-111111111111",
+        "deploymentId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "tool": "update_app",
+        "hostAction": "builder.updateApp",
+        "inputHash": "75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291",
+        "accountId": "member-001",
+        "principal": "member-001",
+        "clientId": "client-001",
+        "grantId": "grant-001",
+        "estimate": 1,
+        "issuedAt": 1766200000000,
+        "expiresAt": 1766200600000,
+        "ledgerSeq": 42,
+        "stateHead": "2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77"
+      },
+      "canonicalPayload": "{\"accountId\":\"member-001\",\"clientId\":\"client-001\",\"deploymentId\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"estimate\":1,\"expiresAt\":1766200600000,\"grantId\":\"grant-001\",\"hostAction\":\"builder.updateApp\",\"inputHash\":\"75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291\",\"issuedAt\":1766200000000,\"ledgerSeq\":42,\"operationId\":\"11111111-1111-4111-8111-111111111111\",\"principal\":\"member-001\",\"stateHead\":\"2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77\",\"tool\":\"update_app\",\"v\":2}",
+      "signatureValid": true,
+      "now": 1766200660001,
+      "requireFresh": false,
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "name": "expired-fresh",
+      "permit": {
+        "kid": "test-v1",
+        "alg": "ed25519",
+        "payload": "eyJhY2NvdW50SWQiOiJtZW1iZXItMDAxIiwiY2xpZW50SWQiOiJjbGllbnQtMDAxIiwiZGVwbG95bWVudElkIjoiYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAiLCJlc3RpbWF0ZSI6MSwiZXhwaXJlc0F0IjoxNzY2MjAwNjAwMDAwLCJncmFudElkIjoiZ3JhbnQtMDAxIiwiaG9zdEFjdGlvbiI6ImJ1aWxkZXIudXBkYXRlQXBwIiwiaW5wdXRIYXNoIjoiNzVhM2ZmZWYwM2FlMDBlZDI2NjBjMThjMmZjMzZhNmVkNjc1MDQ5NTg3ZGQxYzVjMzBlOTNmM2JkYjg1MTI5MSIsImlzc3VlZEF0IjoxNzY2MjAwMDAwMDAwLCJsZWRnZXJTZXEiOjQyLCJvcGVyYXRpb25JZCI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMSIsInByaW5jaXBhbCI6Im1lbWJlci0wMDEiLCJzdGF0ZUhlYWQiOiIyYzg3MDM2ODUwNTJmYjFmZWRjNmM1ZTVkMDZjOTA2YTA2ZjU3MmE5Zjg3NGJiNGM3OTcyZTgwNjBiMTFjYjc3IiwidG9vbCI6InVwZGF0ZV9hcHAiLCJ2IjoyfQ",
+        "sig": "B2LUeVA3vBQq4u-sojhaFjREA_2QT_XJtONKYZ3S8bAZK-61qgVE2PjtHlHj_WGK58CUE1aeD9pvMboyMC7CAA"
+      },
+      "payload": {
+        "v": 2,
+        "operationId": "11111111-1111-4111-8111-111111111111",
+        "deploymentId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "tool": "update_app",
+        "hostAction": "builder.updateApp",
+        "inputHash": "75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291",
+        "accountId": "member-001",
+        "principal": "member-001",
+        "clientId": "client-001",
+        "grantId": "grant-001",
+        "estimate": 1,
+        "issuedAt": 1766200000000,
+        "expiresAt": 1766200600000,
+        "ledgerSeq": 42,
+        "stateHead": "2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77"
+      },
+      "canonicalPayload": "{\"accountId\":\"member-001\",\"clientId\":\"client-001\",\"deploymentId\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"estimate\":1,\"expiresAt\":1766200600000,\"grantId\":\"grant-001\",\"hostAction\":\"builder.updateApp\",\"inputHash\":\"75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291\",\"issuedAt\":1766200000000,\"ledgerSeq\":42,\"operationId\":\"11111111-1111-4111-8111-111111111111\",\"principal\":\"member-001\",\"stateHead\":\"2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77\",\"tool\":\"update_app\",\"v\":2}",
+      "signatureValid": true,
+      "now": 1766200660001,
+      "requireFresh": true,
+      "expect": {
+        "ok": false,
+        "code": "AGENT_PERMIT_EXPIRED"
+      }
+    },
+    {
+      "name": "not-yet-valid-fresh",
+      "permit": {
+        "kid": "test-v1",
+        "alg": "ed25519",
+        "payload": "eyJhY2NvdW50SWQiOiJtZW1iZXItMDAxIiwiY2xpZW50SWQiOiJjbGllbnQtMDAxIiwiZGVwbG95bWVudElkIjoiYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAiLCJlc3RpbWF0ZSI6MSwiZXhwaXJlc0F0IjoxNzY2MjAwNjAwMDAwLCJncmFudElkIjoiZ3JhbnQtMDAxIiwiaG9zdEFjdGlvbiI6ImJ1aWxkZXIudXBkYXRlQXBwIiwiaW5wdXRIYXNoIjoiNzVhM2ZmZWYwM2FlMDBlZDI2NjBjMThjMmZjMzZhNmVkNjc1MDQ5NTg3ZGQxYzVjMzBlOTNmM2JkYjg1MTI5MSIsImlzc3VlZEF0IjoxNzY2MjAwMDAwMDAwLCJsZWRnZXJTZXEiOjQyLCJvcGVyYXRpb25JZCI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMSIsInByaW5jaXBhbCI6Im1lbWJlci0wMDEiLCJzdGF0ZUhlYWQiOiIyYzg3MDM2ODUwNTJmYjFmZWRjNmM1ZTVkMDZjOTA2YTA2ZjU3MmE5Zjg3NGJiNGM3OTcyZTgwNjBiMTFjYjc3IiwidG9vbCI6InVwZGF0ZV9hcHAiLCJ2IjoyfQ",
+        "sig": "B2LUeVA3vBQq4u-sojhaFjREA_2QT_XJtONKYZ3S8bAZK-61qgVE2PjtHlHj_WGK58CUE1aeD9pvMboyMC7CAA"
+      },
+      "payload": {
+        "v": 2,
+        "operationId": "11111111-1111-4111-8111-111111111111",
+        "deploymentId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "tool": "update_app",
+        "hostAction": "builder.updateApp",
+        "inputHash": "75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291",
+        "accountId": "member-001",
+        "principal": "member-001",
+        "clientId": "client-001",
+        "grantId": "grant-001",
+        "estimate": 1,
+        "issuedAt": 1766200000000,
+        "expiresAt": 1766200600000,
+        "ledgerSeq": 42,
+        "stateHead": "2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77"
+      },
+      "canonicalPayload": "{\"accountId\":\"member-001\",\"clientId\":\"client-001\",\"deploymentId\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"estimate\":1,\"expiresAt\":1766200600000,\"grantId\":\"grant-001\",\"hostAction\":\"builder.updateApp\",\"inputHash\":\"75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291\",\"issuedAt\":1766200000000,\"ledgerSeq\":42,\"operationId\":\"11111111-1111-4111-8111-111111111111\",\"principal\":\"member-001\",\"stateHead\":\"2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77\",\"tool\":\"update_app\",\"v\":2}",
+      "signatureValid": true,
+      "now": 1766199939999,
+      "requireFresh": true,
+      "expect": {
+        "ok": false,
+        "code": "AGENT_PERMIT_EXPIRED"
+      }
+    },
+    {
+      "name": "tampered-signature",
+      "permit": {
+        "kid": "test-v1",
+        "alg": "ed25519",
+        "payload": "eyJhY2NvdW50SWQiOiJtZW1iZXItMDAxIiwiY2xpZW50SWQiOiJjbGllbnQtMDAxIiwiZGVwbG95bWVudElkIjoiYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAiLCJlc3RpbWF0ZSI6MSwiZXhwaXJlc0F0IjoxNzY2MjAwNjAwMDAwLCJncmFudElkIjoiZ3JhbnQtMDAxIiwiaG9zdEFjdGlvbiI6ImJ1aWxkZXIudXBkYXRlQXBwIiwiaW5wdXRIYXNoIjoiNzVhM2ZmZWYwM2FlMDBlZDI2NjBjMThjMmZjMzZhNmVkNjc1MDQ5NTg3ZGQxYzVjMzBlOTNmM2JkYjg1MTI5MSIsImlzc3VlZEF0IjoxNzY2MjAwMDAwMDAwLCJsZWRnZXJTZXEiOjQyLCJvcGVyYXRpb25JZCI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMSIsInByaW5jaXBhbCI6Im1lbWJlci0wMDEiLCJzdGF0ZUhlYWQiOiIyYzg3MDM2ODUwNTJmYjFmZWRjNmM1ZTVkMDZjOTA2YTA2ZjU3MmE5Zjg3NGJiNGM3OTcyZTgwNjBiMTFjYjc3IiwidG9vbCI6InVwZGF0ZV9hcHAiLCJ2IjoyfQ",
+        "sig": "B2LUeVA3vBQq4u-sojhaFjREA_2QT_XJtONKYZ3S8bAZK-61qgVE2PjtHlHj_WGK58CUE1aeD9pvMboyMC7CAQ"
+      },
+      "payload": {
+        "v": 2,
+        "operationId": "11111111-1111-4111-8111-111111111111",
+        "deploymentId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "tool": "update_app",
+        "hostAction": "builder.updateApp",
+        "inputHash": "75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291",
+        "accountId": "member-001",
+        "principal": "member-001",
+        "clientId": "client-001",
+        "grantId": "grant-001",
+        "estimate": 1,
+        "issuedAt": 1766200000000,
+        "expiresAt": 1766200600000,
+        "ledgerSeq": 42,
+        "stateHead": "2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77"
+      },
+      "canonicalPayload": "{\"accountId\":\"member-001\",\"clientId\":\"client-001\",\"deploymentId\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"estimate\":1,\"expiresAt\":1766200600000,\"grantId\":\"grant-001\",\"hostAction\":\"builder.updateApp\",\"inputHash\":\"75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291\",\"issuedAt\":1766200000000,\"ledgerSeq\":42,\"operationId\":\"11111111-1111-4111-8111-111111111111\",\"principal\":\"member-001\",\"stateHead\":\"2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77\",\"tool\":\"update_app\",\"v\":2}",
+      "signatureValid": false,
+      "now": 1766200001000,
+      "requireFresh": true,
+      "expect": {
+        "ok": false,
+        "code": "AGENT_PERMIT_INVALID"
+      }
+    },
+    {
+      "name": "tampered-estimate-payload",
+      "permit": {
+        "kid": "test-v1",
+        "alg": "ed25519",
+        "payload": "eyJhY2NvdW50SWQiOiJtZW1iZXItMDAxIiwiY2xpZW50SWQiOiJjbGllbnQtMDAxIiwiZGVwbG95bWVudElkIjoiYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAiLCJlc3RpbWF0ZSI6MiwiZXhwaXJlc0F0IjoxNzY2MjAwNjAwMDAwLCJncmFudElkIjoiZ3JhbnQtMDAxIiwiaG9zdEFjdGlvbiI6ImJ1aWxkZXIudXBkYXRlQXBwIiwiaW5wdXRIYXNoIjoiNzVhM2ZmZWYwM2FlMDBlZDI2NjBjMThjMmZjMzZhNmVkNjc1MDQ5NTg3ZGQxYzVjMzBlOTNmM2JkYjg1MTI5MSIsImlzc3VlZEF0IjoxNzY2MjAwMDAwMDAwLCJsZWRnZXJTZXEiOjQyLCJvcGVyYXRpb25JZCI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMSIsInByaW5jaXBhbCI6Im1lbWJlci0wMDEiLCJzdGF0ZUhlYWQiOiIyYzg3MDM2ODUwNTJmYjFmZWRjNmM1ZTVkMDZjOTA2YTA2ZjU3MmE5Zjg3NGJiNGM3OTcyZTgwNjBiMTFjYjc3IiwidG9vbCI6InVwZGF0ZV9hcHAiLCJ2IjoyfQ",
+        "sig": "B2LUeVA3vBQq4u-sojhaFjREA_2QT_XJtONKYZ3S8bAZK-61qgVE2PjtHlHj_WGK58CUE1aeD9pvMboyMC7CAA"
+      },
+      "payload": {
+        "v": 2,
+        "operationId": "11111111-1111-4111-8111-111111111111",
+        "deploymentId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "tool": "update_app",
+        "hostAction": "builder.updateApp",
+        "inputHash": "75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291",
+        "accountId": "member-001",
+        "principal": "member-001",
+        "clientId": "client-001",
+        "grantId": "grant-001",
+        "estimate": 2,
+        "issuedAt": 1766200000000,
+        "expiresAt": 1766200600000,
+        "ledgerSeq": 42,
+        "stateHead": "2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77"
+      },
+      "canonicalPayload": "{\"accountId\":\"member-001\",\"clientId\":\"client-001\",\"deploymentId\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"estimate\":2,\"expiresAt\":1766200600000,\"grantId\":\"grant-001\",\"hostAction\":\"builder.updateApp\",\"inputHash\":\"75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291\",\"issuedAt\":1766200000000,\"ledgerSeq\":42,\"operationId\":\"11111111-1111-4111-8111-111111111111\",\"principal\":\"member-001\",\"stateHead\":\"2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77\",\"tool\":\"update_app\",\"v\":2}",
+      "signatureValid": false,
+      "now": 1766200001000,
+      "requireFresh": true,
+      "expect": {
+        "ok": false,
+        "code": "AGENT_PERMIT_INVALID"
+      }
+    },
+    {
+      "name": "tampered-tool-payload",
+      "permit": {
+        "kid": "test-v1",
+        "alg": "ed25519",
+        "payload": "eyJhY2NvdW50SWQiOiJtZW1iZXItMDAxIiwiY2xpZW50SWQiOiJjbGllbnQtMDAxIiwiZGVwbG95bWVudElkIjoiYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAiLCJlc3RpbWF0ZSI6MSwiZXhwaXJlc0F0IjoxNzY2MjAwNjAwMDAwLCJncmFudElkIjoiZ3JhbnQtMDAxIiwiaG9zdEFjdGlvbiI6ImJ1aWxkZXIuY3JlYXRlQXBwIiwiaW5wdXRIYXNoIjoiNzVhM2ZmZWYwM2FlMDBlZDI2NjBjMThjMmZjMzZhNmVkNjc1MDQ5NTg3ZGQxYzVjMzBlOTNmM2JkYjg1MTI5MSIsImlzc3VlZEF0IjoxNzY2MjAwMDAwMDAwLCJsZWRnZXJTZXEiOjQyLCJvcGVyYXRpb25JZCI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMSIsInByaW5jaXBhbCI6Im1lbWJlci0wMDEiLCJzdGF0ZUhlYWQiOiIyYzg3MDM2ODUwNTJmYjFmZWRjNmM1ZTVkMDZjOTA2YTA2ZjU3MmE5Zjg3NGJiNGM3OTcyZTgwNjBiMTFjYjc3IiwidG9vbCI6ImNyZWF0ZV9hcHAiLCJ2IjoyfQ",
+        "sig": "B2LUeVA3vBQq4u-sojhaFjREA_2QT_XJtONKYZ3S8bAZK-61qgVE2PjtHlHj_WGK58CUE1aeD9pvMboyMC7CAA"
+      },
+      "payload": {
+        "v": 2,
+        "operationId": "11111111-1111-4111-8111-111111111111",
+        "deploymentId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "tool": "create_app",
+        "hostAction": "builder.createApp",
+        "inputHash": "75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291",
+        "accountId": "member-001",
+        "principal": "member-001",
+        "clientId": "client-001",
+        "grantId": "grant-001",
+        "estimate": 1,
+        "issuedAt": 1766200000000,
+        "expiresAt": 1766200600000,
+        "ledgerSeq": 42,
+        "stateHead": "2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77"
+      },
+      "canonicalPayload": "{\"accountId\":\"member-001\",\"clientId\":\"client-001\",\"deploymentId\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"estimate\":1,\"expiresAt\":1766200600000,\"grantId\":\"grant-001\",\"hostAction\":\"builder.createApp\",\"inputHash\":\"75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291\",\"issuedAt\":1766200000000,\"ledgerSeq\":42,\"operationId\":\"11111111-1111-4111-8111-111111111111\",\"principal\":\"member-001\",\"stateHead\":\"2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77\",\"tool\":\"create_app\",\"v\":2}",
+      "signatureValid": false,
+      "now": 1766200001000,
+      "requireFresh": true,
+      "expect": {
+        "ok": false,
+        "code": "AGENT_PERMIT_INVALID"
+      }
+    },
+    {
+      "name": "unknown-kid",
+      "permit": {
+        "kid": "unknown-v1",
+        "alg": "ed25519",
+        "payload": "eyJhY2NvdW50SWQiOiJtZW1iZXItMDAxIiwiY2xpZW50SWQiOiJjbGllbnQtMDAxIiwiZGVwbG95bWVudElkIjoiYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAiLCJlc3RpbWF0ZSI6MSwiZXhwaXJlc0F0IjoxNzY2MjAwNjAwMDAwLCJncmFudElkIjoiZ3JhbnQtMDAxIiwiaG9zdEFjdGlvbiI6ImJ1aWxkZXIudXBkYXRlQXBwIiwiaW5wdXRIYXNoIjoiNzVhM2ZmZWYwM2FlMDBlZDI2NjBjMThjMmZjMzZhNmVkNjc1MDQ5NTg3ZGQxYzVjMzBlOTNmM2JkYjg1MTI5MSIsImlzc3VlZEF0IjoxNzY2MjAwMDAwMDAwLCJsZWRnZXJTZXEiOjQyLCJvcGVyYXRpb25JZCI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMSIsInByaW5jaXBhbCI6Im1lbWJlci0wMDEiLCJzdGF0ZUhlYWQiOiIyYzg3MDM2ODUwNTJmYjFmZWRjNmM1ZTVkMDZjOTA2YTA2ZjU3MmE5Zjg3NGJiNGM3OTcyZTgwNjBiMTFjYjc3IiwidG9vbCI6InVwZGF0ZV9hcHAiLCJ2IjoyfQ",
+        "sig": "B2LUeVA3vBQq4u-sojhaFjREA_2QT_XJtONKYZ3S8bAZK-61qgVE2PjtHlHj_WGK58CUE1aeD9pvMboyMC7CAA"
+      },
+      "payload": {
+        "v": 2,
+        "operationId": "11111111-1111-4111-8111-111111111111",
+        "deploymentId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "tool": "update_app",
+        "hostAction": "builder.updateApp",
+        "inputHash": "75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291",
+        "accountId": "member-001",
+        "principal": "member-001",
+        "clientId": "client-001",
+        "grantId": "grant-001",
+        "estimate": 1,
+        "issuedAt": 1766200000000,
+        "expiresAt": 1766200600000,
+        "ledgerSeq": 42,
+        "stateHead": "2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77"
+      },
+      "canonicalPayload": "{\"accountId\":\"member-001\",\"clientId\":\"client-001\",\"deploymentId\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"estimate\":1,\"expiresAt\":1766200600000,\"grantId\":\"grant-001\",\"hostAction\":\"builder.updateApp\",\"inputHash\":\"75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291\",\"issuedAt\":1766200000000,\"ledgerSeq\":42,\"operationId\":\"11111111-1111-4111-8111-111111111111\",\"principal\":\"member-001\",\"stateHead\":\"2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77\",\"tool\":\"update_app\",\"v\":2}",
+      "signatureValid": true,
+      "now": 1766200001000,
+      "requireFresh": true,
+      "expect": {
+        "ok": false,
+        "code": "AGENT_PERMIT_INVALID"
+      }
+    },
+    {
+      "name": "invalid-kid-format",
+      "permit": {
+        "kid": "bad kid",
+        "alg": "ed25519",
+        "payload": "eyJhY2NvdW50SWQiOiJtZW1iZXItMDAxIiwiY2xpZW50SWQiOiJjbGllbnQtMDAxIiwiZGVwbG95bWVudElkIjoiYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAiLCJlc3RpbWF0ZSI6MSwiZXhwaXJlc0F0IjoxNzY2MjAwNjAwMDAwLCJncmFudElkIjoiZ3JhbnQtMDAxIiwiaG9zdEFjdGlvbiI6ImJ1aWxkZXIudXBkYXRlQXBwIiwiaW5wdXRIYXNoIjoiNzVhM2ZmZWYwM2FlMDBlZDI2NjBjMThjMmZjMzZhNmVkNjc1MDQ5NTg3ZGQxYzVjMzBlOTNmM2JkYjg1MTI5MSIsImlzc3VlZEF0IjoxNzY2MjAwMDAwMDAwLCJsZWRnZXJTZXEiOjQyLCJvcGVyYXRpb25JZCI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMSIsInByaW5jaXBhbCI6Im1lbWJlci0wMDEiLCJzdGF0ZUhlYWQiOiIyYzg3MDM2ODUwNTJmYjFmZWRjNmM1ZTVkMDZjOTA2YTA2ZjU3MmE5Zjg3NGJiNGM3OTcyZTgwNjBiMTFjYjc3IiwidG9vbCI6InVwZGF0ZV9hcHAiLCJ2IjoyfQ",
+        "sig": "B2LUeVA3vBQq4u-sojhaFjREA_2QT_XJtONKYZ3S8bAZK-61qgVE2PjtHlHj_WGK58CUE1aeD9pvMboyMC7CAA"
+      },
+      "payload": {
+        "v": 2,
+        "operationId": "11111111-1111-4111-8111-111111111111",
+        "deploymentId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "tool": "update_app",
+        "hostAction": "builder.updateApp",
+        "inputHash": "75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291",
+        "accountId": "member-001",
+        "principal": "member-001",
+        "clientId": "client-001",
+        "grantId": "grant-001",
+        "estimate": 1,
+        "issuedAt": 1766200000000,
+        "expiresAt": 1766200600000,
+        "ledgerSeq": 42,
+        "stateHead": "2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77"
+      },
+      "canonicalPayload": "{\"accountId\":\"member-001\",\"clientId\":\"client-001\",\"deploymentId\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"estimate\":1,\"expiresAt\":1766200600000,\"grantId\":\"grant-001\",\"hostAction\":\"builder.updateApp\",\"inputHash\":\"75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291\",\"issuedAt\":1766200000000,\"ledgerSeq\":42,\"operationId\":\"11111111-1111-4111-8111-111111111111\",\"principal\":\"member-001\",\"stateHead\":\"2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77\",\"tool\":\"update_app\",\"v\":2}",
+      "signatureValid": true,
+      "now": 1766200001000,
+      "requireFresh": true,
+      "expect": {
+        "ok": false,
+        "code": "AGENT_PERMIT_INVALID"
+      }
+    },
+    {
+      "name": "unsupported-alg",
+      "permit": {
+        "kid": "test-v1",
+        "alg": "rsa",
+        "payload": "eyJhY2NvdW50SWQiOiJtZW1iZXItMDAxIiwiY2xpZW50SWQiOiJjbGllbnQtMDAxIiwiZGVwbG95bWVudElkIjoiYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAiLCJlc3RpbWF0ZSI6MSwiZXhwaXJlc0F0IjoxNzY2MjAwNjAwMDAwLCJncmFudElkIjoiZ3JhbnQtMDAxIiwiaG9zdEFjdGlvbiI6ImJ1aWxkZXIudXBkYXRlQXBwIiwiaW5wdXRIYXNoIjoiNzVhM2ZmZWYwM2FlMDBlZDI2NjBjMThjMmZjMzZhNmVkNjc1MDQ5NTg3ZGQxYzVjMzBlOTNmM2JkYjg1MTI5MSIsImlzc3VlZEF0IjoxNzY2MjAwMDAwMDAwLCJsZWRnZXJTZXEiOjQyLCJvcGVyYXRpb25JZCI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMSIsInByaW5jaXBhbCI6Im1lbWJlci0wMDEiLCJzdGF0ZUhlYWQiOiIyYzg3MDM2ODUwNTJmYjFmZWRjNmM1ZTVkMDZjOTA2YTA2ZjU3MmE5Zjg3NGJiNGM3OTcyZTgwNjBiMTFjYjc3IiwidG9vbCI6InVwZGF0ZV9hcHAiLCJ2IjoyfQ",
+        "sig": "B2LUeVA3vBQq4u-sojhaFjREA_2QT_XJtONKYZ3S8bAZK-61qgVE2PjtHlHj_WGK58CUE1aeD9pvMboyMC7CAA"
+      },
+      "payload": {
+        "v": 2,
+        "operationId": "11111111-1111-4111-8111-111111111111",
+        "deploymentId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "tool": "update_app",
+        "hostAction": "builder.updateApp",
+        "inputHash": "75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291",
+        "accountId": "member-001",
+        "principal": "member-001",
+        "clientId": "client-001",
+        "grantId": "grant-001",
+        "estimate": 1,
+        "issuedAt": 1766200000000,
+        "expiresAt": 1766200600000,
+        "ledgerSeq": 42,
+        "stateHead": "2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77"
+      },
+      "canonicalPayload": "{\"accountId\":\"member-001\",\"clientId\":\"client-001\",\"deploymentId\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"estimate\":1,\"expiresAt\":1766200600000,\"grantId\":\"grant-001\",\"hostAction\":\"builder.updateApp\",\"inputHash\":\"75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291\",\"issuedAt\":1766200000000,\"ledgerSeq\":42,\"operationId\":\"11111111-1111-4111-8111-111111111111\",\"principal\":\"member-001\",\"stateHead\":\"2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77\",\"tool\":\"update_app\",\"v\":2}",
+      "signatureValid": true,
+      "now": 1766200001000,
+      "requireFresh": true,
+      "expect": {
+        "ok": false,
+        "code": "AGENT_PERMIT_INVALID"
+      }
+    },
+    {
+      "name": "unsupported-version",
+      "permit": {
+        "kid": "test-v1",
+        "alg": "ed25519",
+        "payload": "eyJhY2NvdW50SWQiOiJtZW1iZXItMDAxIiwiY2xpZW50SWQiOiJjbGllbnQtMDAxIiwiZGVwbG95bWVudElkIjoiYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAiLCJlc3RpbWF0ZSI6MSwiZXhwaXJlc0F0IjoxNzY2MjAwNjAwMDAwLCJncmFudElkIjoiZ3JhbnQtMDAxIiwiaG9zdEFjdGlvbiI6ImJ1aWxkZXIudXBkYXRlQXBwIiwiaW5wdXRIYXNoIjoiNzVhM2ZmZWYwM2FlMDBlZDI2NjBjMThjMmZjMzZhNmVkNjc1MDQ5NTg3ZGQxYzVjMzBlOTNmM2JkYjg1MTI5MSIsImlzc3VlZEF0IjoxNzY2MjAwMDAwMDAwLCJsZWRnZXJTZXEiOjQyLCJvcGVyYXRpb25JZCI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMSIsInByaW5jaXBhbCI6Im1lbWJlci0wMDEiLCJzdGF0ZUhlYWQiOiIyYzg3MDM2ODUwNTJmYjFmZWRjNmM1ZTVkMDZjOTA2YTA2ZjU3MmE5Zjg3NGJiNGM3OTcyZTgwNjBiMTFjYjc3IiwidG9vbCI6InVwZGF0ZV9hcHAiLCJ2IjozfQ",
+        "sig": "YdZUupTZTo4t9MqqWWDGAQGrl2Y8ZT0MlU3MRtzPanF54KOmMQJIeh7w9ye9VmBe_8b8zQYzauIdQkyjqsb1Dw"
+      },
+      "payload": {
+        "v": 3,
+        "operationId": "11111111-1111-4111-8111-111111111111",
+        "deploymentId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "tool": "update_app",
+        "hostAction": "builder.updateApp",
+        "inputHash": "75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291",
+        "accountId": "member-001",
+        "principal": "member-001",
+        "clientId": "client-001",
+        "grantId": "grant-001",
+        "estimate": 1,
+        "issuedAt": 1766200000000,
+        "expiresAt": 1766200600000,
+        "ledgerSeq": 42,
+        "stateHead": "2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77"
+      },
+      "canonicalPayload": "{\"accountId\":\"member-001\",\"clientId\":\"client-001\",\"deploymentId\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"estimate\":1,\"expiresAt\":1766200600000,\"grantId\":\"grant-001\",\"hostAction\":\"builder.updateApp\",\"inputHash\":\"75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291\",\"issuedAt\":1766200000000,\"ledgerSeq\":42,\"operationId\":\"11111111-1111-4111-8111-111111111111\",\"principal\":\"member-001\",\"stateHead\":\"2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77\",\"tool\":\"update_app\",\"v\":3}",
+      "signatureValid": true,
+      "now": 1766200001000,
+      "requireFresh": true,
+      "expect": {
+        "ok": false,
+        "code": "AGENT_PERMIT_INVALID"
+      }
+    },
+    {
+      "name": "missing-field",
+      "permit": {
+        "kid": "test-v1",
+        "alg": "ed25519",
+        "payload": "eyJhY2NvdW50SWQiOiJtZW1iZXItMDAxIiwiY2xpZW50SWQiOiJjbGllbnQtMDAxIiwiZGVwbG95bWVudElkIjoiYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAiLCJlc3RpbWF0ZSI6MSwiZXhwaXJlc0F0IjoxNzY2MjAwNjAwMDAwLCJob3N0QWN0aW9uIjoiYnVpbGRlci51cGRhdGVBcHAiLCJpbnB1dEhhc2giOiI3NWEzZmZlZjAzYWUwMGVkMjY2MGMxOGMyZmMzNmE2ZWQ2NzUwNDk1ODdkZDFjNWMzMGU5M2YzYmRiODUxMjkxIiwiaXNzdWVkQXQiOjE3NjYyMDAwMDAwMDAsImxlZGdlclNlcSI6NDIsIm9wZXJhdGlvbklkIjoiMTExMTExMTEtMTExMS00MTExLTgxMTEtMTExMTExMTExMTExIiwicHJpbmNpcGFsIjoibWVtYmVyLTAwMSIsInN0YXRlSGVhZCI6IjJjODcwMzY4NTA1MmZiMWZlZGM2YzVlNWQwNmM5MDZhMDZmNTcyYTlmODc0YmI0Yzc5NzJlODA2MGIxMWNiNzciLCJ0b29sIjoidXBkYXRlX2FwcCIsInYiOjJ9",
+        "sig": "dUhmZF8s-302B_1ullJy8CB1Enct2qh56W_87-H47OEJFi-Pydu7EvMbeGPy2ZUTwDU0lsUpm0oGRYH9zUBrBg"
+      },
+      "payload": {
+        "v": 2,
+        "operationId": "11111111-1111-4111-8111-111111111111",
+        "deploymentId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "tool": "update_app",
+        "hostAction": "builder.updateApp",
+        "inputHash": "75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291",
+        "accountId": "member-001",
+        "principal": "member-001",
+        "clientId": "client-001",
+        "estimate": 1,
+        "issuedAt": 1766200000000,
+        "expiresAt": 1766200600000,
+        "ledgerSeq": 42,
+        "stateHead": "2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77"
+      },
+      "canonicalPayload": null,
+      "signatureValid": true,
+      "now": 1766200001000,
+      "requireFresh": true,
+      "expect": {
+        "ok": false,
+        "code": "AGENT_PERMIT_INVALID"
+      }
+    },
+    {
+      "name": "extra-field",
+      "permit": {
+        "kid": "test-v1",
+        "alg": "ed25519",
+        "payload": "eyJhY2NvdW50SWQiOiJtZW1iZXItMDAxIiwiY2xpZW50SWQiOiJjbGllbnQtMDAxIiwiZGVwbG95bWVudElkIjoiYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAiLCJlc3RpbWF0ZSI6MSwiZXhwaXJlc0F0IjoxNzY2MjAwNjAwMDAwLCJncmFudElkIjoiZ3JhbnQtMDAxIiwiaG9zdEFjdGlvbiI6ImJ1aWxkZXIudXBkYXRlQXBwIiwiaW5wdXRIYXNoIjoiNzVhM2ZmZWYwM2FlMDBlZDI2NjBjMThjMmZjMzZhNmVkNjc1MDQ5NTg3ZGQxYzVjMzBlOTNmM2JkYjg1MTI5MSIsImlzc3VlZEF0IjoxNzY2MjAwMDAwMDAwLCJsZWRnZXJTZXEiOjQyLCJub3RlIjoiZXh0cmEiLCJvcGVyYXRpb25JZCI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMSIsInByaW5jaXBhbCI6Im1lbWJlci0wMDEiLCJzdGF0ZUhlYWQiOiIyYzg3MDM2ODUwNTJmYjFmZWRjNmM1ZTVkMDZjOTA2YTA2ZjU3MmE5Zjg3NGJiNGM3OTcyZTgwNjBiMTFjYjc3IiwidG9vbCI6InVwZGF0ZV9hcHAiLCJ2IjoyfQ",
+        "sig": "lI-9fzB5ihCMxid2nItLGo9anaSDH-iPDxySMjd4nW5i8ydw6B6pP7P3jdjFByOJ_7TMaccqa_4wT89dO14JAA"
+      },
+      "payload": {
+        "v": 2,
+        "operationId": "11111111-1111-4111-8111-111111111111",
+        "deploymentId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "tool": "update_app",
+        "hostAction": "builder.updateApp",
+        "inputHash": "75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291",
+        "accountId": "member-001",
+        "principal": "member-001",
+        "clientId": "client-001",
+        "grantId": "grant-001",
+        "estimate": 1,
+        "issuedAt": 1766200000000,
+        "expiresAt": 1766200600000,
+        "ledgerSeq": 42,
+        "stateHead": "2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77",
+        "note": "extra"
+      },
+      "canonicalPayload": "{\"accountId\":\"member-001\",\"clientId\":\"client-001\",\"deploymentId\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"estimate\":1,\"expiresAt\":1766200600000,\"grantId\":\"grant-001\",\"hostAction\":\"builder.updateApp\",\"inputHash\":\"75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291\",\"issuedAt\":1766200000000,\"ledgerSeq\":42,\"operationId\":\"11111111-1111-4111-8111-111111111111\",\"principal\":\"member-001\",\"stateHead\":\"2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77\",\"tool\":\"update_app\",\"v\":2}",
+      "signatureValid": true,
+      "now": 1766200001000,
+      "requireFresh": true,
+      "expect": {
+        "ok": false,
+        "code": "AGENT_PERMIT_INVALID"
+      }
+    },
+    {
+      "name": "estimate-zero",
+      "permit": {
+        "kid": "test-v1",
+        "alg": "ed25519",
+        "payload": "eyJhY2NvdW50SWQiOiJtZW1iZXItMDAxIiwiY2xpZW50SWQiOiJjbGllbnQtMDAxIiwiZGVwbG95bWVudElkIjoiYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAiLCJlc3RpbWF0ZSI6MCwiZXhwaXJlc0F0IjoxNzY2MjAwNjAwMDAwLCJncmFudElkIjoiZ3JhbnQtMDAxIiwiaG9zdEFjdGlvbiI6ImJ1aWxkZXIudXBkYXRlQXBwIiwiaW5wdXRIYXNoIjoiNzVhM2ZmZWYwM2FlMDBlZDI2NjBjMThjMmZjMzZhNmVkNjc1MDQ5NTg3ZGQxYzVjMzBlOTNmM2JkYjg1MTI5MSIsImlzc3VlZEF0IjoxNzY2MjAwMDAwMDAwLCJsZWRnZXJTZXEiOjQyLCJvcGVyYXRpb25JZCI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMSIsInByaW5jaXBhbCI6Im1lbWJlci0wMDEiLCJzdGF0ZUhlYWQiOiIyYzg3MDM2ODUwNTJmYjFmZWRjNmM1ZTVkMDZjOTA2YTA2ZjU3MmE5Zjg3NGJiNGM3OTcyZTgwNjBiMTFjYjc3IiwidG9vbCI6InVwZGF0ZV9hcHAiLCJ2IjoyfQ",
+        "sig": "afXqaVeZYEE5O2TToPtYFT57jbqJbYi5gnYCWguArLb1K39fHdOcZh-yJh7cLcv6moxxWb6VbalSxsVP7oVYAg"
+      },
+      "payload": {
+        "v": 2,
+        "operationId": "11111111-1111-4111-8111-111111111111",
+        "deploymentId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "tool": "update_app",
+        "hostAction": "builder.updateApp",
+        "inputHash": "75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291",
+        "accountId": "member-001",
+        "principal": "member-001",
+        "clientId": "client-001",
+        "grantId": "grant-001",
+        "estimate": 0,
+        "issuedAt": 1766200000000,
+        "expiresAt": 1766200600000,
+        "ledgerSeq": 42,
+        "stateHead": "2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77"
+      },
+      "canonicalPayload": "{\"accountId\":\"member-001\",\"clientId\":\"client-001\",\"deploymentId\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"estimate\":0,\"expiresAt\":1766200600000,\"grantId\":\"grant-001\",\"hostAction\":\"builder.updateApp\",\"inputHash\":\"75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291\",\"issuedAt\":1766200000000,\"ledgerSeq\":42,\"operationId\":\"11111111-1111-4111-8111-111111111111\",\"principal\":\"member-001\",\"stateHead\":\"2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77\",\"tool\":\"update_app\",\"v\":2}",
+      "signatureValid": true,
+      "now": 1766200001000,
+      "requireFresh": true,
+      "expect": {
+        "ok": false,
+        "code": "AGENT_PERMIT_INVALID"
+      }
+    },
+    {
+      "name": "bad-input-hash-case",
+      "permit": {
+        "kid": "test-v1",
+        "alg": "ed25519",
+        "payload": "eyJhY2NvdW50SWQiOiJtZW1iZXItMDAxIiwiY2xpZW50SWQiOiJjbGllbnQtMDAxIiwiZGVwbG95bWVudElkIjoiYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAiLCJlc3RpbWF0ZSI6MSwiZXhwaXJlc0F0IjoxNzY2MjAwNjAwMDAwLCJncmFudElkIjoiZ3JhbnQtMDAxIiwiaG9zdEFjdGlvbiI6ImJ1aWxkZXIudXBkYXRlQXBwIiwiaW5wdXRIYXNoIjoiMkQ3MTE2NDJCNzI2QjA0NDAxNjI3Q0E5RkJBQzMyRjVDODUzMEZCMTkwM0NDNERCMDIyNTg3MTc5MjFBNDg4MSIsImlzc3VlZEF0IjoxNzY2MjAwMDAwMDAwLCJsZWRnZXJTZXEiOjQyLCJvcGVyYXRpb25JZCI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMSIsInByaW5jaXBhbCI6Im1lbWJlci0wMDEiLCJzdGF0ZUhlYWQiOiIyYzg3MDM2ODUwNTJmYjFmZWRjNmM1ZTVkMDZjOTA2YTA2ZjU3MmE5Zjg3NGJiNGM3OTcyZTgwNjBiMTFjYjc3IiwidG9vbCI6InVwZGF0ZV9hcHAiLCJ2IjoyfQ",
+        "sig": "QlTFy8rhmhRqm0Xxo3xnwPz51WtgYbjRrdwGAejf3-Tp6NlcBgo7V3-4JLYyOC9565vzXJTwtoBTQUQWHCjFAg"
+      },
+      "payload": {
+        "v": 2,
+        "operationId": "11111111-1111-4111-8111-111111111111",
+        "deploymentId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "tool": "update_app",
+        "hostAction": "builder.updateApp",
+        "inputHash": "2D711642B726B04401627CA9FBAC32F5C8530FB1903CC4DB02258717921A4881",
+        "accountId": "member-001",
+        "principal": "member-001",
+        "clientId": "client-001",
+        "grantId": "grant-001",
+        "estimate": 1,
+        "issuedAt": 1766200000000,
+        "expiresAt": 1766200600000,
+        "ledgerSeq": 42,
+        "stateHead": "2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77"
+      },
+      "canonicalPayload": "{\"accountId\":\"member-001\",\"clientId\":\"client-001\",\"deploymentId\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"estimate\":1,\"expiresAt\":1766200600000,\"grantId\":\"grant-001\",\"hostAction\":\"builder.updateApp\",\"inputHash\":\"2D711642B726B04401627CA9FBAC32F5C8530FB1903CC4DB02258717921A4881\",\"issuedAt\":1766200000000,\"ledgerSeq\":42,\"operationId\":\"11111111-1111-4111-8111-111111111111\",\"principal\":\"member-001\",\"stateHead\":\"2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77\",\"tool\":\"update_app\",\"v\":2}",
+      "signatureValid": true,
+      "now": 1766200001000,
+      "requireFresh": true,
+      "expect": {
+        "ok": false,
+        "code": "AGENT_PERMIT_INVALID"
+      }
+    },
+    {
+      "name": "ttl-exceeded",
+      "permit": {
+        "kid": "test-v1",
+        "alg": "ed25519",
+        "payload": "eyJhY2NvdW50SWQiOiJtZW1iZXItMDAxIiwiY2xpZW50SWQiOiJjbGllbnQtMDAxIiwiZGVwbG95bWVudElkIjoiYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAiLCJlc3RpbWF0ZSI6MSwiZXhwaXJlc0F0IjoxNzY2MjAwNjAwMDAxLCJncmFudElkIjoiZ3JhbnQtMDAxIiwiaG9zdEFjdGlvbiI6ImJ1aWxkZXIudXBkYXRlQXBwIiwiaW5wdXRIYXNoIjoiNzVhM2ZmZWYwM2FlMDBlZDI2NjBjMThjMmZjMzZhNmVkNjc1MDQ5NTg3ZGQxYzVjMzBlOTNmM2JkYjg1MTI5MSIsImlzc3VlZEF0IjoxNzY2MjAwMDAwMDAwLCJsZWRnZXJTZXEiOjQyLCJvcGVyYXRpb25JZCI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMSIsInByaW5jaXBhbCI6Im1lbWJlci0wMDEiLCJzdGF0ZUhlYWQiOiIyYzg3MDM2ODUwNTJmYjFmZWRjNmM1ZTVkMDZjOTA2YTA2ZjU3MmE5Zjg3NGJiNGM3OTcyZTgwNjBiMTFjYjc3IiwidG9vbCI6InVwZGF0ZV9hcHAiLCJ2IjoyfQ",
+        "sig": "Q4QSTY_ur5xd5MvVfdDcHOLX5vVfaBXURpajXVi-OlcTUMbVDWzcN9m1epmzKYWMnj2ImKX7zFaS_njahwyoBQ"
+      },
+      "payload": {
+        "v": 2,
+        "operationId": "11111111-1111-4111-8111-111111111111",
+        "deploymentId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "tool": "update_app",
+        "hostAction": "builder.updateApp",
+        "inputHash": "75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291",
+        "accountId": "member-001",
+        "principal": "member-001",
+        "clientId": "client-001",
+        "grantId": "grant-001",
+        "estimate": 1,
+        "issuedAt": 1766200000000,
+        "expiresAt": 1766200600001,
+        "ledgerSeq": 42,
+        "stateHead": "2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77"
+      },
+      "canonicalPayload": "{\"accountId\":\"member-001\",\"clientId\":\"client-001\",\"deploymentId\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"estimate\":1,\"expiresAt\":1766200600001,\"grantId\":\"grant-001\",\"hostAction\":\"builder.updateApp\",\"inputHash\":\"75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291\",\"issuedAt\":1766200000000,\"ledgerSeq\":42,\"operationId\":\"11111111-1111-4111-8111-111111111111\",\"principal\":\"member-001\",\"stateHead\":\"2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77\",\"tool\":\"update_app\",\"v\":2}",
+      "signatureValid": true,
+      "now": 1766200001000,
+      "requireFresh": true,
+      "expect": {
+        "ok": false,
+        "code": "AGENT_PERMIT_INVALID"
+      }
+    },
+    {
+      "name": "bad-tool-format",
+      "permit": {
+        "kid": "test-v1",
+        "alg": "ed25519",
+        "payload": "eyJhY2NvdW50SWQiOiJtZW1iZXItMDAxIiwiY2xpZW50SWQiOiJjbGllbnQtMDAxIiwiZGVwbG95bWVudElkIjoiYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAiLCJlc3RpbWF0ZSI6MSwiZXhwaXJlc0F0IjoxNzY2MjAwNjAwMDAwLCJncmFudElkIjoiZ3JhbnQtMDAxIiwiaG9zdEFjdGlvbiI6ImJ1aWxkZXIudXBkYXRlQXBwIiwiaW5wdXRIYXNoIjoiNzVhM2ZmZWYwM2FlMDBlZDI2NjBjMThjMmZjMzZhNmVkNjc1MDQ5NTg3ZGQxYzVjMzBlOTNmM2JkYjg1MTI5MSIsImlzc3VlZEF0IjoxNzY2MjAwMDAwMDAwLCJsZWRnZXJTZXEiOjQyLCJvcGVyYXRpb25JZCI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMSIsInByaW5jaXBhbCI6Im1lbWJlci0wMDEiLCJzdGF0ZUhlYWQiOiIyYzg3MDM2ODUwNTJmYjFmZWRjNmM1ZTVkMDZjOTA2YTA2ZjU3MmE5Zjg3NGJiNGM3OTcyZTgwNjBiMTFjYjc3IiwidG9vbCI6IlVwZGF0ZS1BcHAiLCJ2IjoyfQ",
+        "sig": "2M2oJOTzHdbBoCaGiqooilLmtxgOCdLpbgr79vBT2hwCSs5TUExM7jovjHtljeukcx1R5yLXUmciNaqIbUBSBw"
+      },
+      "payload": {
+        "v": 2,
+        "operationId": "11111111-1111-4111-8111-111111111111",
+        "deploymentId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "tool": "Update-App",
+        "hostAction": "builder.updateApp",
+        "inputHash": "75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291",
+        "accountId": "member-001",
+        "principal": "member-001",
+        "clientId": "client-001",
+        "grantId": "grant-001",
+        "estimate": 1,
+        "issuedAt": 1766200000000,
+        "expiresAt": 1766200600000,
+        "ledgerSeq": 42,
+        "stateHead": "2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77"
+      },
+      "canonicalPayload": "{\"accountId\":\"member-001\",\"clientId\":\"client-001\",\"deploymentId\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"estimate\":1,\"expiresAt\":1766200600000,\"grantId\":\"grant-001\",\"hostAction\":\"builder.updateApp\",\"inputHash\":\"75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291\",\"issuedAt\":1766200000000,\"ledgerSeq\":42,\"operationId\":\"11111111-1111-4111-8111-111111111111\",\"principal\":\"member-001\",\"stateHead\":\"2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77\",\"tool\":\"Update-App\",\"v\":2}",
+      "signatureValid": true,
+      "now": 1766200001000,
+      "requireFresh": true,
+      "expect": {
+        "ok": false,
+        "code": "AGENT_PERMIT_INVALID"
+      }
+    },
+    {
+      "name": "non-integer-estimate",
+      "permit": {
+        "kid": "test-v1",
+        "alg": "ed25519",
+        "payload": "eyJhY2NvdW50SWQiOiJtZW1iZXItMDAxIiwiY2xpZW50SWQiOiJjbGllbnQtMDAxIiwiZGVwbG95bWVudElkIjoiYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAiLCJlc3RpbWF0ZSI6IjEiLCJleHBpcmVzQXQiOjE3NjYyMDA2MDAwMDAsImdyYW50SWQiOiJncmFudC0wMDEiLCJob3N0QWN0aW9uIjoiYnVpbGRlci51cGRhdGVBcHAiLCJpbnB1dEhhc2giOiI3NWEzZmZlZjAzYWUwMGVkMjY2MGMxOGMyZmMzNmE2ZWQ2NzUwNDk1ODdkZDFjNWMzMGU5M2YzYmRiODUxMjkxIiwiaXNzdWVkQXQiOjE3NjYyMDAwMDAwMDAsImxlZGdlclNlcSI6NDIsIm9wZXJhdGlvbklkIjoiMTExMTExMTEtMTExMS00MTExLTgxMTEtMTExMTExMTExMTExIiwicHJpbmNpcGFsIjoibWVtYmVyLTAwMSIsInN0YXRlSGVhZCI6IjJjODcwMzY4NTA1MmZiMWZlZGM2YzVlNWQwNmM5MDZhMDZmNTcyYTlmODc0YmI0Yzc5NzJlODA2MGIxMWNiNzciLCJ0b29sIjoidXBkYXRlX2FwcCIsInYiOjJ9",
+        "sig": "u8eac_zYK3TKLMdwQenZb4RocMEojgQNNEFBCEC7b7muBdKv3e2yWYoVpaiku0iH1R1vhhKthWpkKj0mvJDODA"
+      },
+      "payload": {
+        "v": 2,
+        "operationId": "11111111-1111-4111-8111-111111111111",
+        "deploymentId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "tool": "update_app",
+        "hostAction": "builder.updateApp",
+        "inputHash": "75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291",
+        "accountId": "member-001",
+        "principal": "member-001",
+        "clientId": "client-001",
+        "grantId": "grant-001",
+        "estimate": "1",
+        "issuedAt": 1766200000000,
+        "expiresAt": 1766200600000,
+        "ledgerSeq": 42,
+        "stateHead": "2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77"
+      },
+      "canonicalPayload": null,
+      "signatureValid": true,
+      "now": 1766200001000,
+      "requireFresh": true,
+      "expect": {
+        "ok": false,
+        "code": "AGENT_PERMIT_INVALID"
+      }
+    },
+    {
+      "name": "ledger-seq-zero",
+      "permit": {
+        "kid": "test-v1",
+        "alg": "ed25519",
+        "payload": "eyJhY2NvdW50SWQiOiJtZW1iZXItMDAxIiwiY2xpZW50SWQiOiJjbGllbnQtMDAxIiwiZGVwbG95bWVudElkIjoiYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAiLCJlc3RpbWF0ZSI6MSwiZXhwaXJlc0F0IjoxNzY2MjAwNjAwMDAwLCJncmFudElkIjoiZ3JhbnQtMDAxIiwiaG9zdEFjdGlvbiI6ImJ1aWxkZXIudXBkYXRlQXBwIiwiaW5wdXRIYXNoIjoiNzVhM2ZmZWYwM2FlMDBlZDI2NjBjMThjMmZjMzZhNmVkNjc1MDQ5NTg3ZGQxYzVjMzBlOTNmM2JkYjg1MTI5MSIsImlzc3VlZEF0IjoxNzY2MjAwMDAwMDAwLCJsZWRnZXJTZXEiOjAsIm9wZXJhdGlvbklkIjoiMTExMTExMTEtMTExMS00MTExLTgxMTEtMTExMTExMTExMTExIiwicHJpbmNpcGFsIjoibWVtYmVyLTAwMSIsInN0YXRlSGVhZCI6IjJjODcwMzY4NTA1MmZiMWZlZGM2YzVlNWQwNmM5MDZhMDZmNTcyYTlmODc0YmI0Yzc5NzJlODA2MGIxMWNiNzciLCJ0b29sIjoidXBkYXRlX2FwcCIsInYiOjJ9",
+        "sig": "8Eh1TrEbvy7KVuKlZQmYISHbhNE76zzsf0212Dq7PYewAeM6i0RhcuFMSIM8vsiMcWYlz3YznxJ2GE6uhlUaCw"
+      },
+      "payload": {
+        "v": 2,
+        "operationId": "11111111-1111-4111-8111-111111111111",
+        "deploymentId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "tool": "update_app",
+        "hostAction": "builder.updateApp",
+        "inputHash": "75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291",
+        "accountId": "member-001",
+        "principal": "member-001",
+        "clientId": "client-001",
+        "grantId": "grant-001",
+        "estimate": 1,
+        "issuedAt": 1766200000000,
+        "expiresAt": 1766200600000,
+        "ledgerSeq": 0,
+        "stateHead": "2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77"
+      },
+      "canonicalPayload": "{\"accountId\":\"member-001\",\"clientId\":\"client-001\",\"deploymentId\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"estimate\":1,\"expiresAt\":1766200600000,\"grantId\":\"grant-001\",\"hostAction\":\"builder.updateApp\",\"inputHash\":\"75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291\",\"issuedAt\":1766200000000,\"ledgerSeq\":0,\"operationId\":\"11111111-1111-4111-8111-111111111111\",\"principal\":\"member-001\",\"stateHead\":\"2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77\",\"tool\":\"update_app\",\"v\":2}",
+      "signatureValid": true,
+      "now": 1766200001000,
+      "requireFresh": true,
+      "expect": {
+        "ok": false,
+        "code": "AGENT_PERMIT_INVALID"
+      }
+    },
+    {
+      "name": "bad-state-head",
+      "permit": {
+        "kid": "test-v1",
+        "alg": "ed25519",
+        "payload": "eyJhY2NvdW50SWQiOiJtZW1iZXItMDAxIiwiY2xpZW50SWQiOiJjbGllbnQtMDAxIiwiZGVwbG95bWVudElkIjoiYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAiLCJlc3RpbWF0ZSI6MSwiZXhwaXJlc0F0IjoxNzY2MjAwNjAwMDAwLCJncmFudElkIjoiZ3JhbnQtMDAxIiwiaG9zdEFjdGlvbiI6ImJ1aWxkZXIudXBkYXRlQXBwIiwiaW5wdXRIYXNoIjoiNzVhM2ZmZWYwM2FlMDBlZDI2NjBjMThjMmZjMzZhNmVkNjc1MDQ5NTg3ZGQxYzVjMzBlOTNmM2JkYjg1MTI5MSIsImlzc3VlZEF0IjoxNzY2MjAwMDAwMDAwLCJsZWRnZXJTZXEiOjQyLCJvcGVyYXRpb25JZCI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMSIsInByaW5jaXBhbCI6Im1lbWJlci0wMDEiLCJzdGF0ZUhlYWQiOiIyRDcxMTY0MkI3MjZCMDQ0MDE2MjdDQTlGQkFDMzJGNUM4NTMwRkIxOTAzQ0M0REIwMjI1ODcxNzkyMUE0ODgxIiwidG9vbCI6InVwZGF0ZV9hcHAiLCJ2IjoyfQ",
+        "sig": "UEzbuSyhTjfBzJW5DEsxEHPZdTiD-6EvDnVEiF1VJ_5Zd7aj9o3d_yLAa3esEb_ELBiSfFQleJFnIbBaCyKsCQ"
+      },
+      "payload": {
+        "v": 2,
+        "operationId": "11111111-1111-4111-8111-111111111111",
+        "deploymentId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "tool": "update_app",
+        "hostAction": "builder.updateApp",
+        "inputHash": "75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291",
+        "accountId": "member-001",
+        "principal": "member-001",
+        "clientId": "client-001",
+        "grantId": "grant-001",
+        "estimate": 1,
+        "issuedAt": 1766200000000,
+        "expiresAt": 1766200600000,
+        "ledgerSeq": 42,
+        "stateHead": "2D711642B726B04401627CA9FBAC32F5C8530FB1903CC4DB02258717921A4881"
+      },
+      "canonicalPayload": "{\"accountId\":\"member-001\",\"clientId\":\"client-001\",\"deploymentId\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"estimate\":1,\"expiresAt\":1766200600000,\"grantId\":\"grant-001\",\"hostAction\":\"builder.updateApp\",\"inputHash\":\"75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291\",\"issuedAt\":1766200000000,\"ledgerSeq\":42,\"operationId\":\"11111111-1111-4111-8111-111111111111\",\"principal\":\"member-001\",\"stateHead\":\"2D711642B726B04401627CA9FBAC32F5C8530FB1903CC4DB02258717921A4881\",\"tool\":\"update_app\",\"v\":2}",
+      "signatureValid": true,
+      "now": 1766200001000,
+      "requireFresh": true,
+      "expect": {
+        "ok": false,
+        "code": "AGENT_PERMIT_INVALID"
+      }
+    },
+    {
+      "name": "non-canonical-key-order",
+      "permit": {
+        "kid": "test-v1",
+        "alg": "ed25519",
+        "payload": "eyJ2IjoyLCJvcGVyYXRpb25JZCI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMSIsImRlcGxveW1lbnRJZCI6ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIiwidG9vbCI6InVwZGF0ZV9hcHAiLCJob3N0QWN0aW9uIjoiYnVpbGRlci51cGRhdGVBcHAiLCJpbnB1dEhhc2giOiI3NWEzZmZlZjAzYWUwMGVkMjY2MGMxOGMyZmMzNmE2ZWQ2NzUwNDk1ODdkZDFjNWMzMGU5M2YzYmRiODUxMjkxIiwiYWNjb3VudElkIjoibWVtYmVyLTAwMSIsInByaW5jaXBhbCI6Im1lbWJlci0wMDEiLCJjbGllbnRJZCI6ImNsaWVudC0wMDEiLCJncmFudElkIjoiZ3JhbnQtMDAxIiwiZXN0aW1hdGUiOjEsImlzc3VlZEF0IjoxNzY2MjAwMDAwMDAwLCJleHBpcmVzQXQiOjE3NjYyMDA2MDAwMDAsImxlZGdlclNlcSI6NDIsInN0YXRlSGVhZCI6IjJjODcwMzY4NTA1MmZiMWZlZGM2YzVlNWQwNmM5MDZhMDZmNTcyYTlmODc0YmI0Yzc5NzJlODA2MGIxMWNiNzcifQ",
+        "sig": "S7ntzAK6F5M6hLSVinTeik-aKGLFYEbRGnCb2-91P4nFdogz0Wtgr-EuZtdWsUFXB1g-4k_2M_s6iOJaX-IpBA"
+      },
+      "payload": {
+        "v": 2,
+        "operationId": "11111111-1111-4111-8111-111111111111",
+        "deploymentId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "tool": "update_app",
+        "hostAction": "builder.updateApp",
+        "inputHash": "75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291",
+        "accountId": "member-001",
+        "principal": "member-001",
+        "clientId": "client-001",
+        "grantId": "grant-001",
+        "estimate": 1,
+        "issuedAt": 1766200000000,
+        "expiresAt": 1766200600000,
+        "ledgerSeq": 42,
+        "stateHead": "2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77"
+      },
+      "canonicalPayload": "{\"accountId\":\"member-001\",\"clientId\":\"client-001\",\"deploymentId\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"estimate\":1,\"expiresAt\":1766200600000,\"grantId\":\"grant-001\",\"hostAction\":\"builder.updateApp\",\"inputHash\":\"75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291\",\"issuedAt\":1766200000000,\"ledgerSeq\":42,\"operationId\":\"11111111-1111-4111-8111-111111111111\",\"principal\":\"member-001\",\"stateHead\":\"2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77\",\"tool\":\"update_app\",\"v\":2}",
+      "signatureValid": true,
+      "now": 1766200001000,
+      "requireFresh": true,
+      "expect": {
+        "ok": false,
+        "code": "AGENT_PERMIT_INVALID"
+      }
+    },
+    {
+      "name": "non-canonical-whitespace",
+      "permit": {
+        "kid": "test-v1",
+        "alg": "ed25519",
+        "payload": "eyAiYWNjb3VudElkIjoibWVtYmVyLTAwMSIsImNsaWVudElkIjoiY2xpZW50LTAwMSIsImRlcGxveW1lbnRJZCI6ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwIiwiZXN0aW1hdGUiOjEsImV4cGlyZXNBdCI6MTc2NjIwMDYwMDAwMCwiZ3JhbnRJZCI6ImdyYW50LTAwMSIsImhvc3RBY3Rpb24iOiJidWlsZGVyLnVwZGF0ZUFwcCIsImlucHV0SGFzaCI6Ijc1YTNmZmVmMDNhZTAwZWQyNjYwYzE4YzJmYzM2YTZlZDY3NTA0OTU4N2RkMWM1YzMwZTkzZjNiZGI4NTEyOTEiLCJpc3N1ZWRBdCI6MTc2NjIwMDAwMDAwMCwibGVkZ2VyU2VxIjo0Miwib3BlcmF0aW9uSWQiOiIxMTExMTExMS0xMTExLTQxMTEtODExMS0xMTExMTExMTExMTEiLCJwcmluY2lwYWwiOiJtZW1iZXItMDAxIiwic3RhdGVIZWFkIjoiMmM4NzAzNjg1MDUyZmIxZmVkYzZjNWU1ZDA2YzkwNmEwNmY1NzJhOWY4NzRiYjRjNzk3MmU4MDYwYjExY2I3NyIsInRvb2wiOiJ1cGRhdGVfYXBwIiwidiI6Mn0",
+        "sig": "0gMmb2hvLGIZa9LqSQk5tGLdyFn1UZShY5M5KQLKM2FhG597SjvlbRM16_LKsXDv0wFzafrqf5Fwd4h3aelfDw"
+      },
+      "payload": {
+        "v": 2,
+        "operationId": "11111111-1111-4111-8111-111111111111",
+        "deploymentId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "tool": "update_app",
+        "hostAction": "builder.updateApp",
+        "inputHash": "75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291",
+        "accountId": "member-001",
+        "principal": "member-001",
+        "clientId": "client-001",
+        "grantId": "grant-001",
+        "estimate": 1,
+        "issuedAt": 1766200000000,
+        "expiresAt": 1766200600000,
+        "ledgerSeq": 42,
+        "stateHead": "2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77"
+      },
+      "canonicalPayload": "{\"accountId\":\"member-001\",\"clientId\":\"client-001\",\"deploymentId\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"estimate\":1,\"expiresAt\":1766200600000,\"grantId\":\"grant-001\",\"hostAction\":\"builder.updateApp\",\"inputHash\":\"75a3ffef03ae00ed2660c18c2fc36a6ed675049587dd1c5c30e93f3bdb851291\",\"issuedAt\":1766200000000,\"ledgerSeq\":42,\"operationId\":\"11111111-1111-4111-8111-111111111111\",\"principal\":\"member-001\",\"stateHead\":\"2c8703685052fb1fedc6c5e5d06c906a06f572a9f874bb4c7972e8060b11cb77\",\"tool\":\"update_app\",\"v\":2}",
+      "signatureValid": true,
+      "now": 1766200001000,
+      "requireFresh": true,
+      "expect": {
+        "ok": false,
+        "code": "AGENT_PERMIT_INVALID"
+      }
+    }
+  ]
+}

@@ -72,6 +72,15 @@ export const electronBuilderConfig = (config: BuilderConfig): Configuration => {
     npmRebuild: false,
     buildDependenciesFromSource: true,
     electronDist: join(process.cwd(), "node_modules/electron/dist"),
+    electronFuses: {
+      // broker 通过 ELECTRON_RUN_AS_NODE=1 复用宿主 exe 拉起 worker，禁用该 fuse 会导致 worker 无法启动。
+      runAsNode: true,
+      enableCookieEncryption: true,
+      enableNodeOptionsEnvironmentVariable: false,
+      enableNodeCliInspectArguments: false,
+      enableEmbeddedAsarIntegrityValidation: true,
+      onlyLoadAppFromAsar: true,
+    },
     disableSanityCheckAsar: true,
     files: [
       "**/*",
@@ -79,7 +88,7 @@ export const electronBuilderConfig = (config: BuilderConfig): Configuration => {
     // 原生模块无法从 asar 内 dlopen，必须解包到 app.asar.unpacked。
     asarUnpack: [
       "**/assets/agent-daemon/agent-executor-*",
-      "**/assets/agent-daemon/broker/*.exe",
+      "**/assets/agent-daemon/broker/banban-quota-broker-*",
     ],
     fileAssociations: config.fileAssociations || [
       {
@@ -151,8 +160,11 @@ export const electronBuilderConfig = (config: BuilderConfig): Configuration => {
       },
       hardenedRuntime: true,
       gatekeeperAssess: false,
-      // 执行器在生成 Agent 字节码前已签名，重复签名会改变绑定的摘要。
-      signIgnore: ["/Contents/Resources/app\\.asar\\.unpacked/main/assets/agent-daemon/agent-executor-mac-(x64|arm64)$"],
+      // 执行器/额度管理器在生成 Agent 字节码前已签名，重复签名会改变绑定的摘要。
+      signIgnore: [
+        "/Contents/Resources/app\\.asar\\.unpacked/main/assets/agent-daemon/agent-executor-mac-(x64|arm64)$",
+        "/Contents/Resources/app\\.asar\\.unpacked/main/assets/agent-daemon/broker/banban-quota-broker-mac-(x64|arm64)$",
+      ],
       entitlements: join(resourceDir, "mac/entitlements.mac.plist"),
       entitlementsInherit: join(resourceDir, "mac/entitlements.mac.plist")
     },
@@ -205,6 +217,30 @@ export const electronBuilderConfig = (config: BuilderConfig): Configuration => {
         const result = spawnSync("/usr/bin/codesign", ["--verify", "--strict", executor], { encoding: "utf8" });
         if (result.status !== 0) {
           throw new Error(`Mac Agent 执行器未正确签名，请重新构建并同步 Agent 产物：${result.stderr || result.error || ""}`);
+        }
+        const brokerDir = join(agentDir, "broker");
+        const brokerManifestPath = join(brokerDir, "agent-daemon.json");
+        if (!existsSync(brokerManifestPath)) {
+          throw new Error("缺少 Mac Broker 清单，请先在对应架构的 Mac 构建并同步 Broker 产物。");
+        }
+        const brokerManifest = JSON.parse(readFileSync(brokerManifestPath, "utf8"));
+        const brokerNative = brokerManifest.nativeVariants?.find((item: any) => item.name === "banban-quota-broker"
+          && item.platform === "darwin" && item.arch === process.arch);
+        const brokerVariant = brokerManifest.variants?.find((item: any) => item.flavor === "electron"
+          && item.platform === "darwin" && item.arch === process.arch);
+        const brokerPath = join(brokerDir, `banban-quota-broker-mac-${process.arch}`);
+        if (!brokerNative || !brokerVariant || !existsSync(brokerPath)) {
+          throw new Error("Mac Broker 清单与产物不匹配，请重新构建并同步完整 Broker 产物。");
+        }
+        const brokerBytes = readFileSync(brokerPath);
+        const brokerDigest = createHash("sha256").update(brokerBytes).digest("hex");
+        if (brokerNative.bytes !== brokerBytes.length || brokerNative.sha256 !== brokerDigest
+          || brokerVariant.executorSha256 !== brokerDigest || !existsSync(join(brokerDir, brokerVariant.filename))) {
+          throw new Error("Mac Broker 清单与产物不匹配，请重新构建并同步完整 Broker 产物。");
+        }
+        const brokerSign = spawnSync("/usr/bin/codesign", ["--verify", "--strict", brokerPath], { encoding: "utf8" });
+        if (brokerSign.status !== 0) {
+          throw new Error(`Mac 额度管理器未正确签名，请重新构建并同步 Broker 产物：${brokerSign.stderr || brokerSign.error || ""}`);
         }
       }
     },

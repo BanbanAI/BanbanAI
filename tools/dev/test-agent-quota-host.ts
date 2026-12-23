@@ -1,11 +1,19 @@
 import { strict as assert } from "assert";
-import { createHash, randomUUID } from "crypto";
+import { createHash, generateKeyPairSync, randomUUID, sign, verify } from "crypto";
 import { MikroORM, RequestContext } from "@mikro-orm/core";
 import { BetterSqliteDriver } from "@mikro-orm/better-sqlite";
 import { AgentRun, AgentQuotaReceipt, AgentWriteProposal, AgentAudit } from "../../src/main/modules/agent-gateway/entities";
 import { AgentQuotaHost } from "../../src/main/modules/agent-gateway/daemon/agent-quota.host";
 import { AgentRunService } from "../../src/main/modules/agent-gateway/agent-run.service";
 import { bindQuota, quotaContext } from "../../src/main/modules/agent-gateway/agent-quota-receipts";
+import { AgentGatewayError } from "../../src/main/modules/agent-gateway/agent-gateway.error";
+import {
+  AGENT_QUOTA_PERMIT_SIGN_CONTEXT,
+  AGENT_QUOTA_PERMIT_VERSION,
+  canonicalizeAgentQuotaPermitPayload,
+  type AgentQuotaPermit,
+  type AgentQuotaPermitPayload,
+} from "../../src/main/modules/agent-gateway/daemon/agent-daemon.protocol";
 
 async function main() {
   const orm = await MikroORM.init({ driver: BetterSqliteDriver, dbName: ":memory:", entities: [AgentQuotaReceipt, AgentRun, AgentWriteProposal, AgentAudit] });
@@ -15,10 +23,45 @@ async function main() {
     const runs = new AgentRunService(em);
     const resumed: string[] = [];
     const host = new AgentQuotaHost(em, async id => { resumed.push(id); });
+    const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+    const b64url = (bytes: Buffer): string => bytes.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const fromB64url = (text: string): Buffer => Buffer.from(text.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (text.length % 4)) % 4), "base64");
+    let ledgerSeq = 0;
+    const issue = (scope: any, overrides: Partial<AgentQuotaPermitPayload> = {}): AgentQuotaPermit => {
+      const payload: AgentQuotaPermitPayload = {
+        v: AGENT_QUOTA_PERMIT_VERSION, operationId: scope.operationId, deploymentId: scope.deploymentId,
+        tool: scope.tool, hostAction: scope.hostAction, inputHash: scope.inputHash, accountId: scope.accountId,
+        principal: scope.principal, clientId: scope.clientId, grantId: scope.grantId, estimate: scope.estimate,
+        issuedAt: Date.now() - 1000, expiresAt: Date.now() + 60000,
+        ledgerSeq: ++ledgerSeq, stateHead: createHash("sha256").update(String(ledgerSeq)).digest("hex"),
+        ...overrides,
+      };
+      const canonical = Buffer.from(canonicalizeAgentQuotaPermitPayload(payload), "utf8");
+      const signature = sign(null, Buffer.concat([Buffer.from(AGENT_QUOTA_PERMIT_SIGN_CONTEXT, "utf8"), canonical]), privateKey);
+      return { kid: "host-test", alg: "ed25519", payload: b64url(canonical), sig: b64url(signature) };
+    };
+    host.setPermitVerifier(async (permit, { requireFresh }) => {
+      assert.equal(permit.kid, "host-test");
+      assert.equal(permit.alg, "ed25519");
+      const payloadBytes = fromB64url(permit.payload);
+      const payload = JSON.parse(payloadBytes.toString("utf8")) as AgentQuotaPermitPayload;
+      assert.equal(canonicalizeAgentQuotaPermitPayload(payload), payloadBytes.toString("utf8"));
+      const message = Buffer.concat([Buffer.from(AGENT_QUOTA_PERMIT_SIGN_CONTEXT, "utf8"), payloadBytes]);
+      assert.equal(verify(null, message, publicKey, fromB64url(permit.sig)), true);
+      if (requireFresh && payload.expiresAt <= Date.now()) {
+        throw new AgentGatewayError("AGENT_PERMIT_EXPIRED", "额度凭据已过期。");
+      }
+      return payload;
+    });
+    host.setAccessChecker(async () => undefined);
     const ctx = { tokenId: "token", principalAccountId: "user", clientId: "client" } as any;
-    const auth = (tool: string) => ({ operationId: randomUUID(), tool, accountId: "user", deploymentId: "deployment", estimate: 3,
-      principal: "user", clientId: "client", grantId: "", inputHash: createHash("sha256").update("{}").digest("hex"),
-      hostAction: ({ create_app: "builder.createApp", propose_write: "writeCapability.propose", export_records_excel: "fileService.exportRecordsExcel" })[tool], resource: "", action: "" });
+    const auth = (tool: string) => {
+      const scope: any = { operationId: randomUUID(), tool, accountId: "user", deploymentId: "deployment", estimate: 3,
+        principal: "user", clientId: "client", grantId: "", inputHash: createHash("sha256").update("{}").digest("hex"),
+        hostAction: ({ create_app: "builder.createApp", update_app: "builder.updateApp", upload_attachment: "fileService.uploadAttachment", propose_write: "writeCapability.propose", export_records_excel: "fileService.exportRecordsExcel" })[tool], resource: "", action: "" };
+      scope.permit = issue(scope);
+      return scope;
+    };
     const call = (op: any, method: string, ...args: any[]) => host.call(op, "quotaHost", method, args, async () => assert.fail("unexpected action"));
     const create = async (op: any, retry?: string) => {
       await call(op, "register");
@@ -115,6 +158,37 @@ async function main() {
     assert.equal(await deliver("a".repeat(32)), expires);
     await assert.rejects(() => deliver("b".repeat(32)));
     console.log("PASS ordered export batches and idempotent delivery credentials");
+    const unsigned = auth("create_app");
+    delete unsigned.permit;
+    await call(unsigned, "register");
+    await assert.rejects(() => host.call(unsigned, "builder", "createApp", [ctx, {}], async () => assert.fail("must not run")),
+      { code: "AGENT_PERMIT_INVALID" });
+    const tampered = auth("create_app");
+    await call(tampered, "register");
+    await assert.rejects(() => host.call(tampered, "builder", "createApp", [ctx, { appName: "changed" }], async () => assert.fail("must not run")),
+      { code: "AGENT_PERMIT_MISMATCH" });
+    const replay = auth("upload_attachment");
+    await call(replay, "register");
+    let uploads = 0;
+    await host.call(replay, "fileService", "uploadAttachment", [ctx, {}], async () => { uploads += 1; return { ok: true }; });
+    await assert.rejects(() => host.call(replay, "fileService", "uploadAttachment", [ctx, {}], async () => { uploads += 1; }),
+      { code: "AGENT_PERMIT_REPLAYED" });
+    assert.equal(uploads, 1);
+    const expired = auth("create_app");
+    expired.permit = issue(expired, { issuedAt: Date.now() - 120000, expiresAt: Date.now() - 60000 });
+    await call(expired, "register");
+    await assert.rejects(() => host.call(expired, "builder", "createApp", [ctx, {}], async () => assert.fail("must not run")),
+      { code: "AGENT_PERMIT_EXPIRED" });
+    const revoked = auth("create_app");
+    await call(revoked, "register");
+    host.setAccessChecker(async () => { throw new AgentGatewayError("GRANT_REVOKED", "授权已撤销。"); });
+    await assert.rejects(() => host.call(revoked, "builder", "createApp", [ctx, {}], async () => assert.fail("must not run")),
+      { code: "GRANT_REVOKED" });
+    host.setAccessChecker(async () => undefined);
+    host.setPermitVerifier(undefined);
+    await assert.rejects(() => host.call(auth("create_app"), "builder", "createApp", [ctx, {}], async () => assert.fail("must not run")),
+      { code: "AGENT_PERMIT_VERIFIER_UNAVAILABLE" });
+    console.log("PASS missing/tampered/expired permit, revoked identity and verifier unavailable denied before business execution");
   } finally { await orm.close(true); }
 }
 main().catch(e => { console.error(e); process.exitCode = 1; });

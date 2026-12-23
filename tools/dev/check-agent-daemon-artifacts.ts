@@ -40,6 +40,8 @@ type AgentDaemonNativeVariant = {
   sha256?: string;
   platform?: string;
   arch?: string;
+  permitKid?: string;
+  permitPublicKeyHex?: string;
 };
 
 type AgentDaemonManifest = {
@@ -212,30 +214,100 @@ const checkManifest = (): void => {
   }
 };
 
-const checkBroker = (): void => {
+const REQUIRED_BROKER_TARGETS = [
+  "win32:x64",
+  "linux:x64",
+  "linux:arm64",
+  "darwin:x64",
+];
+const REQUIRED_BROKER_SERVER_TARGETS = ["linux:x64", "linux:arm64"];
+
+const checkBroker = (desktopWinOnly: boolean): void => {
   const dir = join(artifactDir, "broker");
   try {
-    const manifest = JSON.parse(readFileSync(join(dir, "agent-daemon.json"), "utf8"));
-    const version = Number(readFileSync(protocolPath, "utf8").match(/AGENT_BROKER_PROTOCOL_VERSION\s*=\s*(\d+)/)?.[1]);
-    const native = manifest.nativeVariants?.[0];
-    const jsc = manifest.variants?.[0];
-    if (manifest.protocolVersion !== version || native?.protocolVersion !== version || native.name !== "banban-quota-broker"
-      || native.filename !== "banban-quota-broker-win-x64.exe" || !/^electron-[\d.]+-win-x64\.jsc$/.test(jsc?.filename)
-      || manifest.variants.length !== 1 || manifest.nativeVariants.length !== 1 || !jsc.v8 || jsc.electron !== require("electron/package.json").version
-      || native.sha256 !== jsc.executorSha256) throw new Error("Broker / Electron / JSC 配套校验失败");
-    for (const item of [native, jsc]) {
-      const path = join(dir, item.filename);
-      if (item.platform !== "win32" || item.arch !== "x64" || statSync(path).size !== item.bytes || sha256Of(path) !== item.sha256) {
-        throw new Error(`无效的 Broker 产物：${item.filename}`);
+    const manifestPath = join(dir, "agent-daemon.json");
+    if (!existsSync(manifestPath)) throw new Error("缺少 Broker 产物清单：assets/agent-daemon/broker/agent-daemon.json");
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    const protocolText = readFileSync(protocolPath, "utf8");
+    const version = Number(protocolText.match(/AGENT_BROKER_PROTOCOL_VERSION\s*=\s*(\d+)/)?.[1]);
+    const hostElectron = require("electron/package.json").version;
+    if (manifest.protocolVersion !== version) {
+      throw new Error(`Broker 协议版本不一致：清单 ${manifest.protocolVersion}，宿主 ${version}`);
+    }
+    const natives = Array.isArray(manifest.nativeVariants) ? manifest.nativeVariants : [];
+    const variants = Array.isArray(manifest.variants) ? manifest.variants : [];
+    if (!natives.length || !variants.length) throw new Error("Broker 产物清单缺少变体");
+    const nativeByTarget = new Map<string, any>();
+    for (const native of natives) {
+      const platform = String(native?.platform || "");
+      const arch = String(native?.arch || "");
+      const filename = String(native?.filename || "");
+      const expected = `banban-quota-broker-${nativePlatformTag(platform)}-${arch}${platform === "win32" ? ".exe" : ""}`;
+      if (native?.name !== "banban-quota-broker" || native?.protocolVersion !== version || !platform || !arch || filename !== expected) {
+        throw new Error(`无效的 Broker 原生变体：${filename || "（空）"}`);
+      }
+      if (!/^[A-Za-z0-9._-]{1,64}$/.test(String(native.permitKid || ""))
+        || !/^[0-9a-f]{64}$/.test(String(native.permitPublicKeyHex || ""))) {
+        throw new Error(`Broker 原生变体缺少 permit 公钥元数据：${filename}`);
+      }
+      const fullPath = join(dir, filename);
+      if (!existsSync(fullPath)) throw new Error(`缺少 Broker 原生产物：${filename}`);
+      const bytes = statSync(fullPath).size;
+      if (Number(native.bytes) !== bytes || String(native.sha256) !== sha256Of(fullPath)) {
+        throw new Error(`Broker 原生产物大小或哈希不一致：${filename}`);
+      }
+      nativeByTarget.set(`${platform}:${arch}`, native);
+    }
+    const variantKeys = new Set<string>();
+    const coveredElectron = new Set<string>();
+    const coveredServer = new Set<string>();
+    for (const variant of variants) {
+      const platform = String(variant?.platform || "");
+      const arch = String(variant?.arch || "");
+      const filename = String(variant?.filename || "");
+      if (!filename || !platform || !arch) throw new Error("Broker 变体缺少平台/架构/文件名");
+      const fullPath = join(dir, filename);
+      if (!existsSync(fullPath)) throw new Error(`缺少 Broker 变体文件：${filename}`);
+      const native = nativeByTarget.get(`${platform}:${arch}`);
+      if (!native || variant.executorSha256 !== native.sha256) {
+        throw new Error(`Broker 变体与原生模块摘要不匹配：${filename}`);
+      }
+      if (Number(variant.bytes) !== statSync(fullPath).size || String(variant.sha256) !== sha256Of(fullPath)) {
+        throw new Error(`Broker 变体大小或哈希不一致：${filename}`);
+      }
+      if (variant.flavor === "electron") {
+        if (variant.electron !== hostElectron) {
+          throw new Error(`Broker Electron 版本不一致：${filename}（${variant.electron} ≠ ${hostElectron}）`);
+        }
+        coveredElectron.add(`${platform}:${arch}`);
+      } else if (variant.flavor === "server") {
+        if (variant.electron !== null) throw new Error(`Broker server 变体不应绑定 Electron：${filename}`);
+        coveredServer.add(`${platform}:${arch}`);
+      } else {
+        throw new Error(`Broker 变体 flavor 无效：${filename}`);
+      }
+      const key = `${variant.flavor}|${platform}|${arch}|${variant.node}|${variant.electron}|${filename}`;
+      if (variantKeys.has(key)) throw new Error(`Broker 变体重复：${filename}`);
+      variantKeys.add(key);
+    }
+    const requiredTargets = desktopWinOnly ? ["win32:x64"] : REQUIRED_BROKER_TARGETS;
+    for (const target of requiredTargets) {
+      if (!nativeByTarget.has(target)) fail(`缺少 Broker 原生变体：${target}`);
+      if (!coveredElectron.has(target)) fail(`缺少 Broker 桌面（Electron）变体：${target}`);
+    }
+    if (!desktopWinOnly) {
+      for (const target of REQUIRED_BROKER_SERVER_TARGETS) {
+        if (!coveredServer.has(target)) fail(`缺少 Broker 无桌面（server）变体：${target}`);
       }
     }
-    notes.push(`Windows x64 Broker v${version} + Electron ${jsc.electron} 配套校验通过`);
-  } catch (error) { fail(String(error)); }
+    notes.push(`已校验 Broker v${version}：${natives.length} 个原生变体、${variants.length} 个字节码变体（Electron ${hostElectron}）`);
+  } catch (error) { fail(`Broker 校验失败：${error instanceof Error ? error.message : String(error)}`); }
 };
 
 const main = (): void => {
-  checkBroker();
-  if (!process.argv.includes("--desktop-win-x64")) checkManifest();
+  const desktopWinOnly = process.argv.includes("--desktop-win-x64");
+  checkBroker(desktopWinOnly);
+  if (!desktopWinOnly) checkManifest();
   scanForDaemonImplementation(join(repoRoot, "dist", "main"), 6);
   scanForDaemonImplementation(join(repoRoot, "dist", "server", "main"), 6);
 

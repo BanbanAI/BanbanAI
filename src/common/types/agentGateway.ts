@@ -770,6 +770,11 @@ export type AgentGatewayErrorCode =
   | "FLOW_RUNTIME_NOT_READY"
   | "FLOW_ACTIVE_RUN"
   | "APP_VERSION_NOT_FOUND"
-  | "APP_VERSION_INVALID";
+  | "APP_VERSION_INVALID"
+  | "AGENT_PERMIT_INVALID"
+  | "AGENT_PERMIT_EXPIRED"
+  | "AGENT_PERMIT_MISMATCH"
+  | "AGENT_PERMIT_REPLAYED"
+  | "AGENT_PERMIT_VERIFIER_UNAVAILABLE";
 
 export type AgentAuditResultStatus = "success" | "failed" | "denied";
