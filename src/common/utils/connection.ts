@@ -442,6 +442,8 @@ const createUidMap = (originTable: Table, table: Table) => {
   return uidMap;
 }
 
+const DATE_TIME_VALUE_FORMAT = "YYYY-MM-DD HH:mm:ss";
+
 const getDatePrecisionUnit = (datePrecision?: FormCondition['datePrecision']) => {
   switch (datePrecision) {
     case 'year':
@@ -456,19 +458,38 @@ const getDatePrecisionUnit = (datePrecision?: FormCondition['datePrecision']) =>
   }
 }
 
+const getDateRangeStartFormat = (unit: ReturnType<typeof getDatePrecisionUnit>) => {
+  switch (unit) {
+    case 'year':
+      return 'YYYY';
+    case 'month':
+      return 'YYYY-MM';
+    case 'hour':
+      return 'YYYY-MM-DD HH';
+    case 'minute':
+      return 'YYYY-MM-DD HH:mm';
+    case 'second':
+      return DATE_TIME_VALUE_FORMAT;
+    case 'day':
+    default:
+      return 'YYYY-MM-DD';
+  }
+}
+
 const getDateRange = (value: any, tFormat: string, datePrecision?: FormCondition['datePrecision']) => {
   if (!dayjs(value).isValid()) return null;
   const unit = getDatePrecisionUnit(datePrecision);
   const dateValue = dayjs(value);
+  const startFormat = tFormat === DATE_TIME_VALUE_FORMAT ? getDateRangeStartFormat(unit) : tFormat;
   return {
-    $gte: dateValue.startOf(unit).format(tFormat),
+    $gte: dateValue.startOf(unit).format(startFormat),
     $lte: dateValue.endOf(unit).format(tFormat),
   };
 }
 
 export const transformCondition = ({ uid, func, value, tFormat, datePrecision }: FormCondition): WhereCondition => {
   const fieldId = uid.split(".")?.at(-1);
-  tFormat = tFormat || "YYYY-MM-DD HH:mm:ss";
+  tFormat = tFormat || DATE_TIME_VALUE_FORMAT;
   switch (func) {
     case RuleFunc.EQUAL: {
       return {
@@ -522,9 +543,10 @@ export const transformCondition = ({ uid, func, value, tFormat, datePrecision }:
       }
     }
     case RuleFunc.GTE: {
+      const dateRange = datePrecision ? getDateRange(value, tFormat, datePrecision) : null;
       return {
         [fieldId]: {
-          $gte: value
+          $gte: dateRange ? dateRange.$gte : value
         }
       }
     }
