@@ -278,6 +278,10 @@ export const electronBuilderConfig = (config: BuilderConfig): Configuration => {
       console.log("afterSign");
       //公证notarizing
       if (context.electronPlatformName === "darwin") {
+        if (!hasDeveloperIdCertificate()) {
+          console.log("未检测到 Developer ID 证书，跳过签名校验与公证（产物未签名/未公证，仅供本地使用）");
+          return;
+        }
         const executor = join("main/assets/agent-daemon", `agent-executor-mac-${process.arch}`);
         const original = join(config.appDir, executor);
         if (existsSync(original)) {
@@ -296,10 +300,6 @@ export const electronBuilderConfig = (config: BuilderConfig): Configuration => {
           if (!appTeam || !executorTeam || appTeam !== executorTeam) {
             throw new Error(`Mac Agent 执行器和应用的签名团队不一致（应用：${appTeam || "未知"}，执行器：${executorTeam || "未知"}），请使用相同证书重新构建 Agent。`);
           }
-        }
-        if (!hasDeveloperIdCertificate()) {
-          console.log("未检测到 Developer ID 证书，跳过公证（产物未签名/未公证，仅供本地使用）");
-          return;
         }
         const { notarize } = await import("@electron/notarize");
         const options = {

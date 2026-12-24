@@ -33,14 +33,6 @@ const PLATFORMS = [
     fileName: (base, arch, ext) => `${base}-mac-${arch}.${ext}`,
     archs: [
       {
-        arch: "arm64",
-        label: "Apple silicon (arm64)",
-        artifacts: [
-          { ext: "dmg", label: "DMG" },
-          { ext: "zip", label: "ZIP" },
-        ],
-      },
-      {
         arch: "x64",
         label: "Intel (x64)",
         artifacts: [

@@ -88,10 +88,9 @@ jobs:
           # 就跳过签名、公证），不需要任何 secrets 即可构建成功。
           # 以后要做 CI 签名+公证：配好「导入签名证书」「配置公证凭据」
           # 两个 step 的 secrets 并取消其注释即可。
+          # 暂不出 mac-arm64：仓库里只有 darwin-x64 的 Agent 产物，
+          # 补齐 arm64 产物后再加回 macos-15 (Apple silicon) 条目。
           # ──────────────────────────────────────────────────────────────
-          - os: macos-15        # Apple silicon
-            platform: mac
-            arch: arm64
           - os: macos-15-intel  # Intel
             platform: mac
             arch: x64
