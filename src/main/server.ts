@@ -25,6 +25,9 @@ initServer(config)
   .then(async ({ app, transport }) => {
     app.useLogger(nodejsLogger);
     await transport.listen();
+    // Agent 服务会间接加载实体，必须等 initServer 设置 global.mongoLike 后再导入。
+    const { AgentDaemonManager } = await import("./modules/agent-gateway/daemon/agent-daemon.manager");
+    app.get(AgentDaemonManager).setDesktopOrigin(transport.url);
     const advertisedUrl = config.baseURL || transport.url.replace("127.0.0.1", getLocalIp());
     logger.warn(global.i18next.t("mainServer.serverStartSuccessAddr"), advertisedUrl);
     startedServer = {

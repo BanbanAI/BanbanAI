@@ -1,6 +1,7 @@
 import { spawnSync } from "child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "fs";
 import { join, resolve } from "path";
+import { patchBetterSqlite3LinuxGlibc } from "./patch-better-sqlite3-glibc";
 
 const projectRoot = resolve(__dirname, "../..");
 const packageDir = join(projectRoot, "node_modules", "better-sqlite3");
@@ -19,6 +20,10 @@ function checkElectronSqlite() {
   });
   if (result.error) throw result.error;
   return result;
+}
+
+if (existsSync(electronBinding)) {
+  patchBetterSqlite3LinuxGlibc(electronBinding);
 }
 
 if (dev) {
@@ -45,6 +50,7 @@ try {
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`better-sqlite3 重建失败（electron-rebuild: ${result.status}），请检查上方下载或编译日志。`);
   renameSync(nodeBinding, electronBinding);
+  patchBetterSqlite3LinuxGlibc(electronBinding);
 } finally {
   if (nodeBackup) {
     mkdirSync(releaseDir, { recursive: true });

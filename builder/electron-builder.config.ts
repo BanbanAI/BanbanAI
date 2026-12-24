@@ -167,6 +167,11 @@ export const electronBuilderConfig = (config: BuilderConfig): Configuration => {
       synopsis: "私有化部署的低代码平台",
       description: "斑斑低代码是一款面向中小企业的低代码数字化应用搭建平台，致力于提供“真免费、零门槛”的数字化转型解决方案，帮助企业零成本构建安全、高效、可拓展的业务系统，轻松开启数字化转型。"
     },
+    rpm: {
+      // electron-builder 默认用 --rpm-compression xzmt（_binary_payload w9T.xzdio），
+      // xz -9 多线程每线程约 700MB 内存，内存较小的 ARM 机器上 rpmbuild 会直接失败。
+      fpm: ["--rpm-compression-level", "6"]
+    },
     mac: {
       // executableName: config.executableName,
       artifactName: "${productName}-${version}.${ext}",
