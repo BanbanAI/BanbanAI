@@ -16,6 +16,7 @@
     :showTableActionPanel="showTableActionPanel"
     :tableActionColumnWidth="tableActionColumnWidth"
     :tableWidthData="tableWidthData"
+    :fillWidth="fillWidth"
     :getRecordActionItems="getRecordActionItems"
     :clickRowShowDetail="clickRowShowDetail"
     :rowDetailTrigger="rowDetailTrigger"
@@ -132,6 +133,10 @@ defineProps({
   tableWidthData: {
     type: Object as PropType<Record<string, number>>,
     default: () => ({}),
+  },
+  fillWidth: {
+    type: Boolean,
+    default: false,
   },
   getRecordActionItems: {
     type: Function as PropType<(placement: ViewActionPlacement, row?: Row) => any[]>,

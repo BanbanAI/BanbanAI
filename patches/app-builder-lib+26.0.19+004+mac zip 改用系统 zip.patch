@@ -1,0 +1,15 @@
+diff --git a/node_modules/app-builder-lib/out/targets/archive.js b/node_modules/app-builder-lib/out/targets/archive.js
+index 3649729..a3ff968 100644
+--- a/node_modules/app-builder-lib/out/targets/archive.js
++++ b/node_modules/app-builder-lib/out/targets/archive.js
+@@ -154,8 +154,8 @@ async function archive(format, outFile, dirToArchive, options = {}) {
+         return outFile;
+     }
+     let use7z = true;
+-    if (process.platform === "darwin" && format === "zip" && dirToArchive.normalize("NFC") !== dirToArchive) {
+-        builder_util_1.log.warn({ reason: "7z doesn't support NFD-normalized filenames" }, `using zip`);
++    if (process.platform === "darwin" && format === "zip") {
++        // p7zip 17.03 在 macOS 上不稳定（I/O 失败统一报 E_FAIL），改用系统自带 zip
+         use7z = false;
+     }
+     const args = use7z ? compute7zCompressArgs(format, options) : computeZipCompressArgs(options);

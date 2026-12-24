@@ -2,7 +2,7 @@ import { Entity, Property, EntityRepository, BeforeDelete, BeforeUpdate, EventAr
 import { PrimaryKey } from "@main/decorators/primary-key";
 import { unique } from '@common/utils/unique';
 import { PublishUpdateMethod } from "@common/types/project";
-import { NocodeImportRestriction } from "@common/types/nocode";
+import { NocodeImportRestriction, NocodeBuildState } from "@common/types/nocode";
 import { ApiTableSetting } from "../types";
 import { LRUCache } from "lru-cache";
 
@@ -49,6 +49,12 @@ export class Nocode {
   
   @Property({ nullable: true })
   isPublish?: boolean = true;
+
+  @Property({ nullable: true, type: "string" })
+  buildState?: NocodeBuildState = "ready";
+
+  @Property({ nullable: true })
+  buildRunId?: string = null;
 
   @Property({ nullable: true })
   manualChanged?: boolean = false;

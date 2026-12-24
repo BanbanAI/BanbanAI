@@ -235,6 +235,11 @@ export const getNocodeRoutes = (): Array<RouteRecordRaw> => {
           component: () => import("@renderer/views/nocode/views/workbench/WorkbenchUserSetting.vue"),
         },
         {
+          path: "/agent",
+          name: "Agent",
+          component: () => import("@renderer/views/nocode/views/workbench/WorkbenchAgentCenterPage.vue"),
+        },
+        {
           path: "/market",
           name: "Market",
           component: () => import("@renderer/views/nocode/views/workbench/WorkbenchMarket.vue"),

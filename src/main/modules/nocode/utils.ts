@@ -109,8 +109,13 @@ export async function validateSerialNumber(
   if (isEmpty(excelData)) {
     return false;
   }
+
   
-  // 将数据转换为字符串，按顺序处理规则
+  if (!Array.isArray(serialNumberRules) || !serialNumberRules.length) {
+    return true;
+  }
+
+  
   let dataToCheck = String(excelData);
   
   for (const rule of serialNumberRules) {

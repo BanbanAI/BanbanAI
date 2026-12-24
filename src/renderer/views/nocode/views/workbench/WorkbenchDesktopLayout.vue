@@ -21,7 +21,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
-import { useAiConfigStore, useDialogStore, usePassportStore } from '@renderer/stores';
+import { useAgentPendingStore, useAiConfigStore, useDialogStore, usePassportStore } from '@renderer/stores';
 import { useRoute } from 'vue-router';
 import WorkbenchAiSidebar from './AI/WorkbenchAiSidebar.vue';
 import {
@@ -50,6 +50,7 @@ const resolveWorkbenchRouteViewKey = (currentRoute: ReturnType<typeof useRoute>)
 };
 const hideWorkbenchAi = computed(() => route.matched.some(record => record.meta?.hideWorkbenchAi));
 const aiConfigStore = useAiConfigStore();
+const agentPendingStore = useAgentPendingStore();
 const passportState = usePassportStore();
 const showAiWorkbenchUi = computed(() => aiConfigStore.catalog.enabled && !hideWorkbenchAi.value);
 let installedWarmupActivityReporter: ReturnType<typeof installAiWarmupActivityReporter> | null = null;
@@ -68,7 +69,24 @@ watch(() => passportState.isLoginUser, (isLoggedIn, wasLoggedIn) => {
   })();
 });
 
+watch(() => passportState.isLogin, (isLoggedIn) => {
+  if (isLoggedIn) agentPendingStore.start();
+  else agentPendingStore.stop();
+}, { immediate: true });
+
+watch(() => route.fullPath, () => {
+  if (passportState.isLogin) void agentPendingStore.refresh();
+});
+
+const refreshAgentPendingWhenVisible = () => {
+  if (document.visibilityState === 'visible' && passportState.isLogin) {
+    void agentPendingStore.refresh();
+  }
+};
+
 onMounted(() => {
+  window.addEventListener('focus', refreshAgentPendingWhenVisible);
+  document.addEventListener('visibilitychange', refreshAgentPendingWhenVisible);
   installedWarmupActivityReporter = installAiWarmupActivityReporter({
     throttleMs: 12000,
     resolveAppId: () => String(route.params?.nocodeId || '').trim() || undefined,
@@ -77,6 +95,9 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  window.removeEventListener('focus', refreshAgentPendingWhenVisible);
+  document.removeEventListener('visibilitychange', refreshAgentPendingWhenVisible);
+  agentPendingStore.stop();
   installedWarmupActivityReporter?.dispose();
   installedWarmupActivityReporter = null;
 });

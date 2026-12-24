@@ -177,6 +177,19 @@ export class DbManager {
     }
   }
 
+  
+  public async closeNocodeDatabases(nocodeId: string) {
+    const keySuffix = `:${nocodeId}_`;
+    for (const key of [...this._dbs.keys()]) {
+      if (!key.includes(keySuffix)) continue;
+      const dbPromise = this._dbs.get(key);
+      this._dbs.delete(key);
+      if (!dbPromise) continue;
+      const db = await dbPromise.catch(() => null);
+      await db?.close().catch(() => undefined);
+    }
+  }
+
   async closeAll() {
     for (const dbPromise of this._dbs.values()) {
       const db = await dbPromise;

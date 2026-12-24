@@ -56,7 +56,7 @@ const tabList = computed(()=>{
     {
       label: `${i18next.t("WorkbenchOrganizeAside.enterpriseInfo")}`,
       name: "company",
-      icon: IWorkbenchOrganizeAdmin
+      icon: INocodeCompany
     },
     {
       label: `${i18next.t("WorkbenchOrganizeAside.adminSetting")}`,
@@ -65,7 +65,20 @@ const tabList = computed(()=>{
       get visible() {
         return isWebAdmin.value;
       }
-    }
+    },
+    {
+      label: `${i18next.t("WorkbenchOrganizeAside.agentGateway")}`,
+      name: "agentGateway",
+      icon: INocodeAiAgent,
+    },
+    {
+      label: `${i18next.t("WorkbenchOrganizeAside.maintenance")}`,
+      name: "maintenance",
+      icon: IWorkbenchRecycle,
+      get visible() {
+        return isWebAdmin.value;
+      }
+    },
   ]
   const ai = [
     {

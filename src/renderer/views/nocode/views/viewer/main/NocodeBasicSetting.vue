@@ -26,10 +26,13 @@
       ref="inputNameRef"
     />
   </div>
-  <!-- 暂时隐藏应用首页设置-后续给定制版使用 -->
-  <div class="home-page-setting" v-if="false">
+  <div class="home-page-setting">
     <span>{{ $t('NocodeBasicSetting.homePage') }}</span>
-    <el-switch v-model="homePageEnabled" @change="handleHomePageEnabledChange" />
+    <el-switch
+      v-model="homePageEnabled"
+      :disabled="!homePageCandidates.length"
+      @change="handleHomePageEnabledChange"
+    />
     <el-select
       v-if="homePageEnabled"
       v-model="homePageNodeId"
@@ -104,6 +107,9 @@ import i18next from 'i18next';
 import { getAllForms, getAllPages, getNocodeHomePage } from '@common/utils';
 import { NocodeHomePageSetting } from '@common/types/nocode';
 
+const emit = defineEmits(['update']);
+
+const isUseMark = ref(false)
 const nocode = inject(NOCODE)
 const nocodeId = inject(NOCODE_ID)
 const homePageEnabled = ref(false);
@@ -174,10 +180,6 @@ watch(
   },
   { immediate: true, deep: true },
 )
-
-const emit = defineEmits<{
-  (event: 'update');
-}>();
 
 const saveBasicSetting = async (payload: { name: string }) => {
   const result = await axios.post("/project/save-nocode-basic-setting", {
@@ -256,11 +258,26 @@ const saveHomePageSetting = async (homePage: NocodeHomePageSetting) => {
 };
 
 const handleHomePageEnabledChange = async (enabled: boolean) => {
-  if (enabled) return;
-  const saved = await saveHomePageSetting({ enabled: false });
+  if (!enabled) {
+    const saved = await saveHomePageSetting({ enabled: false });
+    if (!saved) {
+      homePageEnabled.value = true;
+    } else {
+      homePageNodeId.value = '';
+    }
+    return;
+  }
+
+  const nodeId = homePageCandidates.value.find(item => item.id === homePageNodeId.value)?.id
+    || homePageCandidates.value[0]?.id;
+  if (!nodeId) {
+    homePageEnabled.value = false;
+    return;
+  }
+  homePageNodeId.value = nodeId;
+  const saved = await saveHomePageSetting({ enabled: true, nodeId });
   if (!saved) {
-    homePageEnabled.value = true;
-  } else {
+    homePageEnabled.value = false;
     homePageNodeId.value = '';
   }
 };

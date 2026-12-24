@@ -30,7 +30,7 @@
 </template>
 
 <script setup lang='ts'>
-import { ref, provide, computed, onUnmounted, watch } from 'vue';
+import { ref, provide, computed, nextTick, onUnmounted, watch } from 'vue';
 import axios from "axios";
 import { ProjectBody, PublishCategory, Table } from "@common/types/project";
 import { useRoute } from 'vue-router';
@@ -53,7 +53,11 @@ const type = computed(() => String(route.params.type || ''));
 const nocodeId = computed(() => String(route.params.nocodeId || ''));
 const pageId = computed(() => String(route.params.pageId || ''));
 const isPreview = computed(() => String(route.query.isPreview || ''));
-const currentViewerKey = computed(() => `${type.value}|${nocodeId.value}|${pageId.value}|${isPreview.value}`);
+const previewToken = computed(() => String(route.query.previewToken || ''));
+const renderToken = computed(() => String(route.query.renderToken || ''));
+const isRenderCapture = computed(() => Boolean(renderToken.value));
+const previewViewToken = computed(() => previewToken.value || renderToken.value);
+const currentViewerKey = computed(() => `${type.value}|${nocodeId.value}|${pageId.value}|${isPreview.value}|${previewViewToken.value}`);
 const formShareViewerKey = computed(() => `${type.value}|${nocodeId.value}|${pageId.value}|${route.fullPath}`);
 const password = ref<string>('')
 const isVerifyVisitSuccess = ref(false);
@@ -68,6 +72,15 @@ const latestInitId = ref(0);
 
 const isLatestInit = (initId: number) => {
   return initId === latestInitId.value;
+};
+
+const markRenderState = (state: { ready: boolean; error?: string }) => {
+  if (!isRenderCapture.value) return;
+  (window as any).__agentPreviewRenderState = {
+    ...state,
+    pageId: pageId.value,
+    updatedAt: Date.now(),
+  };
 };
 
 const resetViewerState = () => {
@@ -104,9 +117,19 @@ const notLoginYet = computed(() => {
 });
 
 const getNocodeProject = async (initId?: number) => {
-  const url = `workbench/${nocodeId.value}/get-nocode-project?type=${type.value}&nocodeId=${nocodeId.value}&projectId=${pageId.value}${isPreview.value ? '&isPreview=' + isPreview.value : ''}`
+  const url = previewToken.value
+    ? `agent-app-preview/view?token=${encodeURIComponent(previewToken.value)}`
+    : renderToken.value
+      ? `agent-app-preview/view?renderToken=${encodeURIComponent(renderToken.value)}`
+      : `workbench/${nocodeId.value}/get-nocode-project?type=${type.value}&nocodeId=${nocodeId.value}&projectId=${pageId.value}${isPreview.value ? '&isPreview=' + isPreview.value : ''}`
   const res = await axios.get(url).catch(err => {
     console.log("get-nocode-project-error", err);
+    if (previewToken.value) {
+      ElMessage.error(err.response?.data?.message || '预览地址无效或已过期，请重新获取。');
+    }
+    if (isRenderCapture.value) {
+      markRenderState({ ready: false, error: err.response?.data?.message || '预览页面加载失败。' });
+    }
   });
   if (initId !== undefined && !isLatestInit(initId)) return;
   if (res && res.data) {
@@ -196,6 +219,17 @@ const init = async () => {
   if (!isLatestInit(initId)) return;
   if (isNeedPassword.value) {
     await tryAutoLogin(initId);
+  }
+  if (isRenderCapture.value) {
+    if (!project.value || isNeedPassword.value) {
+      markRenderState({
+        ready: false,
+        error: isNeedPassword.value ? '预览页面需要访问密码，无法截图。' : '预览页面加载失败。',
+      });
+      return;
+    }
+    await nextTick();
+    window.setTimeout(() => markRenderState({ ready: true }), 1_000);
   }
 };
 watch(currentViewerKey, () => {

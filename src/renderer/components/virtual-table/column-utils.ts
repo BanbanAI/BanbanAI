@@ -23,6 +23,70 @@ export const flattenVirtualColumns = (columns: VirtualTableColumn[] = []) => {
   return leaves;
 };
 
+export const MIN_FIT_COLUMN_WIDTH = 96;
+
+type FitVirtualColumnsOptions = {
+  columns: VirtualTableColumn[];
+  viewportWidth: number;
+  lockedKeys?: ReadonlySet<string>;
+};
+
+const isFitColumn = (column: VirtualTableColumn, lockedKeys?: ReadonlySet<string>) => (
+  column.meta?.kind === "data"
+  && column.resizable !== false
+  && !lockedKeys?.has(column.key)
+);
+
+
+export const collectResizableDataColumnWidths = (columns: VirtualTableColumn[] = []) => {
+  const widths: Record<string, number> = {};
+  flattenVirtualColumns(columns).forEach((column) => {
+    if (column.meta?.kind !== "data" || column.resizable === false) return;
+    widths[column.key] = getColumnWidth(column);
+  });
+  return widths;
+};
+
+
+export const fitVirtualColumnsToWidth = ({
+  columns,
+  viewportWidth,
+  lockedKeys,
+}: FitVirtualColumnsOptions) => {
+  if (!(viewportWidth > 0) || !columns.length) return columns;
+  const leaves = flattenVirtualColumns(columns);
+  const adjustableColumns = leaves.filter(column => isFitColumn(column, lockedKeys));
+  if (!adjustableColumns.length) return columns;
+
+  const totalWidth = leaves.reduce((width, column) => width + getColumnWidth(column), 0);
+  const adjustableWidth = adjustableColumns.reduce((width, column) => width + getColumnWidth(column), 0);
+  const fixedWidth = totalWidth - adjustableWidth;
+  const targetWidth = Math.max(viewportWidth - fixedWidth, adjustableColumns.length * MIN_FIT_COLUMN_WIDTH);
+  if (Math.abs(targetWidth - adjustableWidth) < 1) return columns;
+
+  const scale = targetWidth / adjustableWidth;
+  const fittedWidths = new Map<string, number>();
+  let assignedWidth = 0;
+  adjustableColumns.forEach((column, index) => {
+    const isLast = index === adjustableColumns.length - 1;
+    const width = isLast
+      ? Math.max(MIN_FIT_COLUMN_WIDTH, targetWidth - assignedWidth)
+      : Math.max(MIN_FIT_COLUMN_WIDTH, Math.round(getColumnWidth(column) * scale));
+    fittedWidths.set(column.key, width);
+    assignedWidth += width;
+  });
+
+  const applyWidths = (items: VirtualTableColumn[]): VirtualTableColumn[] => (
+    items.map(column => ({
+      ...column,
+      ...(fittedWidths.has(column.key) ? { width: fittedWidths.get(column.key) } : {}),
+      ...(column.children?.length ? { children: applyWidths(column.children) } : {}),
+    }))
+  );
+
+  return applyWidths(columns);
+};
+
 const normalizeHeaderDepth = (value: unknown) => {
   const depth = Math.floor(Number(value) || 0);
   return depth > 0 ? depth : undefined;

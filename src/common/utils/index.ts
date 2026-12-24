@@ -38,6 +38,7 @@ export * from './nocodeEditorAiToolVisibility';
 export * from './nocodeEditorPlanningConfirmationIdentity';
 export * from './aiToolProtocol';
 export * from './accountDisplay';
+export * from './serialNumber';
 export * from './print-system-fields';
 export * from './print-flow-comments';
 export * from './print-row-share-fields';

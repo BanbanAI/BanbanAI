@@ -191,6 +191,11 @@ export class ViewTable extends Widget {
                 name: "hidden-fields-uid", // 保存未选中的字段uid
                 visible: false,
               },
+              {
+                name: "show-fields-locked", // Agent 生成时锁定声明字段，不再自动追加新字段
+                visible: false,
+                default: false,
+              },
             ],
           },
           tableSettings: {
@@ -668,7 +673,14 @@ export class ViewTable extends Widget {
   }
 
   get hiddenFieldsUid() {
-    return this.getOption("hidden-fields-uid") || [];
+    const stored = this.getOption<string[]>("hidden-fields-uid") || [];
+    if (!super.getOption<boolean>("show-fields-locked")) return stored;
+    
+    const table = this.getFormTableTable();
+    if (!table) return stored;
+    const shown = new Set(this.getOption<string[]>("showFields") || []);
+    const hidden = getRuntimeTableFields(table).map((field) => `${field.uid}`);
+    return [...new Set([...stored, ...hidden.filter((uid) => !shown.has(uid))])];
   }
   set hiddenFieldsUid(val: string[]) {
     this.setOption("hidden-fields-uid", val);
@@ -687,6 +699,9 @@ export class ViewTable extends Widget {
   ) {
     const path = Array.isArray(paths) ? paths.at(-1) : paths;
     if (["showFields"].includes(path)) {
+      if (super.getOption<boolean>("show-fields-locked")) {
+        return super.getOption<T>(paths, options);
+      }
       if (!isEmpty(this.selectTableFields)) {
         let curFields = super.getOption<T>(paths, options) as string[];
         let selectFormAllFieldsUID = [];

@@ -16,9 +16,10 @@ import i18next from 'i18next';
 import { deepClone, equals, isEmpty } from "@common/utils/object";
 import { useResizeObserver } from "@vueuse/core";
 import { Field, OptionFieldUID, OptionTableUID, QueryOptions, SortType, WhereCondition } from "@common/types/project";
-import { FormCondition } from "@common/types/nocode";
+import { FormCondition, FormTableRuntime } from "@common/types/nocode";
 import { formDataApi, isMobile } from "@renderer/utils";
 import { intersection } from "lodash";
+import { resolveFillHeight } from "../utils/fill-height";
 
 const systemFieldNameOfFilter = [ SystemField.CREATE_TIME, SystemField.UPDATE_TIME, SystemField.CREATE_OWNER, SystemField.DATA_OWNER ]
 
@@ -144,13 +145,32 @@ export class BaseWidget extends Element {
     this.gridLeft = Math.round((position.left-gap) / (this.parent.size.width-gap) * 60);
     this.gridTop = Math.round((position.top-gap) / 15);
   }
+  private get shouldFillRemainingHeight() {
+    if (this.parent?.type !== "board") return false;
+    if (this.parent.layout !== "static") return false;
+    if (isMobile()) return false;
+    if (this.getOption<boolean>("fill-remaining-height") !== true) return false;
+    const board = this.parent as Board;
+    return board.hasMeasuredSize && board.runtime === FormTableRuntime.BOARD_VIEWER;
+  }
+
   get size() {
     if (this.useFluidSize) {
       return this.fluidSize;
     }
     const gap = this.parent.containerGap;
     const width = isMobile() ? this.parent.size.width : (this.gridWidth / 60 * (this.parent.size.width-gap) - gap);
-    const height = this.gridHeight * 15 - gap;
+    const gridHeight = this.gridHeight * 15 - gap;
+    const height = !this.shouldFillRemainingHeight
+      ? gridHeight
+      : resolveFillHeight({
+        enabled: true,
+        isBottomMost: (this.parent as Board).container.isBottomMostWidget(this),
+        boardHeight: (this.parent as Board).size.height,
+        containerGap: gap,
+        widgetTop: this.gridTop * 15 + gap,
+        gridHeight,
+      });
     return { width, height };
   }
   set size(size: { width: number, height: number }) {
@@ -522,6 +542,12 @@ export class BaseWidget extends Element {
               type: "select(radioGroup)",
               visible: false,
               default: 1,
+            },
+            {
+              name: "fill-remaining-height",
+              type: "boolean",
+              default: false,
+              visible: () => false,
             },
             {
               name: "grid-space",
@@ -1145,6 +1171,11 @@ export class Widget extends BaseWidget {
     }, ...super.defineOptions()]
   }
 
+  
+  protected getDataCollectionReadOptions(): Partial<DataCollectionOptions> {
+    return {};
+  }
+
   private watchDataCollection(optionTableUID: OptionTableUID) {
     const dataCollectionKey = this.getDataCollectionKey(optionTableUID);
     const collection = this.dataCollections[dataCollectionKey];
@@ -1157,7 +1188,7 @@ export class Widget extends BaseWidget {
         try {
           const { pageNumber, pageSize, refreshTime } = this.dataCollections[dataCollectionKey];
           let query: WhereCondition = {};
-          const options: DataCollectionOptions = {};
+          const options: DataCollectionOptions = { ...this.getDataCollectionReadOptions() };
           if (pageSize > 0 && pageNumber > 0) {
             options.pageNumber = pageNumber;
             options.pageSize = pageSize;
@@ -1215,6 +1246,7 @@ export class Widget extends BaseWidget {
           // TODO 取消之前的请求
         }
         collection.getting = true;
+        collection.settled = false;
         const requestVersion = (collection.requestVersion || 0) + 1;
         collection.requestVersion = requestVersion;
         try {
@@ -1329,6 +1361,7 @@ export class Widget extends BaseWidget {
             main.unshift(temp);
           }
 
+          let requestError: unknown;
           this.getBoard().readDataByOptions(collection.optionTableUID, {
             ...options,
             filters: {
@@ -1336,8 +1369,15 @@ export class Widget extends BaseWidget {
             },
             fillSubTable: true,
             subTableFilters: { ...preSubGroup, ...subGroup },
+          }, {
+            
+            onRequestError: (error) => {
+              requestError = error;
+            },
           }).then((bucket) => {
             if (collection.requestVersion !== requestVersion) return;
+            collection.error = requestError;
+            collection.settled = true;
             collection.data = {
               rows: bucket?.rows || [],
               count: bucket?.count || 0,
@@ -1345,6 +1385,8 @@ export class Widget extends BaseWidget {
             settleRefreshTask(collection);
           }).catch((error) => {
             if (collection.requestVersion !== requestVersion) return;
+            collection.error = error;
+            collection.settled = true;
             if (!collection.refreshTask) {
               collection.data = {
                 rows: [],
@@ -1355,6 +1397,8 @@ export class Widget extends BaseWidget {
           })
         } catch (error) {
           if (collection.requestVersion !== requestVersion) return;
+          collection.error = error;
+          collection.settled = true;
           settleRefreshTask(collection, error);
         }
       }, { immediate: true, deep: true })

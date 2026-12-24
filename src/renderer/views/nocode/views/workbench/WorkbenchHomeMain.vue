@@ -13,6 +13,28 @@
             <div class="approval-header-text">{{ $t("WorkbenchHomeMain.pendingApproval") }}</div>
           </div>
         </div>
+        <button
+          v-if="agentPendingStore.hasPending"
+          type="button"
+          class="agent-confirm-strip"
+          @click="goToAgentConfirmations"
+        >
+          <span class="agent-confirm-icon">
+            <el-icon :size="20"><component :is="AgentIcon" /></el-icon>
+          </span>
+          <span class="agent-confirm-content">
+            <span class="agent-confirm-title-row">
+              <span class="agent-confirm-title">{{ $t("WorkbenchHomeMain.agentOperationConfirm") }}</span>
+              <span class="agent-confirm-badge">{{ pendingBadgeText }}</span>
+            </span>
+            <span class="agent-confirm-subline">
+              <span class="agent-confirm-hint">
+                {{ $t("WorkbenchHomeMain.agentOperationConfirmHint", { count: agentPendingStore.pendingCount }) }}
+              </span>
+              <span class="agent-confirm-action">{{ $t("WorkbenchHomeMain.agentOperationConfirmAction") }}</span>
+            </span>
+          </span>
+        </button>
         <div class="approval-body">
           <div class="approval-body-left">
             <div class="approval-body-left-left" @click.stop="handleGoToTodo(allTodoCountTempData.category)">
@@ -168,7 +190,7 @@
 
 <script setup lang='ts'>
 import { NocodeCoverSummary, NocodeImportState, NocodeMeta, TodoCategory, NocodeBody, TodoSubCategory } from '@common/types/nocode';
-import { useDialogStore, usePassportStore, useShareNocodeCacheStore, type ShareNocodeSummary } from '@renderer/stores';
+import { useAgentPendingStore, useDialogStore, usePassportStore, useShareNocodeCacheStore, type ShareNocodeSummary } from '@renderer/stores';
 import { GET_LIST, NOCODE_LIST, PARENT_ID, UPDATE_OPENING_PROJECT_LIST } from '@renderer/types';
 import axios from 'axios';
 import { ElMessage, type ScrollbarInstance } from 'element-plus';
@@ -189,6 +211,13 @@ useLocalizedDocumentTitle(() => `${i18next.t("WorkbenchHomeMain.workbench")} - $
 
 const router = useRouter();
 const dialogState = useDialogStore();
+const agentPendingStore = useAgentPendingStore();
+const AgentIcon = INocodeAppSettingUnion;
+const pendingBadgeText = computed(() => agentPendingStore.pendingCount > 99 ? '99+' : String(agentPendingStore.pendingCount));
+
+const goToAgentConfirmations = () => {
+  void router.push({ path: '/agent', query: { tab: 'confirmations' } });
+};
 const passportState = usePassportStore();
 const shareNocodeCacheStore = useShareNocodeCacheStore();
 
@@ -790,6 +819,10 @@ const handlePreviewNocode = (nocodeMeta: NocodeMeta) => {
     void handleRestoreBrokenNocode(nocodeMeta);
     return;
   }
+  if (nocodeMeta.buildState === 'failed') {
+    router.push(buildNocodeEditorRoute(nocodeMeta.id));
+    return;
+  }
   router.push({
     path: `/app/${nocodeMeta.id}/`,
   });
@@ -1059,6 +1092,96 @@ onBeforeUnmount(() => {
           font-size: 16px;
           line-height: 24px;
         }
+      }
+    }
+
+    .agent-confirm-strip {
+      width: 100%;
+      padding: 12px 16px;
+      display: flex;
+      align-items: flex-start;
+      column-gap: 12px;
+      border: 1px solid var(--el-color-warning-light-5);
+      border-radius: 8px;
+      background-color: var(--el-color-warning-light-9);
+      cursor: var(--cursor-pointer);
+      text-align: left;
+      font-family: inherit;
+
+      &:hover {
+        border-color: var(--el-color-warning-light-3);
+      }
+
+      .agent-confirm-icon {
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background-color: var(--el-color-warning-light-7);
+        color: var(--el-color-warning);
+        flex-shrink: 0;
+      }
+
+      .agent-confirm-content {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        row-gap: 6px;
+      }
+
+      .agent-confirm-title-row {
+        display: flex;
+        align-items: center;
+        column-gap: 8px;
+      }
+
+      .agent-confirm-title {
+        color: var(--text-color-primary);
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 20px;
+      }
+
+      .agent-confirm-badge {
+        min-width: 20px;
+        height: 20px;
+        padding: 0 6px;
+        border-radius: 10px;
+        background-color: var(--el-color-danger);
+        color: var(--color-white);
+        font-size: 12px;
+        line-height: 20px;
+        text-align: center;
+        box-sizing: border-box;
+      }
+
+      .agent-confirm-subline {
+        display: flex;
+        align-items: center;
+        column-gap: 16px;
+      }
+
+      .agent-confirm-hint {
+        flex: 1;
+        min-width: 0;
+        color: var(--text-color-regular);
+        font-size: 14px;
+        line-height: 22px;
+      }
+
+      .agent-confirm-action {
+        flex-shrink: 0;
+        height: 32px;
+        padding: 0 16px;
+        border-radius: 4px;
+        background-color: var(--color-primary);
+        color: var(--color-white);
+        font-size: 14px;
+        line-height: 32px;
+        white-space: nowrap;
       }
     }
 

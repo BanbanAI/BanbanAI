@@ -2,12 +2,13 @@ import { FormDataColumn, FormDataOptions, FormDataTable, FormDataTableMeta } fro
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { IConnector, ReadOptions, TableData } from "@common/types/connector";
 import { Raw, RawData } from "./types";
-import { convertWhere, FindOptions, parseTables, rewriteDataOwnerCompatibility, transformWhereCondition } from "./utils";
+import { convertWhere, FindOptions, getDbColumnKey, parseTables, rewriteDataOwnerCompatibility, transformWhereCondition } from "./utils";
 import { isEmpty } from "@common/utils/object";
 import { DbManager } from "./db.manager";
 import { FormDataStage, getFlowById, getFlows, mappingSystemFieldAlias, replaceByParams, SystemField } from "@common/utils";
 import { Field, FieldMeta, FormDataStageWhereCondition, ProcessNodeStatus, Table } from "@common/types/project";
 import { isDataOwnerEnabledTable } from "@common/utils/connection";
+import { readDateRangeBounds } from "@common/utils/dateRange";
 import dayjs from "dayjs";
 import { FormFlowService } from "./form-flow.service";
 import { getNocodeBody } from "@main/utils";
@@ -118,9 +119,16 @@ export class FormDataConnector implements IConnector<FormDataOptions, RawData, F
     const columns = table.columns.filter(col => !col.isSystem);
     if (isEmpty(columns)) return { data, columns: table.columns };
     const value = table.extra?.dataTitle?.value;
-    const firstColumn = columns.find(col => {
-      return ["widget.form.textInput", "widget.form.radioGroup", "widget.form.treeSelect", "widget.form.serialNumber"].includes(col.extra?.widgetType)
-    }) || columns[0];
+    
+    const titleWidgetTypes = [
+      "widget.form.textInput",
+      "widget.form.radioGroup",
+      "widget.form.treeSelect",
+      "widget.form.memberSelect",
+    ];
+    const firstColumn = columns.find(col => titleWidgetTypes.includes(col.extra?.widgetType))
+      || columns.find(col => col.extra?.widgetType === "widget.form.serialNumber")
+      || columns[0];
     const column: FormDataColumn = {
       name: SystemField.DATA_TITLE,
       uid: SystemField.DATA_TITLE,
@@ -219,6 +227,8 @@ export class FormDataConnector implements IConnector<FormDataOptions, RawData, F
       for (const column of columns) {
         const format = column?.extra?.format
         if (column.subType === "switch") {
+          
+          if (!Array.isArray(format) || format.length < 2) continue;
           let value
           if (format.includes(row[column.uid])) {
             value = row[column.uid];
@@ -235,12 +245,19 @@ export class FormDataConnector implements IConnector<FormDataOptions, RawData, F
           if (column.subType === "date") {
             row[column.uid] = dayjs(row[column.uid]).format(format);
           } else if (column.subType === "daterange") {
-            row[column.uid] = row[column.uid].map(item => {
-              if (item === null || item === undefined || item === "") return item;
-              const date = dayjs(item);
-              if (!date.isValid()) return item === "Invalid Date" ? "" : item;
-              return date.format(format);
-            });
+            
+            
+            
+            const raw = row[column.uid];
+            const range = Array.isArray(raw) ? raw : readDateRangeBounds(raw);
+            if (range) {
+              row[column.uid] = range.map(item => {
+                if (item === null || item === undefined || item === "") return item;
+                const date = dayjs(item);
+                if (!date.isValid()) return item === "Invalid Date" ? "" : item;
+                return date.format(format);
+              });
+            }
           }
         } catch (err) {
           this.logger.error(`[formatData] format data context table=${table?.meta?.uid || options?.optionTableId} uuid=${row?.[SystemField.UUID]} todoId=${row?.[SystemField.TODO_ID]} columnUid=${column.uid} columnName=${column.name} valueType=${Array.isArray(row[column.uid]) ? "array" : typeof row[column.uid]}`);
@@ -389,16 +406,17 @@ export class FormDataConnector implements IConnector<FormDataOptions, RawData, F
         tableData.push([]);
         continue;
       };
-      const systemColumnUIDs = data.columns.filter(column => column.isSystem).map(column => column.uid);
+      
       const value = data.data.map(item => {
         const row = fields.map(field => {
-          if (systemColumnUIDs.includes(field.meta.uid)) {
-            return item[field.meta.name];
-          }
-          return item[field.meta.uid];
-        })
-        // 流程实例的版本号/实例号不在表结构字段里，但前端渲染节点名时需要用到。
-        // 这里作为额外字段透传，避免被表字段映射丢掉。
+          const cellValue = item[getDbColumnKey(field)];
+          
+          return cellValue === undefined && field.meta?.name === SystemField.KEY
+            ? item[SystemField.KEY]
+            : cellValue;
+        });
+        
+        
         if (item[SystemField.TODO_ID] !== undefined) {
           row.push([SystemField.TODO_ID, item[SystemField.TODO_ID]]);
         }

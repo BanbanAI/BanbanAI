@@ -129,7 +129,10 @@ export class Scatter extends Axis {
             },
             {
               name: "axis-y",
-              default: [{ "uid": [PrivateDataConnectionUID, PrivateDataTableUID, "f_2"], "__opt_type": "field", "summary": "sum" }]
+              default: [
+                { "uid": [PrivateDataConnectionUID, PrivateDataTableUID, "f_2"], "__opt_type": "field", "summary": "sum" },
+                { "uid": [PrivateDataConnectionUID, PrivateDataTableUID, "f_5"], "__opt_type": "field", "summary": "sum" }
+              ]
             },
             {
               name: "axis-group",
@@ -154,13 +157,14 @@ export class Scatter extends Axis {
         { uid: "f_2", alias: "value", type: "number" },
         { uid: "f_3", alias: "size", type: "number" },
         { uid: "f_4", alias: "imgUrl", type: "string" },
+        { uid: "f_5", alias: "值2", type: "number" },
       ],
       rows: [
-        { f_1: "示例1", f_2: 1048, f_3: 10 },
-        { f_1: "示例2", f_2: 735, f_3: 16 },
-        { f_1: "示例3", f_2: 580, f_3: 20 },
-        { f_1: "示例4", f_2: 1005, f_3: 5 },
-        { f_1: "示例5", f_2: 700, f_3: 30 },
+        { f_1: "示例1", f_2: 1048, f_3: 10, f_5: 900 },
+        { f_1: "示例2", f_2: 735, f_3: 16, f_5: 620 },
+        { f_1: "示例3", f_2: 580, f_3: 20, f_5: 300 },
+        { f_1: "示例4", f_2: 1005, f_3: 5, f_5: 780 },
+        { f_1: "示例5", f_2: 700, f_3: 30, f_5: 480 },
       ],
     };
   }

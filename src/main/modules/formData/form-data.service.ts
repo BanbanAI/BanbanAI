@@ -7,7 +7,7 @@ import { countSerialNumber, evaluateCondition, parseTables, systemColumnUtil, tr
 import { NOCODES_DIR, PREFERENCES, UPLOADS_DIR } from '@main/constants';
 import { unique } from '@common/utils/unique';
 import { Account, isSystemAdminAccount } from '@common/types/account';
-import { rowsDefaultValueCalculation, createFormulaRuntimeByData, type FormulaRuntime, expandLegacyNoProcessDataPermissionGroups, findIdByFormula, FormDataStage, funcMap, getCreateOwnerSystemField, getDataOwnerSystemField, getDefaultDataPermissionOther, getFlowById, getFlows, getFormulaFields, getNocodeDataSourceTableByUID, getUpdateOwnerSystemField, getUUIDSystemField, hasConfiguredValue, isAnonymousAccount, isBuiltinField, isMeetConditionsByRow, isSystemField, normalizeDataPermissionStatus, replaceByFormula, replaceColFieldsByFormula, replaceUID, SystemField, transformCondition, transformFilterRule, getFormulaStr } from "@common/utils";
+import { rowsDefaultValueCalculation, collectFormulaFields, collectTableFormulaFields, createFormulaRuntimeByData, type FormulaRuntime, expandLegacyNoProcessDataPermissionGroups, findIdByFormula, FormDataStage, funcMap, getCreateOwnerSystemField, getDataOwnerSystemField, getDefaultDataPermissionOther, getFlowById, getFlows, getFormulaFields, getNocodeDataSourceTableByUID, getUpdateOwnerSystemField, getUUIDSystemField, hasConfiguredValue, isAnonymousAccount, isBuiltinField, isDefaultFormulaField, isMeetConditionsByRow, isSystemField, isTableFormulaField, normalizeDataPermissionStatus, replaceByFormula, replaceColFieldsByFormula, replaceUID, SystemField, transformCondition, transformFilterRule, getFormulaStr } from "@common/utils";
 import { isDataOwnerEnabledTable } from '@common/utils/connection';
 import { mergeUpdateFieldIds } from '@common/utils/updateFieldIds';
 import { getNocodeBody, getNocodeRuntimeState, getRuntimeCounter, saveNocodeRuntimeState, setRuntimeCounter } from '@main/utils';
@@ -63,13 +63,17 @@ type TryAddDataOptions = {
 }
 type SubTableUpdateFieldMap = Map<FieldUID, ViewActionFieldId[] | null>;
 
+type ViewActionRuntimeOptions = Pick<TriggerOptions, "flowWorkerContext"> & {
+  skipPersistedViewFilters?: boolean;
+};
+
 type UniqueRowDescriptor = {
   identity: string;
   rowIndex: number;
   rowUUID?: string;
 }
 
-type UniqueValidationError = Error & {
+export type UniqueValidationError = Error & {
   duplicateIssues?: FormValidateDuplicateIssue[];
 }
 
@@ -447,10 +451,12 @@ export class FormDataService implements OnApplicationBootstrap {
   }
 
   private shouldCheckGlobalUnique(table: Table, field: Field) {
+    const extra = field.meta?.extra;
     if (table?.meta?.extra?.primaryTable) {
-      return !!field.meta?.extra?.isGlobalUnique;
+      return !!extra?.isGlobalUnique;
     }
-    return !!field.meta?.extra?.isUnique;
+    
+    return !!(extra?.isUnique || extra?.isGlobalUnique);
   }
 
   private shouldCheckSubFormUnique(table: Table, field: Field) {
@@ -1258,7 +1264,7 @@ export class FormDataService implements OnApplicationBootstrap {
   }
 
   async getAiReadableFieldIds(nocodeId: string, tableUID: TableUID) {
-    const nocodeBody = await this.projectService.getNocodeBodyWithOtherDataSources(nocodeId);
+    const nocodeBody = await this.projectService.getReadonlyNocodeBodyWithOtherDataSources(nocodeId);
     const tables = [
       ...(nocodeBody?.formData?.tables || []),
       ...((nocodeBody?.otherDataSources || []).flatMap((source: any) => source?.tables || [])),
@@ -1283,7 +1289,7 @@ export class FormDataService implements OnApplicationBootstrap {
   }
 
   async assertApiFieldsEditable(nocodeId: string, tableUID: TableUID, fieldUIDs: FieldUID[]) {
-    const nocodeBody = await this.projectService.getNocodeBodyWithOtherDataSources(nocodeId);
+    const nocodeBody = await this.projectService.getReadonlyNocodeBodyWithOtherDataSources(nocodeId);
     const tables = [
       ...(nocodeBody?.formData?.tables || []),
       ...((nocodeBody?.otherDataSources || []).flatMap((source: any) => source?.tables || [])),
@@ -1321,7 +1327,7 @@ export class FormDataService implements OnApplicationBootstrap {
       return result;
     }
 
-    const nocodeBody = await this.projectService.getNocodeBodyWithOtherDataSources(nocodeId);
+    const nocodeBody = await this.projectService.getReadonlyNocodeBodyWithOtherDataSources(nocodeId);
     const resolveContext: FieldPermissionResolveContext = {
       memberRangeUsersCache: new Map<string, string[]>(),
     };
@@ -3800,10 +3806,13 @@ export class FormDataService implements OnApplicationBootstrap {
     nocodeId: string,
     table: Table,
     request: ExecuteViewActionRequest,
+    options: Pick<ViewActionRuntimeOptions, "skipPersistedViewFilters"> = {},
   ) {
     const rowKey = getUUIDSystemField(table.fields).uid;
     const targetUUIDs = this.normalizeViewActionTargetUUIDs(request.targetUUIDs);
-    const persistedFilterRules = this.getViewActionPersistedFilterRules(nocodeBody, table.uid, request.viewId);
+    const persistedFilterRules = options.skipPersistedViewFilters
+      ? []
+      : this.getViewActionPersistedFilterRules(nocodeBody, table.uid, request.viewId);
     const persistedCondition = await this.buildViewActionPersistedCondition(
       formData,
       nocodeId,
@@ -3898,6 +3907,7 @@ export class FormDataService implements OnApplicationBootstrap {
     nocodeId: string,
     table: Table,
     request: ExecuteViewActionRequest,
+    options: Pick<ViewActionRuntimeOptions, "skipPersistedViewFilters"> = {},
   ) {
     const mergedCondition = await this.buildViewActionCondition(
       nocodeBody,
@@ -3905,6 +3915,7 @@ export class FormDataService implements OnApplicationBootstrap {
       nocodeId,
       table,
       request,
+      options,
     );
     return await this.getSubmittedRows(formData, nocodeId, table, mergedCondition, {
       applyGetPermission: true,
@@ -3945,6 +3956,7 @@ export class FormDataService implements OnApplicationBootstrap {
     nocodeId: string,
     table: Table,
     request: ExecuteViewActionRequest,
+    options: Pick<ViewActionRuntimeOptions, "skipPersistedViewFilters"> = {},
   ): Promise<ViewActionTriggerRetryTargets> {
     const targetUUIDs = this.normalizeViewActionTargetUUIDs(request.targetUUIDs);
     const uniqueRows = this.getUniqueViewActionRows(
@@ -3955,6 +3967,7 @@ export class FormDataService implements OnApplicationBootstrap {
         nocodeId,
         table,
         request,
+        options,
       ),
     );
     const uuidFieldId = getUUIDSystemField(table.fields).uid;
@@ -4492,6 +4505,87 @@ export class FormDataService implements OnApplicationBootstrap {
     return rows.map((row) => normalizeRow(row, targetTable));
   }
 
+  
+  calculateFormulaFieldsForRows(
+    formData: NocodeFormData,
+    table: Table,
+    rows: Row[],
+    options: {
+      excludeFieldUids?: Set<string>;
+      evaluateAll?: boolean;
+      fieldFilter?: (field: Field) => boolean;
+      preserveProvidedDefaultFormula?: boolean;
+    } = {},
+  ) {
+    const formulaFields = collectTableFormulaFields(formData, table).filter((field) => {
+      const rawUid = field.uid.split(".").pop() || field.uid;
+      return !options.excludeFieldUids?.has(rawUid)
+        && (!options.fieldFilter || options.fieldFilter(field));
+    });
+    if (!formulaFields.length) return rows;
+
+    const shouldSkipFormulaField = options.preserveProvidedDefaultFormula
+      ? this.buildProvidedDefaultFormulaSkipPredicate(formulaFields)
+      : undefined;
+    const dependencies = new Map<string, string[]>();
+    for (const field of formulaFields) {
+      dependencies.set(
+        field.uid,
+        collectFormulaFields(getFormulaStr(field.meta?.extra?.formula), formData.tables),
+      );
+    }
+    for (const row of rows) {
+      const applicable = options.evaluateAll
+        ? formulaFields.filter((field) => {
+          if (!field.uid.includes(".")) return true;
+          
+          const parentUid = field.uid.split(".")[0];
+          const subRows = row[parentUid];
+          return Array.isArray(subRows) && subRows.length > 0;
+        })
+        : formulaFields.filter((field) => (
+          (dependencies.get(field.uid) || []).every((uid) => (
+            Object.prototype.hasOwnProperty.call(row, uid.split(".")[0])
+          ))
+        ));
+      if (!applicable.length) continue;
+      try {
+        rowsDefaultValueCalculation(
+          [row],
+          { formulaFields: applicable, defaultFields: [] },
+          table,
+          formData,
+          shouldSkipFormulaField,
+        );
+      } catch (error) {
+        this.logger.error("formula recalculation failed", table.uid, error);
+      }
+    }
+    return rows;
+  }
+
+  private buildProvidedDefaultFormulaSkipPredicate(
+    formulaFields: Field[],
+  ): (fieldUID: string, row: Row, subRow?: Row) => boolean {
+    const defaultFormulaUids = new Set(
+      formulaFields.filter(isDefaultFormulaField).map((field) => String(field.uid)),
+    );
+    const isBlank = (value: unknown) => (
+      Array.isArray(value)
+        ? value.length === 0
+        : value === undefined || value === null || value === ""
+    );
+    return (fieldUID, row, subRow) => {
+      if (!defaultFormulaUids.has(fieldUID)) return false;
+      const [, subFieldUid] = fieldUID.split(".");
+      if (subFieldUid) {
+        
+        return subRow ? !isBlank(subRow[subFieldUid]) : false;
+      }
+      return !isBlank(row[fieldUID]);
+    };
+  }
+
   private applyCreateDefaults(
     rows: Row[],
     targetTable: Table,
@@ -4512,7 +4606,7 @@ export class FormDataService implements OnApplicationBootstrap {
           const extra = subField.meta?.extra;
           if ((extra?.defaultValueType === "custom" || extra?.linkType === "form") && hasConfiguredValue(extra?.defaultValue)) {
             defaultFields.push({ ...subField, uid: key as FieldUID });
-          } else if (extra?.defaultValueType === "formula" && !isEmpty(getFormulaStr(extra?.formula))) {
+          } else if (isTableFormulaField(subField)) {
             formulaFields.push({ ...subField, uid: key as FieldUID });
           }
         }
@@ -4526,7 +4620,7 @@ export class FormDataService implements OnApplicationBootstrap {
       const extra = field.meta?.extra;
       if ((extra?.defaultValueType === "custom" || extra?.linkType === "form") && hasConfiguredValue(extra?.defaultValue)) {
         defaultFields.push(field);
-      } else if (extra?.defaultValueType === "formula" && !isEmpty(getFormulaStr(extra?.formula))) {
+      } else if (isTableFormulaField(field)) {
         formulaFields.push(field);
       }
     }
@@ -5013,7 +5107,7 @@ export class FormDataService implements OnApplicationBootstrap {
     table: Table,
     action: ViewAction,
     request: ExecuteViewActionRequest,
-    runtimeOptions: Pick<TriggerOptions, "flowWorkerContext"> = {},
+    runtimeOptions: ViewActionRuntimeOptions = {},
   ): Promise<ExecuteViewActionResult> {
     if (action.behavior.type !== ViewActionBehaviorType.TRIGGER_PROCESS) {
       throw new Error(global.i18next.t('formDataService.viewActionTriggerProcessOnly'));
@@ -5033,6 +5127,7 @@ export class FormDataService implements OnApplicationBootstrap {
           request.nocodeId,
           table,
           request,
+          runtimeOptions,
         )
       : null;
     const viewCondition = isRetryByTargetUUIDs
@@ -5043,6 +5138,7 @@ export class FormDataService implements OnApplicationBootstrap {
           request.nocodeId,
           table,
           request,
+          runtimeOptions,
         );
     const affectedCount = isRetryByTargetUUIDs
       ? (retryTargets?.affectedCount || 0)
@@ -5092,6 +5188,7 @@ export class FormDataService implements OnApplicationBootstrap {
         request.nocodeId,
         table,
         request,
+        runtimeOptions,
       ),
     );
     const affectedRowsDigest = isRetryByTargetUUIDs
@@ -5426,7 +5523,10 @@ export class FormDataService implements OnApplicationBootstrap {
     };
   }
 
-  async precheckViewActionTrigger(request: ExecuteViewActionRequest): Promise<ViewActionTriggerPrecheckResult> {
+  async precheckViewActionTrigger(
+    request: ExecuteViewActionRequest,
+    options: Pick<ViewActionRuntimeOptions, "skipPersistedViewFilters"> = {},
+  ): Promise<ViewActionTriggerPrecheckResult> {
     const nocodeBody = await getNocodeBody(this.nocodesDir, request.nocodeId);
     const formData = nocodeBody?.formData;
     const table = formData?.tables?.find(item => item.uid === request.tableUID);
@@ -5453,6 +5553,7 @@ export class FormDataService implements OnApplicationBootstrap {
       request.nocodeId,
       table,
       request,
+      options,
     );
     const candidateCount = targetUUIDs.length
       ? targetUUIDs.length
@@ -5619,7 +5720,7 @@ export class FormDataService implements OnApplicationBootstrap {
 
   async executeViewAction(
     request: ExecuteViewActionRequest,
-    runtimeOptions: Pick<TriggerOptions, "flowWorkerContext"> = {},
+    runtimeOptions: ViewActionRuntimeOptions = {},
   ): Promise<ExecuteViewActionResult> {
     const nocodeBody = await getNocodeBody(this.nocodesDir, request.nocodeId);
     const formData = nocodeBody?.formData;
@@ -6695,7 +6796,7 @@ export class FormDataService implements OnApplicationBootstrap {
   ) {
     const nocodeBody = options?.useEditorSources
       ? await this.projectService.getEditorNocodeBodyWithOtherDataSources(nocodeId)
-      : await this.projectService.getNocodeBodyWithOtherDataSources(nocodeId);
+      : await this.projectService.getReadonlyNocodeBodyWithOtherDataSources(nocodeId);
     return {
       nocodeBody,
       ...this.resolveTableSourceContext(nocodeBody, nocodeId, tableUID, fillSubTableFields),
@@ -6773,6 +6874,9 @@ export class FormDataService implements OnApplicationBootstrap {
       [row] = await this.transformRelatedField([row], nocodeId, table, nocodeBody, stage, {
         transformRelatedResultObject: options?.transformRelatedResultObject,
         transformFormData: options?.transformFormData,
+        preserveRelatedIds: options?.preserveRelatedIds,
+        preserveRelatedValues: options?.preserveRelatedValues,
+        relatedFieldUIDs: options?.relatedFieldUIDs,
       });
     }
 
@@ -6877,7 +6981,7 @@ export class FormDataService implements OnApplicationBootstrap {
   async distinct(nocodeId: string, tableUID: TableUID, fieldId: FieldUID, options?: QueryOptions, onlyValue = true) {
     const nocodeBody = options?.useEditorSources
       ? await this.projectService.getEditorNocodeBodyWithOtherDataSources(nocodeId)
-      : await this.projectService.getNocodeBodyWithOtherDataSources(nocodeId);
+      : await this.projectService.getReadonlyNocodeBodyWithOtherDataSources(nocodeId);
     const formData = nocodeBody.formData as NocodeFormData;
     const runtimeSources = this.getAggregateRuntimeSources(nocodeBody, nocodeId);
     const aggregateTableUIDSet = new Set(
@@ -7830,7 +7934,7 @@ export class FormDataService implements OnApplicationBootstrap {
     aggregateTable: AggregateTable,
     options?: QueryOptions,
   ): Promise<Bucket | undefined> {
-    const nocodeBody = await this.projectService.getNocodeBodyWithOtherDataSources(nocodeId);
+    const nocodeBody = await this.projectService.getReadonlyNocodeBodyWithOtherDataSources(nocodeId);
     const runtimeSources = this.getAggregateRuntimeSources(nocodeBody, nocodeId);
     const currentSourceUID = nocodeBody.formData?.uid;
     const source = currentSourceUID
@@ -7875,12 +7979,18 @@ export class FormDataService implements OnApplicationBootstrap {
         if (dependency) result.add(dependency.uid);
       }
     } else {
-      const firstField = businessFields.find(field => [
+      
+      const titleWidgetTypes = [
         "widget.form.textInput",
         "widget.form.radioGroup",
         "widget.form.treeSelect",
-        "widget.form.serialNumber",
-      ].includes(field.meta?.extra?.widgetType)) || businessFields[0];
+        "widget.form.memberSelect",
+      ];
+      const firstField = businessFields.find(field => (
+        titleWidgetTypes.includes(field.meta?.extra?.widgetType)
+      )) || businessFields.find(field => (
+        field.meta?.extra?.widgetType === "widget.form.serialNumber"
+      )) || businessFields[0];
       if (firstField) result.add(firstField.uid);
     }
     return Array.from(result);
@@ -7901,7 +8011,7 @@ export class FormDataService implements OnApplicationBootstrap {
     const metrics = createFormDataFindMetrics();
     const nocodeBody = options?.useEditorSources
       ? await this.projectService.getEditorNocodeBodyWithOtherDataSources(request.nocodeId)
-      : await this.projectService.getNocodeBodyWithOtherDataSources(request.nocodeId);
+      : await this.projectService.getReadonlyNocodeBodyWithOtherDataSources(request.nocodeId);
     const { table: rootTable } = this.resolveTableSourceContext(nocodeBody, request.nocodeId, request.tableUID);
     if (!rootTable) {
       throw new NotFoundException({ code: "FIND_TABLE_NOT_FOUND", message: `Form data table not found: ${request.tableUID}` });
@@ -8013,7 +8123,7 @@ export class FormDataService implements OnApplicationBootstrap {
   ) {
     const nocodeBody = options?.useEditorSources
       ? await this.projectService.getEditorNocodeBodyWithOtherDataSources(nocodeId)
-      : await this.projectService.getNocodeBodyWithOtherDataSources(nocodeId);
+      : await this.projectService.getReadonlyNocodeBodyWithOtherDataSources(nocodeId);
     const runtimeSources = this.getAggregateRuntimeSources(nocodeBody, nocodeId);
     const aggregateTableUIDSet = new Set(
       runtimeSources.flatMap(source => (source.aggregateTables || []).map(table => table.uid)),
@@ -8217,6 +8327,9 @@ export class FormDataService implements OnApplicationBootstrap {
         bucket.rows = await this.transformRelatedField(rows, nocodeId, table, nocodeBody, stage, {
           transformFormData: options?.transformFormData,
           transformRelatedResultObject: options?.transformRelatedResultObject,
+          preserveRelatedIds: options?.preserveRelatedIds,
+          preserveRelatedValues: options?.preserveRelatedValues,
+          relatedFieldUIDs: options?.relatedFieldUIDs,
           internalOptions,
         });
       }
@@ -8673,12 +8786,23 @@ export class FormDataService implements OnApplicationBootstrap {
     options?: {
       transformFormData?: boolean,
       transformRelatedResultObject?: boolean,
+      preserveRelatedIds?: boolean,
+      preserveRelatedValues?: boolean,
+      relatedFieldUIDs?: string[],
       internalOptions?: InternalReadDataOptions,
     }
   ) {
-    const { transformFormData = false, transformRelatedResultObject = false } = options || {};  
+    const {
+      transformFormData = false,
+      transformRelatedResultObject = false,
+      preserveRelatedIds = false,
+      preserveRelatedValues = false,
+      relatedFieldUIDs,
+    } = options || {};  
     const relatedFields = table.fields?.filter(field => {
       return field.meta?.extra?.widgetType === "widget.form.relatedData"
+    }).filter(field => {
+      return !relatedFieldUIDs?.length || relatedFieldUIDs.includes(field.uid);
     }).map(field => {
       return {
         fieldId: field?.uid,
@@ -8686,36 +8810,47 @@ export class FormDataService implements OnApplicationBootstrap {
       }
     });
 
-    const relatedTables: Set<string> = new Set();
-    const filters = {}
     if(relatedFields.length === 0) return rows;
+    const relatedTables: Set<string> = new Set();
+    const relatedIdSets = new Map<string, Set<string>>();
     for(const row of rows) {
       for(const key of Object.keys(row)) {
-        if(!relatedFields.some(item => item.fieldId === key)) continue;
+        const relatedField = relatedFields.find(item => item.fieldId === key);
+        if(!relatedField) continue;
 
-        const relatedTableUID = relatedFields.find(item => item.fieldId === key)?.relatedTableUID;
+        const relatedTableUID = relatedField.relatedTableUID;
         if(!relatedTableUID) continue;
 
         relatedTables.add(relatedTableUID)
-        const relatedTableContext = this.resolveTableSourceContext(nocodeBody, nocodeId, relatedTableUID as TableUID);
-        const uuidFiledId = relatedTableContext.uuidField?.uid;
-        if (!uuidFiledId) continue;
-        if(!filters[relatedTableUID]) {
-          filters[relatedTableUID] = {
-            "$or": []
-          }
+        const relatedIds = (Array.isArray(row[key]) ? row[key] : [row[key]])
+          .filter(item => item !== undefined && item !== null && item !== '');
+        if (!relatedIds.length) continue;
+        let idSet = relatedIdSets.get(relatedTableUID);
+        if (!idSet) {
+          idSet = new Set();
+          relatedIdSets.set(relatedTableUID, idSet);
         }
-        filters[relatedTableUID].$or.push({
-          [uuidFiledId]: {
-            '$in': [ row[key] ]
-          }
-        })
+        relatedIds.forEach(id => idSet.add(String(id)));
+      }
+    }
+    
+    const filters = {};
+    for (const [relatedTableUID, idSet] of relatedIdSets) {
+      const relatedTableContext = this.resolveTableSourceContext(nocodeBody, nocodeId, relatedTableUID as TableUID);
+      const uuidFiledId = relatedTableContext.uuidField?.uid;
+      if (!uuidFiledId) continue;
+      filters[relatedTableUID] = {
+        [uuidFiledId]: {
+          '$in': [...idSet]
+        }
       }
     }
 
+    
+    const relatedStage = stage === FormDataStage.DELETED ? FormDataStage.NORMAL : stage;
     const searchRow = await this.getData(nocodeId, [...relatedTables], {
       transformFormData,
-      filters, stage,
+      filters, stage: relatedStage,
       orderBy: SortType.ASC,
     }, options?.internalOptions);
 
@@ -8729,14 +8864,22 @@ export class FormDataService implements OnApplicationBootstrap {
         const relatedTableContext = this.resolveTableSourceContext(nocodeBody, nocodeId, relatedTableUID as TableUID);
         const uuidFiledId = relatedTableContext.uuidField?.uid;
         const titleFiledId = relatedTableContext.titleField?.uid;
-        const _row = searchRow.find(item => item.tableId === relatedTableUID)?.rows
-        if(_row) {
-          row[key] = row[key].map(item => {
-            if (transformRelatedResultObject) {
-              return _row?.find(row => row[uuidFiledId] === item)
-            }
-            return _row?.find(row => row[uuidFiledId] === item)?.[titleFiledId]
-          });
+        const relatedRows = searchRow.find(item => item.tableId === relatedTableUID)?.rows;
+        const ids = Array.isArray(row[key]) ? [...row[key]] : (row[key] === undefined ? [] : [row[key]]);
+        if (preserveRelatedIds) {
+          row[`${key}_ids`] = ids;
+        }
+        const titles = ids.map(item => (
+          relatedRows?.find(relatedRow => relatedRow[uuidFiledId] === item)?.[titleFiledId]
+          ?? item
+        ));
+        if (preserveRelatedIds || preserveRelatedValues) {
+          row[`${key}_entity`] = titles;
+        }
+        if (transformRelatedResultObject) {
+          row[key] = ids.map(item => relatedRows?.find(relatedRow => relatedRow[uuidFiledId] === item));
+        } else if (relatedRows && !preserveRelatedValues) {
+          row[key] = titles;
         }
       }
     }
@@ -9859,6 +10002,25 @@ export class FormDataService implements OnApplicationBootstrap {
     if (users?.some(id => id === account.id)) return true;
     if (roles?.some(id => account.roles.includes(id))) return true;
     return await this.workbenchService.isInDepartments(account.departments, departments);
+  }
+
+  async assertAddPermission(nocodeId: string, tableUID: string) {
+    const isValid = await this.validateAddPermission(nocodeId, tableUID);
+    if (!isValid) {
+      throw new Error(global.i18next.t('formDataService.noPerm'));
+    }
+  }
+
+  async assertUpdateRecordPermission(nocodeId: string, tableUID: TableUID, recordUuid: string) {
+    const nocodeBody = await this.projectService.getNocodeBody(nocodeId);
+    const table = nocodeBody?.formData?.tables?.find(item => item.uid === tableUID || item.meta?.uid === tableUID);
+    if (!table) {
+      throw new Error(global.i18next.t('formDataService.noPerm'));
+    }
+    const uuidField = getUUIDSystemField(table.fields);
+    await this.validateUpdatePermission(nocodeId, table, [], [uuidField.uid], [{
+      [uuidField.uid]: recordUuid,
+    }]);
   }
 
   private async _updateData(

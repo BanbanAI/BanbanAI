@@ -5,6 +5,7 @@ import { ConnectionUtils } from './connection.utils'
 import { WidgetManager } from '@main/modules/widgets/widget.manager'
 import { BrowserGateway } from './browser.gateway'
 import { Rest } from '../client/rest/base.rest'
+import { DesignLockService } from './design-lock.service';
 import { CONNECTION_UTILS, PROJECT_SERVICE } from "@main/constants";
 
 @Global()
@@ -16,10 +17,11 @@ import { CONNECTION_UTILS, PROJECT_SERVICE } from "@main/constants";
     WidgetManager,
     BrowserGateway,
     Rest,
+    DesignLockService,
     { provide: PROJECT_SERVICE, useExisting: ProjectService },
     { provide: CONNECTION_UTILS, useExisting: ConnectionUtils },
   ],
-  exports: [ ProjectService, ConnectionUtils, BrowserGateway, WidgetManager, PROJECT_SERVICE, CONNECTION_UTILS ]
+  exports: [ ProjectService, ConnectionUtils, BrowserGateway, WidgetManager, DesignLockService, PROJECT_SERVICE, CONNECTION_UTILS ]
 })
 export class ProjectModule {
 }

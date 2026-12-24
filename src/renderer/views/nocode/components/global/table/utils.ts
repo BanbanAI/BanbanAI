@@ -5,6 +5,7 @@ import { createFormulaRuntimeByData, findIdByFormula, FormulaConfig, getFormulaS
 import { getNocodeDataSourceByUID, SystemField } from "@common/utils/connection";
 import { replaceFormulaFieldValues } from "./formulaValue";
 import type { ResolvedFormulaFieldValue } from "./formulaValue";
+import { isAutoComputeFormula } from "@common/utils/autoComputeConfig";
 
 export { getSystemColumnConfigurations } from "@common/utils/connection";
 
@@ -148,7 +149,7 @@ const buildFieldResolver = ({
     const runtimeFields = widget.getTable(runtimeTableUID)?.fields || currentTable?.fields || [];
 
     if (extra.widgetType === "widget.form.autoCompute") {
-      if (extra.computeType === "formula" && extra.formula) {
+      if (isAutoComputeFormula(extra) && extra.formula) {
         return await executeFormulaCalculation(extra.formula, widget, runtimeRow, runtimeTableUID, cache, resolving);
       }
       if (extra.computeType === "quickCompute" && extra.otherTableFieldUID?.length) {
@@ -263,7 +264,7 @@ const buildFieldResolver = ({
       const extra = field.meta?.extra ?? {};
       let value: any;
 
-      if (extra.widgetType === "widget.form.autoCompute" && extra.computeType === "formula" && extra.formula) {
+      if (isAutoComputeFormula(extra) && extra.formula) {
         value = await executeFormulaCalculation(extra.formula, widget, runtimeRow, runtimeTableUID, cache, resolving);
       } else if (extra.widgetType === "widget.form.autoCompute" && extra.computeType === "quickCompute" && extra.otherTableFieldUID?.length) {
         value = await calculateAggregation({

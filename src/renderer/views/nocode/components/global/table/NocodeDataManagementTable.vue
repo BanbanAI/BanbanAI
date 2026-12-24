@@ -11,6 +11,7 @@
         v-if="props.isShowHeader && props.headerVariant === 'default'"
         :rowHeightLevel="displayState.rowHeightLevel.value"
         :disabled="isInitialLoading"
+        :displayColumns="displayColumns"
         @add-data="showFormRowDialog(FormMode.Add)"
         @execute-view-action="void handleExecuteViewAction($event)"
         @import-completed="void handleImportCompleted()"
@@ -75,6 +76,7 @@
           :showTableActionPanel="viewActions.showTableActionPanel.value"
           :tableActionColumnWidth="tableActionColumnWidth"
           :tableWidthData="displayState.tableWidthData.value"
+          :fillWidth="props.fillWidth"
           :getRecordActionItems="viewActions.getRecordActionItems"
           :clickRowShowDetail="props.clickRowShowDetail"
           :rowDetailTrigger="props.rowDetailTrigger"
@@ -477,6 +479,7 @@ type NocodeDataManagementTableProps = {
   bodyHeightMode?: VirtualTableBodyHeightMode;
   openAssignOwnerDialog?: (options?: TableAssignOwnerDialogOptions) => void;
   enableShareLinkColumn?: boolean;
+  fillWidth?: boolean;
 };
 
 const props = withDefaults(defineProps<NocodeDataManagementTableProps>(), {
@@ -841,7 +844,7 @@ const filterDisplayColumns = (columns: Column[] = [], hiddenSet: Set<FieldUID>) 
     if (!column) {
       return result;
     }
-    if (!column.subColumns?.length && hiddenSet.has(column.uid as FieldUID)) {
+    if (hiddenSet.has(column.uid as FieldUID)) {
       return result;
     }
     if (column.subColumns?.length) {
@@ -1948,14 +1951,27 @@ const handleVirtualHeaderAction = ({ actionKey, column }: HeaderActionPayload) =
   }
 };
 
-const handleVirtualColumnWidthChange = ({ column, width }: { column: Column; width: number }) => {
+const handleVirtualColumnWidthChange = ({
+  column,
+  width,
+  columnWidths,
+}: {
+  column: Column;
+  width: number;
+  columnWidths?: Record<string, number>;
+}) => {
   if (!column?.uid || !Number.isFinite(width) || width <= 0) {
     return;
   }
-  widget.setTableViewMeta("columnWidths", {
-    ...(displayState.tableWidthData.value || {}),
-    [column.uid]: width,
+  
+  const nextWidths = { ...(displayState.tableWidthData.value || {}) };
+  Object.entries(columnWidths || {}).forEach(([uid, value]) => {
+    if (Number.isFinite(value) && value > 0) {
+      nextWidths[uid] = value;
+    }
   });
+  nextWidths[column.uid] = width;
+  widget.setTableViewMeta("columnWidths", nextWidths);
   widget.refreshData();
 };
 
