@@ -22,6 +22,9 @@ function checkElectronSqlite() {
   return result;
 }
 
+if (existsSync(nodeBinding)) {
+  patchBetterSqlite3LinuxGlibc(nodeBinding);
+}
 if (existsSync(electronBinding)) {
   patchBetterSqlite3LinuxGlibc(electronBinding);
 }
@@ -55,6 +58,7 @@ try {
   if (nodeBackup) {
     mkdirSync(releaseDir, { recursive: true });
     writeFileSync(nodeBinding, nodeBackup);
+    patchBetterSqlite3LinuxGlibc(nodeBinding);
   }
 }
 

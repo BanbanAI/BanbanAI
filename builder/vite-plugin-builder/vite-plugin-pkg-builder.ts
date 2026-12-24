@@ -10,6 +10,7 @@ import { zip } from "../../src/main/utils/zip";
 import cpy from 'cpy';
 import { esbuildDecoratorMetadataPlugin } from './decorator-metadata-plugin'
 import { filterAgentDaemonArtifacts } from './agent-daemon-assets'
+import { patchBetterSqlite3LinuxGlibc } from "../../tools/build/patch-better-sqlite3-glibc";
 
 async function isDirectory(path: string) {
   try { return (await stat(path)).isDirectory(); } catch { return false; }
@@ -189,6 +190,8 @@ const installDependencies = async (dependencies: string[], appDir: string, packa
         npm_config_better_sqlite3_binary_host: "https://registry.npmmirror.com/-/binary/better-sqlite3",
       },
     });
+    const sqliteBinding = join(appDir, "node_modules", "better-sqlite3", "build", "Release", "better_sqlite3.node");
+    if (existsSync(sqliteBinding)) patchBetterSqlite3LinuxGlibc(sqliteBinding);
 }
 
 
