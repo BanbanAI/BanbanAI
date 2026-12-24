@@ -2,17 +2,20 @@ import { Controller, Post, Req, UseGuards } from "@nestjs/common";
 import { Request } from "express";
 import { AuthService } from "./auth.service";
 import { LocalAuthGuardLogin, SessionRefreshGuard } from "./guards";
+import { AgentGrantRenewalService } from "../agent-gateway/agent-grant-renewal.service";
 
 
 @Controller()
 export class AuthController {
   constructor(
     private readonly authService: AuthService,
+    private readonly grantRenewalService: AgentGrantRenewalService,
   ) { }
 
   @Post("auth/login")
   @LocalAuthGuardLogin()
   async login(@Req() req: Request) {
+    await this.grantRenewalService.renewForAccount(req.account.id);
     return {
       account: req.account,
       user: this.authService.getUser(),
@@ -29,6 +32,7 @@ export class AuthController {
   @UseGuards(SessionRefreshGuard)
   async checkLogin(@Req() req: Request) {
     this.authService.addAccountRecord(req.account.id);
+    await this.grantRenewalService.renewForAccount(req.account.id);
     return {
       valid: true,
       account: req.account,

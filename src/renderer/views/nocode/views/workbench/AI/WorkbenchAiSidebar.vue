@@ -10,7 +10,6 @@
       @new-chat="handleNewChat"
       @select-thread="handleSelectThread"
       @apps-click="handleAppsClick"
-      @resources-click="handleResourcesClick"
       @expanded-change="handleExpandedChange"
     />
     <div v-show="aiChatVisible" class="workbench-home-ai-chat">
@@ -51,11 +50,11 @@ import type { AiThreadSummary } from './types'
 import type { AiAttachment } from '@common/types/aiAttachment'
 import { loadWorkbenchAiChat } from './workbenchAiChatLoader'
 import {
-  shouldCollapseWorkbenchAiNav,
   shouldCollapseWorkbenchAiSidebar,
   isWorkbenchAiSidebarEditorRoute,
 } from './workbenchAiSidebarRoute'
 import { resolveWorkbenchAiSidebarLayout } from './workbenchAiSidebarLayout'
+import { resolveWorkbenchAiNavInitialExpanded } from './workbenchAiNavExpandedState'
 import {
   WORKBENCH_AI_CHAT_MIN_WIDTH,
   WORKBENCH_AI_CHAT_PREFERRED_MAX_WIDTH,
@@ -86,7 +85,7 @@ const WORKBENCH_AI_SIDEBAR_RESIZE_DRAG_THRESHOLD = 8
 const aiChatVisible = ref(false)
 const route = useRoute()
 const router = useRouter()
-const isNavExpanded = ref(!shouldCollapseWorkbenchAiNav(route.name))
+const isNavExpanded = ref(resolveWorkbenchAiNavInitialExpanded(route.name))
 const currentThreadId = ref('')
 const aiNavRef = ref<WorkbenchAiNavRef | null>(null)
 const aiChatRef = ref<WorkbenchAiChatRef | null>(null)
@@ -211,12 +210,6 @@ const handleAppsClick = () => {
   if (isEditorRoute()) {
     void router.push('/')
   }
-}
-
-const handleResourcesClick = () => {
-  aiChatActionId += 1
-  aiChatVisible.value = false
-  currentThreadId.value = ''
 }
 
 const handleNewChat = async () => {

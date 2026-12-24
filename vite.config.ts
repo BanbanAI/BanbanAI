@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { execFileSync } from "child_process";
 import { join } from "path";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "fs";
 import { cp, readFile, rm } from "fs/promises";
@@ -114,6 +115,8 @@ export default defineConfig(async ({ command, mode }) => {
   const isClient = mode !== "server";
   const entryDir = isClient ? "src/main/app.ts" : "src/main/server.ts";
   const main = isClient ? "app" : "server";
+  const inspectPort = Number(process.env[isClient ? "INSPECT_PORT" : "SERVER_INSPECT_PORT"])
+    || (isClient ? 5758 : 5757);
   const outputRoot = join(__dirname, `dist/${isClient ? "app" : "server"}/main/zh-CN`);
   outputApp = join(outputRoot, "app");
   outputPublic = join(outputApp, "public");
@@ -121,6 +124,11 @@ export default defineConfig(async ({ command, mode }) => {
   const packageJson = await prepareOutput();
   const preferences = JSON.parse(readFileSync(join(outputApp, "locales/preferences.json"), { encoding: "utf-8" }));
   if (isClient) {
+    if (command === "build" && process.platform === "darwin") {
+      // codesign 要求标准 XML（LF、无 BOM），只转换打包目录中的副本。
+      const entitlements = join(outputApp, "builder-resource/mac/entitlements.mac.plist");
+      execFileSync("/usr/bin/plutil", ["-convert", "xml1", entitlements], { stdio: "inherit" });
+    }
     packageJson.main = "main/app.js";
     writeFileSync(join(outputApp, "package.json"), JSON.stringify(packageJson));
   }
@@ -129,6 +137,8 @@ export default defineConfig(async ({ command, mode }) => {
     tsconfig: "src/main/tsconfig.json",
     entryFiles: [
       join(__dirname, entryDir),
+      join(__dirname, "src/main/agent-mcp-stdio.ts"),
+      join(__dirname, "src/main/agent-daemon-loader.ts"),
       join(__dirname, "src/main/search.ts"),
       join(__dirname, "src/main/calculate.ts"),
       ...(isClient ? [join(__dirname, "src/main/electron/preload.ts")] : []),
@@ -140,9 +150,9 @@ export default defineConfig(async ({ command, mode }) => {
     appDir: outputApp,
     main,
     entryFile: isClient ? "app.js" : "server.js",
-    inspectPort: isClient ? 5758 : 5757,
+    inspectPort,
     devConfig: {
-      inspectPort: isClient ? 5758 : 5757,
+      inspectPort,
     },
     env: {},
     ...(isClient ? {
@@ -176,6 +186,19 @@ export default defineConfig(async ({ command, mode }) => {
   return {
     root: join(__dirname, "src/renderer"),
     plugins: [
+      {
+        name: "banban-dev-port",
+        apply: "serve",
+        async config({ server }) {
+          // Electron 通过后端代理访问页面，HMR 要直连 Vite；在客户端脚本生成前选定同一个端口。
+          const { default: getPort, portNumbers } = await import("get-port");
+          const preferred = server?.port ?? Number(process.env.PORT || 30000);
+          const port = server?.strictPort ? preferred : await getPort({
+            port: preferred >= 1024 ? portNumbers(preferred, 65535) : preferred,
+          });
+          return { server: { port, strictPort: true, hmr: { clientPort: port } } };
+        },
+      },
       VitePluginWidgetI18n(),
       vue({
         template: {
@@ -287,8 +310,6 @@ export default defineConfig(async ({ command, mode }) => {
     },
     server: {
       host: "0.0.0.0",
-      port: +(process.env.PORT || 30000),
-      hmr: { port: +(process.env.PORT || 30000) },
     } satisfies ServerOptions,
   };
 });

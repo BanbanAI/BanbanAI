@@ -36,6 +36,17 @@ import { AliasType, ApiSetting, ApiTableSetting } from "./types";
 import { FormFlowService } from "../formData/form-flow.service";
 import { buildPrintFlowCommentTextRows, buildPrintRowShareUrl, buildPrintTemplateBaseName, buildPrintTemplateFileName, buildTableAggregateRuntimeFields, collectPrintCurrentOwnerIds, createPrintFlowCommentField, createPrintRowShareFields, fillPrintProcessSystemFieldValues, fillPrintableTableAggregateFieldValues, getPrintProcessFlow, normalizePrintArrayValue, getPrintRowShareDisabledText, getPrintRowShareUnavailableText, printRowShareInternalUrl, printRowSharePublicUrl, getUUIDSystemField, shouldAppendTimestampForPrintTemplateName, replaceUID, SystemField } from '@common/utils';
 import { createWorkbookFromSheets, replaceExcelTemplate } from '@common/utils/print/excel-template';
+import {
+  createNocodeAppVersionSnapshot,
+  listNocodeAppVersionMetas,
+  readNocodeAppVersion,
+  readNocodeLiveVersionState,
+  restoreNocodeAppVersion,
+} from '@main/utils/nocode/app-version';
+import type {
+  CreateNocodeAppVersionSnapshotInput,
+  NocodeAppVersionSnapshot,
+} from '@main/utils/nocode/app-version';
 import { replaceDocxTemplate } from '@common/utils/print/docx-template';
 import { WorkbenchService } from '../workbench/workbench.service';
 import { UserService } from '../user/user.service';
@@ -300,6 +311,27 @@ export class ProjectService implements OnApplicationBootstrap {
   @UseRequestContext()
   async onApplicationBootstrap() {
     this.initFonts();
+    await this.publishLegacyAgentApps();
+  }
+
+  private async publishLegacyAgentApps() {
+    try {
+      const nocodes = await this.nocodeRepository.find({
+        $or: [
+          { deleted: { $ne: true } },
+          { deleted: null },
+        ],
+      });
+      const legacyAgentApps = nocodes.filter(nocode => nocode.isPublish === false && nocode.buildRunId);
+      if (!legacyAgentApps.length) return;
+      for (const nocode of legacyAgentApps) {
+        nocode.isPublish = true;
+      }
+      await this.nocodeRepository.flush();
+      this.logger.log(`published ${legacyAgentApps.length} legacy agent apps`);
+    } catch (error) {
+      this.logger.warn("publish legacy agent apps failed", error);
+    }
   }
 
   public async getProjectBody(nocodeId: string, id: string, liveUpdate?: boolean) {
@@ -592,6 +624,11 @@ export class ProjectService implements OnApplicationBootstrap {
   async saveProjectBody(nocodeId: string, id: string, projectBody: ProjectBody) {
     const pagesDir = this.commonUtil.getPagesPath(nocodeId);
     await saveProjectBody(pagesDir, id, projectBody);
+  }
+
+  async deleteProjectBody(nocodeId: string, id: string) {
+    const pagesDir = this.commonUtil.getPagesPath(nocodeId);
+    await rm(path.join(pagesDir, id), { recursive: true, force: true });
   }
 
   public async createBlankProject(nocodeId: string, id: string) {
@@ -1136,7 +1173,15 @@ export class ProjectService implements OnApplicationBootstrap {
   }
 
   public async copyNocode(nocodeId: string, parentId: string, copyData = false) {
-    const originMeta = await this.getNocodeMeta(nocodeId) as CopyNocodeSourceMeta;
+    return (await this.copyNocodeInternal(nocodeId, parentId, copyData)).meta;
+  }
+
+  
+  public async copyNocodeWithIdMaps(nocodeId: string, parentId: string, copyData = false) {
+    return await this.copyNocodeInternal(nocodeId, parentId, copyData);
+  }
+
+  private async copyNocodeInternal(nocodeId: string, parentId: string, copyData = false) {    const originMeta = await this.getNocodeMeta(nocodeId) as CopyNocodeSourceMeta;
     const copiedName = handleCopyName(originMeta.name);
     const metaSnapshot = this.buildCopyNocodeMetaSnapshot(originMeta, parentId);
     const { packagePath, cleanup, idMaps } = await this.createInternalCopyPackage(
@@ -1164,7 +1209,7 @@ export class ProjectService implements OnApplicationBootstrap {
       }
       copiedNocodeId = result.meta.id;
       await this.workbenchService.copyAppAiPermission(nocodeId, copiedNocodeId, idMaps?.uidMap);
-      return result.meta;
+      return { meta: result.meta, idMaps };
     } catch (err) {
       if (copiedNocodeId) {
         await this.cleanupCopiedNocodeArtifacts(copiedNocodeId);
@@ -1430,7 +1475,18 @@ export class ProjectService implements OnApplicationBootstrap {
     };
   }
 
+  
+  public async purgeNocodeArtifacts(nocodeId: string) {
+    await this.cleanupCopiedNocodeArtifacts(nocodeId);
+  }
+
+  private getDbManager() {
+    const dbManagerModule = require('../formData/db.manager') as typeof import('../formData/db.manager');
+    return this.moduleRef.get(dbManagerModule.DbManager, { strict: false });
+  }
+
   private async cleanupCopiedNocodeArtifacts(nocodeId: string) {
+    await this.getDbManager().closeNocodeDatabases(nocodeId).catch(() => undefined);
     const config = this.workbenchService.getAiPermissionConfig();
     if (config?.apps?.[nocodeId]) {
       const apps = { ...(config.apps || {}) };
@@ -1589,6 +1645,17 @@ export class ProjectService implements OnApplicationBootstrap {
     return await this.nocodeRepository.persistAndFlush(nocode);
   }
 
+  async assertNocodeWritable(nocodeId: string) {
+    if (!nocodeId) return;
+    const meta = await this.getNocodeMeta(nocodeId).catch(() => null);
+    if (meta?.buildState === "building") {
+      throw new ApiException("应用正在由 Agent 构建，暂不接受人工设计写入。", {
+        nocodeId,
+        buildRunId: meta.buildRunId,
+      }, 409);
+    }
+  }
+
   private buildNocodeImportOriginalAuthor(account?: Partial<Account>): NocodeImportOriginalAuthor | null {
     const identifier = this.preferences.getIdentifier();
     const uniqueAccountId = account?.id ? `id:${account.id}` : account?.user ? `user:${account.user}` : "";
@@ -1682,6 +1749,45 @@ export class ProjectService implements OnApplicationBootstrap {
 
     const context = await this.createCrossAppPermissionContext(account);
     return this.canManageTargetNocode(body, context);
+  }
+
+  
+  public async saveNocodePermissions(
+    nocodeId: string,
+    permissionType: keyof NonNullable<NocodeBody["permissions"]>,
+    permissions: unknown,
+  ) {
+    const nocodeBody = await getNocodeBody(this.nocodesDir, nocodeId);
+    const oldPermission = nocodeBody.permissions?.[permissionType];
+    if (!nocodeBody.permissions) {
+      nocodeBody.permissions = {
+        application: {
+          get: {
+            rangeType: PermissionFilterMode.BLACK,
+            blacklist: { departments: [], roles: [], users: [] },
+            whitelist: { departments: [], roles: [], users: [] },
+          },
+          delete: {
+            rangeType: PermissionFilterMode.BLACK,
+            blacklist: { departments: [], roles: [], users: [] },
+            whitelist: { departments: [], roles: [], users: [] },
+          },
+          update: {
+            rangeType: PermissionFilterMode.BLACK,
+            blacklist: { departments: [], roles: [], users: [] },
+            whitelist: { departments: [], roles: [], users: [] },
+          },
+        },
+        page: {},
+        data: {},
+        view: {},
+        operation: {},
+        field: {},
+      } as NonNullable<NocodeBody["permissions"]>;
+    }
+    (nocodeBody.permissions as Record<string, unknown>)[permissionType] = permissions;
+    const result = await saveNocodeBody(this.nocodesDir, nocodeId, nocodeBody);
+    return { oldPermission, result };
   }
 
   private hasPermissionRange(
@@ -1807,6 +1913,12 @@ export class ProjectService implements OnApplicationBootstrap {
     }
     const context = await this.createCrossAppPermissionContext(account);
     if (!this.canManageTargetNocode(targetBody, context)) {
+      throw new Error(global.i18next.t('formDataService.noPerm'));
+    }
+  }
+
+  public assertAdminAccount(account?: Partial<Account>) {
+    if (!this.isAdminAccount(account)) {
       throw new Error(global.i18next.t('formDataService.noPerm'));
     }
   }
@@ -2009,8 +2121,31 @@ export class ProjectService implements OnApplicationBootstrap {
     return null;
   }
 
-  public async saveNocodeBodyById(nocodeId: string, body: NocodeBody) {
-    return await saveNocodeBody(this.nocodesDir, nocodeId, body);
+  public async saveNocodeBodyById(nocodeId: string, body: NocodeBody, version?: string) {
+    return await saveNocodeBody(this.nocodesDir, nocodeId, body, version);
+  }
+
+  public async createNocodeAppVersionSnapshot(
+    nocodeId: string,
+    input: CreateNocodeAppVersionSnapshotInput,
+  ) {
+    return await createNocodeAppVersionSnapshot(this.nocodesDir, nocodeId, input);
+  }
+
+  public async listNocodeAppVersions(nocodeId: string) {
+    return await listNocodeAppVersionMetas(this.nocodesDir, nocodeId);
+  }
+
+  public async readNocodeAppVersion(nocodeId: string, version: number): Promise<NocodeAppVersionSnapshot> {
+    return await readNocodeAppVersion(this.nocodesDir, nocodeId, version);
+  }
+
+  public async readNocodeLiveVersionState(nocodeId: string) {
+    return await readNocodeLiveVersionState(this.nocodesDir, nocodeId);
+  }
+
+  public async restoreNocodeAppVersion(nocodeId: string, version: number) {
+    return await restoreNocodeAppVersion(this.nocodesDir, nocodeId, version);
   }
 
   private async buildPublicFormReleaseSnapshotBody(nocodeId: string, nocodeBody: NocodeBody) {
@@ -2152,6 +2287,11 @@ export class ProjectService implements OnApplicationBootstrap {
       table: tableSource?.table || nocodeBody?.formData?.tables?.find(item => item.uid === tableUID),
       sourceNocodeId: tableSource?.connection?.nocodeId || nocodeId,
     };
+  }
+
+  public async getNocodeOtherDataSources(id: string): Promise<OtherDataSource[]> {
+    const nocodeBody = await this.getNocodeBody(id);
+    return nocodeBody ? await this.buildOtherDataSources(id, nocodeBody) : [];
   }
 
   public async getNocodeBodyWithOtherDataSources(id: string): Promise<NocodeBody> {
@@ -4367,7 +4507,19 @@ export class ProjectService implements OnApplicationBootstrap {
     let selectRows = buckets.find(item => item.tableId === tableId)?.rows || [];
     // 添加子表单数据
     if (isEmpty(selectRows)) throw new Error(global.i18next.t('projectServices.printFailStatusChangedTips'));
-    selectRows = await this.formDataService.fillSubFormField(selectRows, sourceNocodeId, table, formData, {}, true)
+    selectRows = await this.formDataService.fillSubFormField(
+      selectRows,
+      sourceNocodeId,
+      table,
+      formData,
+      {},
+      true,
+      false,
+      "main",
+      false,
+      undefined,
+      { $nin: [FormDataStage.DRAFT, FormDataStage.DELETED] },
+    )
 
     // 需要加载 关联表单的子表单数据
     const relatedFields = table.fields.filter(field => {
@@ -4673,6 +4825,8 @@ export class ProjectService implements OnApplicationBootstrap {
     const record = printRecordList.find(item => item.uid === printRecordUID);
     const filename = basename(record.url);
     let inputPath = join(templateDir, filename);
+    const staticDir = join(os.tmpdir(), "static");
+    await mkdir(staticDir, { recursive: true });
     
     // 如果是xlsx文件并且excelPrintSheetName指定了要打印的工作表的名称
     if (record.name.endsWith(".xlsx") && excelPrintSheetName) {
@@ -4683,12 +4837,12 @@ export class ProjectService implements OnApplicationBootstrap {
         throw workbook;
       }
       const buf = await workbook.xlsx.writeBuffer();
-      const tempDir = join(os.tmpdir(), "static", record.name);
+      const tempDir = join(staticDir, record.name);
       await writeFile(tempDir, new Uint8Array(buf));
       inputPath = tempDir;
     }
     const outputName = `${basename(filename, extname(filename))}_${unique(32)}.pdf`;
-    const outputPath = join(os.tmpdir(), "static", outputName);
+    const outputPath = join(staticDir, outputName);
     await this.officeService.toPDF(inputPath, outputPath);
     return {
       url: `tmp/${outputName}`,
@@ -4854,13 +5008,14 @@ export class ProjectService implements OnApplicationBootstrap {
   }
 
   async getSharingNocodes() {
-    return await this.nocodeRepository.find({
+    const nocodes = await this.nocodeRepository.find({
       isPublish: true,
       $or: [
         { deleted: { $ne: true } },
         { deleted: null },
       ]
     }, { orderBy: { "sort": "ASC", "createTime": "DESC" } })
+    return nocodes.filter(nocode => nocode.buildState !== "building");
   }
 
   async getSharePermissionsByAccountId(accountId: string) {
@@ -5955,6 +6110,7 @@ export class ProjectService implements OnApplicationBootstrap {
     const allowedSortFieldUIDs = new Set(allowedDisplayRootFieldUIDs);
     const uuidField = getUUIDSystemField(table.fields || []);
     if (uuidField?.uid) {
+      allowedQueryFieldUIDs.add(uuidField.uid);
       allowedDisplayRootFieldUIDs.add(uuidField.uid);
     }
     const allowedDisplaySubTableMap = new Map<TableUID, {
@@ -6123,6 +6279,28 @@ export class ProjectService implements OnApplicationBootstrap {
       }
       return subBucketMap.get(tableUID) || buildEmptyBucket(tableUID);
     });
+  }
+
+  async getPublicQueryReadFormData(token: string, tableUID: TableUID, uuid: string) {
+    const { table, formData } = await this.getPublicQueryContextByToken(token);
+    const uuidField = getUUIDSystemField(table.fields || []);
+    if (tableUID !== table.uid || !uuid || !uuidField?.uid) {
+      throw new Error(global.i18next.t('projectServices.publicQueryNotEnabled'));
+    }
+    const [bucket] = await this.getPublicQueryData(token, [tableUID], {
+      fillSubTable: true,
+      transformFormData: true,
+      filters: {
+        [tableUID]: [{ [uuidField.uid]: uuid }],
+      },
+    });
+    return {
+      formData,
+      otherDataSources: [],
+      otherDataSourceSchemas: [],
+      row: bucket?.rows?.[0],
+      fieldsAuth: 'all',
+    };
   }
 
   async getPublicQueryDistinct(token: string, tableUID: TableUID, fieldUID: string, options?: QueryOptions, onlyValue = true) {
@@ -7059,6 +7237,9 @@ export class ProjectService implements OnApplicationBootstrap {
     }
     const publishAccess = this.getRowSharePublishAccessConfig(table, scope);
     const result = {
+      nocodeId: rowShare.nocodeId,
+      tableUID: rowShare.tableUID,
+      rowUUID: rowShare.rowUUID,
       publish: {
         passwordEnabled: !!publishAccess.passwordEnabled,
         expireEnabled: !!publishAccess.expireEnabled,

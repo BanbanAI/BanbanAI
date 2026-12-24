@@ -1,6 +1,6 @@
 import { BaseWidget, Widget } from "./widget";
 import { Options, ConnectionData } from "@common/types/project";
-import type { DefinedOptions, ProjectContext, BoardStatus, ParamLog } from "../types";
+import type { DefinedOptions, ProjectContext, BoardStatus, ParamLog, ReadDataHooks } from "../types";
 import type { Soul, BoardSoul } from "@common/types/project";
 import { Element } from "./element";
 import { Container } from "./container";
@@ -216,11 +216,17 @@ export class Board extends Element {
     return this._size.value;
   }
   private _size = ref({width: 1920, height: 1080});
+  private _hasMeasuredSize = ref(false);
+  
+  get hasMeasuredSize() {
+    return this._hasMeasuredSize.value;
+  }
   set size(size: { width: number, height: number }) {
     if (size.width <= 0 || size.height <= 0) {
       return;
     }
     this._size.value = size;
+    this._hasMeasuredSize.value = true;
   }
   get layout() {
     return this.getOption<"static"|"fluid">("container-layout");
@@ -253,6 +259,16 @@ export class Board extends Element {
 
   getInstancedWidget(uid: string) {
     return this._instancedWidgets[uid];
+  }
+  get widgetInstanceVersion() {
+    return this._instanceUpdateTime.widgets;
+  }
+  private _widgetTreeRevision = 0;
+  get widgetTreeRevision() {
+    return this._widgetTreeRevision;
+  }
+  markWidgetTreeChanged() {
+    this._widgetTreeRevision += 1;
   }
   saveInstancedWidget(widget: BaseWidget) {
     this._instancedWidgets[widget.uid] = widget;
@@ -404,8 +420,8 @@ export class Board extends Element {
     
   }
 
-  async readDataByOptions(optionTableUID: OptionTableUID, options: QueryOptions) {
-    return await this.projectContext.readDataByOptions(optionTableUID, options);
+  async readDataByOptions(optionTableUID: OptionTableUID, options: QueryOptions, hooks?: ReadDataHooks) {
+    return await this.projectContext.readDataByOptions(optionTableUID, options, hooks);
   }
 
   async removeData(tableUID: OptionTableUID, rows: object[], keys?: OptionFieldUID[]) {

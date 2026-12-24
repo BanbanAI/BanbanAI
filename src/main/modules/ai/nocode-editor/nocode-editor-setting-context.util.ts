@@ -69,6 +69,9 @@ const buildDefaultFormulaTaskContextPrompt = (context: AiDefaultFormulaContext) 
     '不要引用 disabled=true 的字段。',
     'kind=column 的函数只在整列计算时使用。',
     'kind=context 的函数依赖运行时上下文，没有明确需要时不要优先使用。',
+    context.fieldListTruncated
+      ? '可用字段清单已按上下文预算截断；如果缺少目标字段，请先读取当前表单摘要，不要编造字段 token。'
+      : '',
     '如果用户要你生成或修改默认值公式，先判断用户说的目标字段是否存在于当前表单。',
     '如果用户明确提到了别的目标字段，且该字段存在，就优先修改那个字段，不要默认修改当前弹窗里的字段。',
     '如果用户没有明确提到目标字段，或你无法从用户文本中稳定识别出目标字段，再把当前设置目标上下文中的字段当作默认目标。',

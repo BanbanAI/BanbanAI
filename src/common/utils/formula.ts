@@ -13,6 +13,7 @@ import { deepClone, equals, isEmpty } from "@common/utils/object";
 import { Field, Row, Table, TableUID } from "@common/types/project";
 import { FilterRule, NocodeFormData } from "@common/types/nocode";
 import { compareStrictCustomDateInfo, isStrictCustomDateString } from "@common/utils/validate";
+import { readDateRangeBounds } from "@common/utils/dateRange";
 
 dayjs.extend(utc);
 dayjs.extend(isLeapYear);
@@ -1316,8 +1317,8 @@ function parseComparisonCriteria(criteria: any): { operator: ComparisonOperator;
 const mathjs = create(all)
 const originAdd = mathjs.add;
 const originSubtract = mathjs.subtract;
-mathjs.import({
-  // 数字函数
+export const formulaFunctionImplementations = {
+  
   "ABS": function (number: number) {
     return isNaN(number) ? 0 : Math.abs(number)
   },
@@ -2079,11 +2080,13 @@ mathjs.import({
     }
   },
   "TRIM": function (text) {
+    if (Array.isArray(text)) {
+      return text.map(item => typeof item === 'string' ? item.trim() : item);
+    }
     if (typeof text === 'string') {
       return text.trim();
-    } else {
-      return null;
     }
+    return null;
   },
   "UNION": function (...args) {
     if (args.length === 0) {
@@ -2186,9 +2189,10 @@ mathjs.import({
   },
   "DATEDIF": function (...args) {
     let start_date, end_date, unit, method;
-    if (Array.isArray(args[0])) {
-      start_date = args[0][0];
-      end_date = args[0][1];
+    const range = readDateRangeBounds(args[0]);
+    if (range) {
+      start_date = range[0];
+      end_date = range[1];
       unit = args[1];
       method = args[1];
     } else {
@@ -2284,15 +2288,16 @@ mathjs.import({
     return d.date();
   },
   "DAYS": function (...args) {
-    // 兼容 DAYS(TODAY()-日期) 这类先做日期减法、再包 DAYS 的旧写法
-    if (!Array.isArray(args[0]) && args.length === 1) {
-      return typeof args[0] === 'number' && !Number.isNaN(args[0]) ? args[0] : null;
+    
+    if (typeof args[0] === 'number' && args.length === 1) {
+      return !Number.isNaN(args[0]) ? args[0] : null;
     }
 
     let startDate, endDate;
-    if (Array.isArray(args[0])) {
-      startDate = args[0][0];
-      endDate = args[0][1];
+    const range = readDateRangeBounds(args[0]);
+    if (range) {
+      startDate = range[0];
+      endDate = range[1];
     } else {
       startDate = args[0];
       endDate = args[1];
@@ -2317,9 +2322,10 @@ mathjs.import({
   let end_date: any;
   let method = false; // false = US(NASD), true = EU(30E/360)
 
-  if (Array.isArray(args[0])) {
-    start_date = args[0][0];
-    end_date = args[0][1];
+  const range = readDateRangeBounds(args[0]);
+  if (range) {
+    start_date = range[0];
+    end_date = range[1];
     method = !!args[1];
   } else {
     start_date = args[0];
@@ -2403,9 +2409,10 @@ mathjs.import({
     let holidaysInput: any[] = [];
 
     try {
-      if (Array.isArray(args[0])) {
-        startInput = args[0][0];
-        endInput = args[0][1];
+      const range = readDateRangeBounds(args[0]);
+      if (range) {
+        startInput = range[0];
+        endInput = range[1];
         holidaysInput = Array.isArray(args[1]) ? args[1] : [];
       } else {
         startInput = args[0];
@@ -2680,7 +2687,16 @@ mathjs.import({
   subtract: excelSubtract,
   '+': excelAdd,
   '-': excelSubtract,
-}, { override: true, wrap: true })
+};
+
+
+export const FORMULA_FUNCTION_NAMES = Object.freeze(
+  Object.keys(formulaFunctionImplementations)
+    .filter(name => /^[A-Z][A-Z0-9_]*$/.test(name))
+    .sort(),
+);
+
+mathjs.import(formulaFunctionImplementations, { override: true, wrap: true });
 
 export const replaceColFieldsByFormula = (formula: string, callback: (keys: string[]) => any): string => {
   formula = getFormulaStr(formula);
@@ -2779,6 +2795,53 @@ export const replaceColFieldsByFormula = (formula: string, callback: (keys: stri
   return processFunction(formula);
 };
 
+/**
+ * 兼容已保存的旧 runtime 公式：[[subform]].[[table.subform.field]]。
+ * 只折叠一层、完整 token 的子表字段链，避免改变普通点运算。
+ */
+export const normalizeLegacyRuntimeSubformReferences = (formula: string) => {
+  const legacyReferencePattern = /^\[\[[A-Za-z0-9_-]+,[^\]\r\n]+\]\]\s*\.\s*(\[\[[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+,[^\]\r\n]+\]\])/;
+  let normalized = '';
+  let index = 0;
+  let quote = '';
+
+  while (index < formula.length) {
+    const character = formula[index];
+    if (quote) {
+      normalized += character;
+      if (character === '\\' && index + 1 < formula.length) {
+        normalized += formula[index + 1];
+        index += 2;
+        continue;
+      }
+      if (character === quote) {
+        quote = '';
+      }
+      index += 1;
+      continue;
+    }
+
+    if (character === '"' || character === "'") {
+      quote = character;
+      normalized += character;
+      index += 1;
+      continue;
+    }
+
+    const match = formula.slice(index).match(legacyReferencePattern);
+    if (match) {
+      normalized += match[1];
+      index += match[0].length;
+      continue;
+    }
+
+    normalized += character;
+    index += 1;
+  }
+
+  return normalized;
+};
+
 export const replaceByFormula = (formula: string, callback: (keys: string[]) => string) => {
   return formula?.replaceAll(/\[\[(.*?)\]\]/g, ($0, $1) => {
     const arr = $1?.split(",");
@@ -2815,6 +2878,42 @@ export function collectFormulaFields(formula: string, tables: Table[]): string[]
     return null;
   }).filter(item => item !== null);
 }
+
+
+export const isTableFormulaField = (field: Field): boolean => {
+  const extra = (field.meta?.extra || {}) as Record<string, unknown>;
+  return Boolean(getFormulaStr(extra.formula as string | FormulaConfig));
+};
+
+
+export const isComputeFormulaField = (field: Field): boolean => {
+  const extra = (field.meta?.extra || {}) as Record<string, unknown>;
+  if (!getFormulaStr(extra.formula as string | FormulaConfig)) return false;
+  return extra.widgetType === "widget.form.autoCompute"
+    || extra.computeType === "formula"
+    || field.meta?.subType === "autoCompute";
+};
+
+
+export const isDefaultFormulaField = (field: Field): boolean => (
+  isTableFormulaField(field) && !isComputeFormulaField(field)
+);
+
+
+export const collectTableFormulaFields = (formData: NocodeFormData, table: Table): Field[] => {
+  const result: Field[] = [];
+  for (const field of table.fields || []) {
+    if (isTableFormulaField(field)) result.push(field);
+    const subTableUID = field.meta?.extra?.subTableUID?.[1];
+    if (!subTableUID) continue;
+    const subTable = (formData.tables || []).find(item => item.uid === subTableUID);
+    for (const child of subTable?.fields || []) {
+      if (!isTableFormulaField(child)) continue;
+      result.push({ ...child, uid: `${field.uid}.${child.uid}` } as Field);
+    }
+  }
+  return result;
+};
 
 export const getFormulaFields = (editFields, fields, tables) => {
   let index = 0
@@ -2927,7 +3026,13 @@ export const getSubFieldColumnValues = (fieldValue: unknown, subFieldId: string)
   return fieldValue.map(item => item?.[subFieldId]);
 }
 
-export const rowsDefaultValueCalculation = (rows: Row[], calculationField: caculationField, targetTable: Table, formData: NocodeFormData) => {
+export const rowsDefaultValueCalculation = (
+  rows: Row[],
+  calculationField: caculationField,
+  targetTable: Table,
+  formData: NocodeFormData,
+  shouldSkipFormulaField?: (fieldUID: string, row: Row, subRow?: Row) => boolean,
+) => {
   const formulaFields = calculationField.formulaFields || []
   const defaultFields = calculationField.defaultFields || []
 
@@ -3012,19 +3117,24 @@ export const rowsDefaultValueCalculation = (rows: Row[], calculationField: cacul
       progressed = true
       const emptyCheckReferenceKeys = getFormulaEmptyCheckReferenceKeys(getFormulaStr(_field.meta?.extra?.formula));
       for(const row of rows) {
+        if(shouldSkipFormulaField?.(_field.uid, row)) continue;
         if(_field.uid.split('.').length === 1) {
-          let formula = replaceColFieldsByFormula(getFormulaStr(_field.meta?.extra?.formula), (keys) => {
-            const { fieldId, subFieldId } = resolveFormulaRowFieldIds(keys, targetTable, formData);
-            const shouldNormalizeFormulaValues = isNumericFormulaReference(fieldId, subFieldId)
-              && !emptyCheckReferenceKeys.has(keys.join(','));
+          let formula = replaceColFieldsByFormula(
+            normalizeLegacyRuntimeSubformReferences(getFormulaStr(_field.meta?.extra?.formula)),
+            (keys) => {
+              const { fieldId, subFieldId } = resolveFormulaRowFieldIds(keys, targetTable, formData);
+              const shouldNormalizeFormulaValues = isNumericFormulaReference(fieldId, subFieldId)
+                && !emptyCheckReferenceKeys.has(keys.join(','));
   
-            if (subFieldId) {
-              const fieldValue = Array.isArray(row?.[fieldId]) ? row[fieldId] : [];
-              return getSubFieldColumnValues(fieldValue, subFieldId).map(value => normalizeFormulaReference(value, fieldId, subFieldId, shouldNormalizeFormulaValues));
-            } else {
-              return normalizeFormulaReference(row?.[fieldId], fieldId, subFieldId, shouldNormalizeFormulaValues);
-            }
-          })
+              if (subFieldId) {
+                const fieldValue = Array.isArray(row?.[fieldId]) ? row[fieldId] : [];
+                return getSubFieldColumnValues(fieldValue, subFieldId)
+                  .map(value => normalizeFormulaReference(value, fieldId, subFieldId, shouldNormalizeFormulaValues));
+              } else {
+                return normalizeFormulaReference(row?.[fieldId], fieldId, subFieldId, shouldNormalizeFormulaValues);
+              }
+            },
+          )
           formula = replaceByFormula(formula, (keys) => {
             const { fieldId, subFieldId } = resolveFormulaRowFieldIds(keys, targetTable, formData);
             const shouldNormalizeFormulaValues = isNumericFormulaReference(fieldId, subFieldId)
@@ -3049,20 +3159,25 @@ export const rowsDefaultValueCalculation = (rows: Row[], calculationField: cacul
             const fallbackSubRows = getSubFieldFallbackRows(row, _field.uid);
             row[key] = fallbackSubRows.length ? fallbackSubRows : [{}];
           }
-          const rawFormula = replaceColFieldsByFormula(getFormulaStr(_field.meta?.extra?.formula), (keys) => {
-            const { fieldId, subFieldId } = resolveFormulaRowFieldIds(keys, targetTable, formData);
-            const shouldNormalizeFormulaValues = isNumericFormulaReference(fieldId, subFieldId)
-              && !emptyCheckReferenceKeys.has(keys.join(','));
+          const rawFormula = replaceColFieldsByFormula(
+            normalizeLegacyRuntimeSubformReferences(getFormulaStr(_field.meta?.extra?.formula)),
+            (keys) => {
+              const { fieldId, subFieldId } = resolveFormulaRowFieldIds(keys, targetTable, formData);
+              const shouldNormalizeFormulaValues = isNumericFormulaReference(fieldId, subFieldId)
+                && !emptyCheckReferenceKeys.has(keys.join(','));
   
-            if (subFieldId) {
-              const fieldValue = Array.isArray(row?.[fieldId]) ? row[fieldId] : [];
-              return getSubFieldColumnValues(fieldValue, subFieldId).map(value => normalizeFormulaReference(value, fieldId, subFieldId, shouldNormalizeFormulaValues));
-            } else {
-              return [normalizeFormulaReference(row?.[fieldId], fieldId, subFieldId, shouldNormalizeFormulaValues)];
-            }
-          })
+              if (subFieldId) {
+                const fieldValue = Array.isArray(row?.[fieldId]) ? row[fieldId] : [];
+                return getSubFieldColumnValues(fieldValue, subFieldId)
+                  .map(value => normalizeFormulaReference(value, fieldId, subFieldId, shouldNormalizeFormulaValues));
+              } else {
+                return [normalizeFormulaReference(row?.[fieldId], fieldId, subFieldId, shouldNormalizeFormulaValues)];
+              }
+            },
+          )
           for(let j = 0; j < (row[key].length || 0); j++) {
             const subRow = row[key][j]
+            if(shouldSkipFormulaField?.(_field.uid, row, subRow)) continue;
             const formula = replaceByFormula(rawFormula, (keys) => {
               const { fieldId, subFieldId } = resolveFormulaRowFieldIds(keys, targetTable, formData);
               const shouldNormalizeFormulaValues = isNumericFormulaReference(fieldId, subFieldId)
@@ -3751,6 +3866,66 @@ export const normalizeFormulaText = (formula: unknown): string => {
   }
 
   return '';
+}
+
+const inspectableFormulaFunctionNameCache = new Map<string, boolean>()
+
+const normalizeFormulaForInspection = (formula: string) => (
+  String(formula || '')
+    .replace(/([A-Za-z_][A-Za-z0-9_]*)<[a-zA-Z0-9_-]+>\s*\(/g, '$1(')
+    .replace(/\[\[[^\]]*\]\]/g, '0')
+    .replace(/<>/g, '!=')
+    .replace(/&&/g, ' and ')
+    .replace(/\|\|/g, ' or ')
+)
+
+export const parseFormulaForInspection = (
+  formula: string,
+): { ok: true } | { ok: false; message: string } => {
+  const text = String(formula || '').trim()
+  if (!text) {
+    return { ok: true }
+  }
+
+  try {
+    mathjs.parse(normalizeFormulaForInspection(text))
+    return { ok: true }
+  } catch (error) {
+    return {
+      ok: false,
+      message: error instanceof Error ? error.message : String(error),
+    }
+  }
+}
+
+export const collectFormulaFunctionNamesFromCode = (formula: string): string[] => {
+  const codeText = getFormulaCodeText(String(formula || '').replace(/\[\[[^\]]*\]\]/g, ' '))
+  const names = new Set<string>()
+  const functionRegex = /([A-Za-z_][A-Za-z0-9_]*)\s*(?:<[a-zA-Z0-9_-]+>)?\s*\(/g
+  let match: RegExpExecArray | null = null
+
+  while ((match = functionRegex.exec(codeText))) {
+    names.add(match[1])
+  }
+
+  return Array.from(names)
+}
+
+export const isKnownFormulaFunctionName = (name: string): boolean => {
+  const normalized = String(name || '').trim().toUpperCase()
+  if (!normalized) return false
+
+  const cached = inspectableFormulaFunctionNameCache.get(normalized)
+  if (cached !== undefined) return cached
+
+  const known = !!extraContextFunctions[normalized]
+    || formulaList.some(category => (
+      (category.children || []).some(item => String(item.name || '').toUpperCase() === normalized)
+    ))
+    || typeof (mathjs as unknown as Record<string, unknown>)[normalized.toLowerCase()] === 'function'
+
+  inspectableFormulaFunctionNameCache.set(normalized, known)
+  return known
 }
 
 export const HISTORY_TABLE_UID_PREFIX = "hist_";

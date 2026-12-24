@@ -47,7 +47,7 @@
 
 <script setup lang="ts">
 import { computed, PropType, ref } from "vue";
-import { Refresh, Top, Bottom } from "@element-plus/icons-vue";
+import { CollectionTag, Refresh, Top, Bottom } from "@element-plus/icons-vue";
 import i18next from "i18next";
 import TableMenu from "./table-menu/TableMenu.vue";
 import TableMenuItem from "./table-menu/TableMenuItem.vue";
@@ -128,6 +128,10 @@ const menuMetaMap: Record<NocodeHeaderActionKey, { title: string; icon: any }> =
   "update-data": {
     get title() { return i18next.t("NocodeTable.updateData") },
     icon: Refresh,
+  },
+  "group-by": {
+    get title() { return i18next.t("NocodeVirtualHeaderCell.groupByField") },
+    icon: CollectionTag,
   },
 };
 

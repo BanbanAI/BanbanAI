@@ -56,6 +56,15 @@ export class WorkbenchUser {
   @Property({ columnType: "bigint" })
   updateTime: number = Date.now();
 
+  @Property({ nullable: true, columnType: "bigint" })
+  deleteTime: number = 0;
+
+  @Property({ nullable: true, default: false })
+  resigned?: boolean = false;
+
+  @Property()
+  disabled: boolean = false;
+
 }
 
 export class WorkbenchUserRepository extends EntityRepository<WorkbenchUser> {

@@ -90,8 +90,7 @@
           </el-button>
         </el-upload>
         <span class="tip success" v-if="isInstallStart && isInstallSuccess && !isStartSuccess">{{ $t("CommonSetting.pluginInstallSuccess") }}</span>
-        <span v-else-if="!props.officePluginInfo.installed || (props.officePluginInfo.installed && props.officePluginInfo.running) || (isInstallSuccess && isStartSuccess)"></span>
-        <span class="tip error" v-else>{{ $t("CommonSetting.pluginInstallFailed") }}</span>
+        <span class="tip error" v-else-if="isInstallStart && !isInstalling && !isInstallSuccess">{{ $t("CommonSetting.pluginInstallFailed") }}</span>
       </div>
       <div class="setting-item">
         <span class="title" :class="{ 'system-dll-miss': isSystemDLLMiss }">{{ $t("CommonSetting.startService") }}{{ getI18nLabelColon() }}</span>

@@ -34,14 +34,14 @@
         <span class="ai-nav__menu-text" v-if="expanded">{{ $t('WorkbenchAiNav.application') }}</span>
       </div>
       <div
-        v-if="isChineseLanguage"
-        class="ai-nav__menu-item ai-nav__menu-item--resources"
-        :class="{ 'is-active': isResourcesActive }"
-        @click="handleResourcesClick"
-        :title="$t('WorkbenchAiNav.resourceCenter')"
+        class="ai-nav__menu-item ai-nav__menu-item--agent"
+        :class="{ 'is-active': isAgentActive }"
+        :title="$t('WorkbenchAiNav.aiAgent')"
+        @click="handleAgentClick"
       >
-        <el-icon class="ai-nav__menu-icon"><i-ven-ai-sidebar-resources /></el-icon>
-        <span class="ai-nav__menu-text" v-if="expanded">{{ $t('WorkbenchAiNav.resourceCenter') }}</span>
+        <el-icon class="ai-nav__menu-icon"><component :is="AgentIcon" /></el-icon>
+        <span class="ai-nav__menu-text" v-if="expanded">{{ $t('WorkbenchAiNav.aiAgent') }}</span>
+        <span v-if="hasPendingAgent" class="ai-nav__pending-dot"></span>
       </div>
     </div>
 
@@ -128,7 +128,7 @@ import axios from 'axios'
 import { ElMessage } from 'element-plus'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { usePassportStore } from '@renderer/stores'
+import { useAgentPendingStore, usePassportStore } from '@renderer/stores'
 import aiSidebarLogo from '@renderer/assets/image/nocode/ai-sidebar-logo.png'
 import aiSidebarLogoEnglish from '@renderer/assets/image/nocode/logo-full-en.png'
 import aiSidebarLogoSmall from '@renderer/assets/image/nocode/ai-sidebar-logo-icon.png'
@@ -139,6 +139,11 @@ import type { AiThreadSummary } from './types'
 import { resolveWorkbenchAiThreadListSyncAction } from './workbenchAiNavThreadListCache'
 import { shouldRenderWorkbenchAiNavChatActions } from './workbenchAiNavChatActions'
 import { shouldCollapseWorkbenchAiNav } from './workbenchAiSidebarRoute'
+import {
+  readWorkbenchAiNavRememberedExpanded,
+  resolveWorkbenchAiNavInitialExpanded,
+  writeWorkbenchAiNavRememberedExpanded,
+} from './workbenchAiNavExpandedState'
 import i18next from 'i18next';
 
 const props = defineProps({
@@ -148,14 +153,16 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['new-chat', 'select-thread', 'apps-click', 'resources-click', 'expanded-change'])
+const emit = defineEmits(['new-chat', 'select-thread', 'apps-click', 'expanded-change'])
 
 const router = useRouter()
 const route = useRoute()
 const passportState = usePassportStore()
+const agentPendingStore = useAgentPendingStore()
+const AgentIcon = INocodeAiAgent;
 passportState.init()
-const expanded = ref(!shouldCollapseWorkbenchAiNav(route.name))
-const activeMenu = ref<'apps' | 'threads' | 'resources' | ''>('')
+const expanded = ref(resolveWorkbenchAiNavInitialExpanded(route.name))
+const activeMenu = ref<'apps' | 'threads' | ''>('')
 const threadsExpanded = ref(true)
 const hasRenderedThreadList = ref(false)
 const hasLoadedThreadList = ref(false)
@@ -255,7 +262,17 @@ const isAppsActive = computed(() => {
   return false;
 });
 
-const isResourcesActive = computed(() => route.path === '/market');
+const isAgentActive = computed(() => route.path === '/agent');
+const pendingCount = computed(() => agentPendingStore.pendingCount);
+const hasPendingAgent = computed(() => pendingCount.value > 0);
+
+const handleAgentClick = () => {
+  activeMenu.value = ''
+  void router.push({
+    path: '/agent',
+    query: hasPendingAgent.value ? { tab: 'confirmations' } : undefined,
+  })
+};
 
 // 监听路由变化，若离开应用页则重置选中状态
 watch(
@@ -264,16 +281,14 @@ watch(
     if (path !== "/" && path !== "/apps" && activeMenu.value === "apps") {
       activeMenu.value = "";
     }
-    if (path !== "/market" && activeMenu.value === "resources") {
-      activeMenu.value = "";
-    }
   },
 );
 
 watch(
   () => route.fullPath,
   () => {
-    if (!shouldCollapseWorkbenchAiNav(route.name) || !expanded.value) return
+    if (readWorkbenchAiNavRememberedExpanded() !== null || !expanded.value) return
+    if (!shouldCollapseWorkbenchAiNav(route.name)) return
 
     expanded.value = false
     emit('expanded-change', false)
@@ -286,11 +301,13 @@ const isNewChatActive = computed(() => {
 
 const toggleExpand = () => {
   expanded.value = !expanded.value
+  writeWorkbenchAiNavRememberedExpanded(expanded.value)
   if (expanded.value) {
     void syncThreadList()
   }
   emit('expanded-change', expanded.value)
 }
+
 
 const collapse = () => {
   if (!expanded.value) return
@@ -309,12 +326,6 @@ const handleAppsClick = () => {
   activeMenu.value = 'apps'
   router.push('/')
   emit('apps-click')
-}
-
-const handleResourcesClick = () => {
-  activeMenu.value = 'resources'
-  router.push('/market')
-  emit('resources-click')
 }
 
 const handleNewChat = () => {
@@ -676,6 +687,22 @@ defineExpose({
     font-size: 14px;
     font-weight: 500;
     margin-left: 10px;
+  }
+
+  .ai-nav__menu-item--agent {
+    position: relative;
+  }
+
+  .ai-nav__pending-dot {
+    position: absolute;
+    top: 4px;
+    left: 22px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: var(--el-color-danger);
+    border: 2px solid #fff;
+    box-sizing: content-box;
   }
 
   .ai-nav__chats {

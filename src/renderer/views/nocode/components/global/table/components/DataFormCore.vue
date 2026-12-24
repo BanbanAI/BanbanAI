@@ -6,6 +6,7 @@
           <form-display-fields
             v-if="showDisplayFields"
             :preHiddenColumnIds="preHiddenColumnIds"
+            :hidePreHiddenColumns="hidePreHiddenColumns"
             @update:hiddenColumnIds="emit('updateHiddenColumns', $event)"
           ></form-display-fields>
           <div class="icon-wrap" v-if="shareActionVisible" @click="emit('share')">
@@ -58,7 +59,9 @@
           </div>
         </div>
         <div :class="['form-wrap', { viewing: isViewing }]">
-          <related-sub-form-stack :row="row" :isViewing="isViewing" v-loading="!formReady" element-loading-custom-class="detail-loading-mask" :element-loading-text="$t('NocodeForm.loading')">
+          <related-sub-form-stack :row="row" :isViewing="isViewing" :showRelatedTabs="showRelatedTabs"
+            v-loading="!formReady" element-loading-custom-class="detail-loading-mask"
+            :element-loading-text="$t('NocodeForm.loading')">
             <slot name="form"></slot>
           </related-sub-form-stack>
         </div>
@@ -132,8 +135,11 @@ const props = withDefaults(defineProps<{
   showCopy?: boolean,
   showDelete?: boolean,
   showEdit?: boolean,
+  showRelatedTabs?: boolean,
+  hidePreHiddenColumns?: boolean,
 }>(), {
   showPrint: true,
+  showRelatedTabs: true,
 })
 
 const emit = defineEmits<{

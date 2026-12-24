@@ -215,6 +215,7 @@ import "dayjs/locale/zh-cn";
 import "dayjs/locale/en";
 import { executeFormulaCalculation } from "../../utils";
 import { resolveFormulaDisplayValue } from "../../formulaValue";
+import { isAutoComputeFormula } from "@common/utils/autoComputeConfig";
 import { findWidgetSoulByUID } from '@common/utils/element';
 import type { WidgetSoul } from '@common/types/project';
 import { getI18nLabelColon } from '@common/utils/i18n';
@@ -593,13 +594,13 @@ if (subType.value === 'autoCompute') {
     let cancelled = false;
     onCleanup(() => { cancelled = true; });
     if (subType.value !== 'autoCompute') return;
-    const { isNumber, decimalPlaces, aggregateType, otherTableFieldUID, dataFilter, computeType, formula } = extra.value;
+    const { isNumber, decimalPlaces, aggregateType, otherTableFieldUID, dataFilter, formula } = extra.value;
     const currentRow = props.params.tableUID === props.widget.formTableUID && props.row?.[props.widget.rowKey]
-      ? props.widget.getRow(props.row[props.widget.rowKey])
+      ? props.widget.getRow(props.row[props.widget.rowKey], props.row)
       : props.row;
     const currentTableFields = props.widget.getTable(props.params.tableUID)?.fields || [];
-    if (computeType === 'formula') {
-      // 公式计算
+    if (formula && isAutoComputeFormula(extra.value)) {
+      
       const result = await executeFormulaCalculation(
         formula,
         props.widget,
@@ -777,17 +778,21 @@ const relatedTableUID = computed(()=>{
   return props.widget.getRelatedTableUID(fieldUID.value);
 });
 
+const DEFAULT_DATE_FORMAT = "YYYY-MM-DD";
+
 const date = computed(()=>{
+  
+  const dateFormat = extra.value?.format || DEFAULT_DATE_FORMAT;
   const getDay = (d) => {
-    if (extra.value.dateLocale === 'en') {
-      return d.locale('en').format(extra.value.format);
+    if (extra.value?.dateLocale === 'en') {
+      return d.locale('en').format(dateFormat);
     } else {
-      return d.locale('zh-cn').format(extra.value.format);
+      return d.locale('zh-cn').format(dateFormat);
     }
   }
   if (subType.value === 'date') {
     if (!props.value) return "";
-    const day = dayjs(props.value, extra.value.format)
+    const day = dayjs(props.value, dateFormat)
     if (day.isValid()) {
       return getDay(day);
     } else {
@@ -801,7 +806,7 @@ const date = computed(()=>{
     if (!props.value) return "";
     if (props.value?.length === 2) {
       if (!props.value[0] || !props.value[1]) return "";
-      const days = [dayjs(props.value[0], extra.value.format), dayjs(props.value[1], extra.value.format)];
+      const days = [dayjs(props.value[0], dateFormat), dayjs(props.value[1], dateFormat)];
       if (days.every(day => day.isValid())) return `${getDay(days[0])} - ${getDay(days[1])}`
       else {
         const days = [dayjs(props.value[0]), dayjs(props.value[1])];

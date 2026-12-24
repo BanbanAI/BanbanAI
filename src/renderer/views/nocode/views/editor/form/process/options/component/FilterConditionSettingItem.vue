@@ -11,6 +11,7 @@
         v-if="props.filterRule"
         v-model="props.filterRule.logic"
         :disabled="props.disableConditionSetting || props.disableLogicSelect"
+        :persistent="false"
       >
         <el-option
           v-for="value in LogicalOperator"
@@ -68,6 +69,7 @@
               @change="getConfiguration(condition)"
               :disabled="props.disableConditionSetting"
               :no-data-text="$t('FilterConditionSettingItem.noField')"
+              :persistent="false"
             >
               <el-option
                 v-for="field in getDataFieldOptions(condition)"
@@ -86,6 +88,7 @@
             @change="changeFunc(condition)"
             v-model="condition.func"
             :disabled="props.disableConditionSetting || !condition.uid"
+            :persistent="false"
           >
             <el-option
               v-for="([key, value], index) in Object.entries(conditionFuncInfoMap.get(condition.uid) || {})"
@@ -101,6 +104,7 @@
             v-model="condition.type"
             @change="changeFunc(condition)"
             :disabled="props.disableConditionSetting || !condition.uid || !condition.func || (condition.func === RuleFunc.DYNAMIC)"
+            :persistent="false"
           >
             <el-option
               :value="FormConditionValueType.CUSTOM"
@@ -141,6 +145,7 @@
               :placeholder="$t('FilterConditionSettingItem.selectField')"
               :disabled="props.disableConditionSetting || !condition.uid || !condition.func"
               :no-data-text="$t('FilterConditionSettingItem.noField')"
+              :persistent="false"
             >
               <el-option
                 v-for="field in getCurrentFieldOptions(condition)"
@@ -659,6 +664,7 @@ const getFieldOption = (fields: Field[]) => {
   if(!fields || !Array.isArray(fields)) return result
   for(const field of fields) {
     if(isSystemField(field)) continue
+    if(!field.meta?.extra?.widgetType) continue
     if(field.meta?.extra?.widgetType == 'widget.form.dateRangePicker') continue
     if(field.meta?.extra?.relatedTableUID) continue
 

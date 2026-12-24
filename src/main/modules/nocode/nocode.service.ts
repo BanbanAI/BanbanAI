@@ -27,7 +27,7 @@ import { createWriteStream, existsSync } from 'fs';
 import { zip } from '@main/utils/zip'
 import os from "os";
 import { getRuntime } from '@main/runtime';
-import { getFormulaStr, rowsDefaultValueCalculation } from "@common/utils/formula";
+import { rowsDefaultValueCalculation } from "@common/utils/formula";
 import { countSerialNumber } from '../formData/utils';
 import { assignFieldsAuth } from '@common/utils/element';
 import * as XLSX from 'xlsx';
@@ -1606,7 +1606,11 @@ export class NocodeService implements OnApplicationBootstrap {
     let postMutationInBackground = false;
 
     try {
-      const importMode = extraData?.importMode || 'addData';
+      const rawImportMode = extraData?.importMode ?? 'addData';
+      const importMode = rawImportMode === 'overWrite' ? 'overwrite' : rawImportMode;
+      if (importMode !== 'addData' && importMode !== 'overwrite') {
+        throw new Error(`不支持的导入模式：${String(rawImportMode)}`);
+      }
       if (importTaskId) {
         this.importExcelProgressTasks.set(importTaskId, {
           ...(this.importExcelProgressTasks.get(importTaskId) || { taskId: importTaskId, percent: 0 }),
@@ -1849,7 +1853,7 @@ export class NocodeService implements OnApplicationBootstrap {
 
       if (serialNumberOfNotImp.length) await saveNocodeRuntimeState(this.nocodesDir, nocodeId, runtimeState); // 保存自动编号计数
 
-      if (extraData.fillDefaultValue && importMode === 'addData') {
+      if (importMode === 'addData') {
         const subFormFields = table.fields.filter(field => field.meta?.extra?.widgetType === 'widget.form.subform');
         for (const row of rows) {
           row[SystemField.UUID] ||= unique();
@@ -1863,7 +1867,6 @@ export class NocodeService implements OnApplicationBootstrap {
 
       // 只有当fillDefaultValue为true时才处理默认值和公式字段
       if (extraData.fillDefaultValue) { 
-        const formulaFields = []
         const defaultFields = []
         const isUseField = Object.keys(mapping).map(col => mapping[col]);
 
@@ -1883,10 +1886,6 @@ export class NocodeService implements OnApplicationBootstrap {
               if((extra?.defaultValueType == 'custom' || extra?.linkType == 'form') && hasConfiguredValue(extra?.defaultValue)) {
                 defaultFields.push({...subField, uid: `${f.uid}.${subField.uid}`});
               }
-
-              if(extra?.defaultValueType == 'formula' && !isEmpty(getFormulaStr(extra?.formula))) {
-                formulaFields.push({...subField, uid: `${f.uid}.${subField.uid}`});
-              }
             }
             continue
           }
@@ -1896,21 +1895,28 @@ export class NocodeService implements OnApplicationBootstrap {
           if((extra?.defaultValueType == 'custom' || extra?.linkType == 'form') && hasConfiguredValue(extra?.defaultValue)) {
             defaultFields.push(f);
           }
-          if(extra?.defaultValueType == 'formula' && !isEmpty(getFormulaStr(extra?.formula))) {
-            formulaFields.push(f);
-          }
         }
 
-        try {
-          rowsDefaultValueCalculation(rows, {formulaFields, defaultFields}, table, formData);
-        } catch (err) {
-          this.logger.error(`edit data formula calculation error:`, err);
+        if (defaultFields.length) {
+          try {
+            rowsDefaultValueCalculation(rows, {formulaFields: [], defaultFields}, table, formData);
+          } catch (err) {
+            this.logger.error(`edit data default value calculation error:`, err);
+          }
         }
       }
 
+      const mappedFieldUids = new Set<string>([
+        ...Object.values(mapping),
+        ...Object.values(subformMappings).flatMap(inner => Object.values(inner)),
+      ].map(String));
+      this.formDataService.calculateFormulaFieldsForRows(formData, table, rows, {
+        excludeFieldUids: mappedFieldUids,
+      });
+
       rows.forEach(row => convertMarkdownEditorRowValues(row, table, formData));
 
-      if (!extraData.importMode || extraData.importMode === 'addData') {
+      if (importMode === 'addData') {
         const shouldTriggerImportFlow = this.shouldTriggerImportTodo(formData, tableUID, runtime);
         if (rows.length > 0) {
           if (shouldTriggerImportFlow) {
@@ -1939,6 +1945,7 @@ export class NocodeService implements OnApplicationBootstrap {
             throw error;
           }
         }
+        addedCount += Array.isArray(addResult?.data) ? addResult.data.length : rows.length;
         if (shouldTriggerImportFlow && runtime !== FormTableRuntime.FORM_EDITOR && rows.length > 0) {
           postMutationInBackground = true;
           await this.startImportPostMutationTasks(
@@ -1956,11 +1963,25 @@ export class NocodeService implements OnApplicationBootstrap {
             await this.formDataService.getAccount(),
           );
         }
-      } else if (extraData.importMode === 'overWrite') {
+      } else if (importMode === 'overwrite') {
         const rowsToAdd: Row[] = []
         const postMutationBatches: ImportPostMutationBatch[] = [];
         const rowGroup: Record<string, Row[]> = {}
-        const identifierFieldUid = mapping[extraData.identifierField];
+        
+        const identifierFieldUid = String(mapping[extraData.identifierField] || extraData.identifierField || '') as FieldUID;
+        if (!identifierFieldUid || !table.fields.some(field => field.uid === identifierFieldUid)) {
+          throw new Error(`覆盖更新的唯一标识字段无法解析：${extraData.identifierField || '未指定'}。请传入唯一字段 UID，或 mapping 中对应的列键。`);
+        }
+        if (!Object.values(mapping).map(String).includes(identifierFieldUid)) {
+          throw new Error('覆盖导入的唯一标识字段必须包含在 mapping 中，否则无法匹配已有数据。');
+        }
+        const blankIdentifierRows = rows.filter(row => {
+          const value = row[identifierFieldUid];
+          return value === null || value === undefined || String(value).trim() === '';
+        });
+        if (blankIdentifierRows.length > 0) {
+          throw new Error(`覆盖导入有 ${blankIdentifierRows.length} 行唯一标识为空，已中止且未写入任何数据。`);
+        }
         const uuidField = getUUIDSystemField(table.fields);
         // 循环遍历rows，将唯一标识字段值相同的数据合并到一个数组中，以唯一标识字段值为key，放在rowGroup中
         for (const row of rows) {
@@ -2068,7 +2089,7 @@ export class NocodeService implements OnApplicationBootstrap {
               eventId: addIntent?.eventId,
             });
           }
-          addedCount += rowsToAdd.length;
+          addedCount += Array.isArray(addResult?.data) ? addResult.data.length : rowsToAdd.length;
         }
         if (postMutationBatches.length > 0) {
           postMutationInBackground = true;
@@ -2106,11 +2127,13 @@ export class NocodeService implements OnApplicationBootstrap {
       }
     }
 
+    const successImportCount = addedCount + updatedCount;
     const result = {
-      successImportCount: rows.length,
+      successImportCount,
       total: totalCount,
       updatedCount: updatedCount,
       addedCount: addedCount,
+      failedCount: Math.max(totalCount - successImportCount, 0),
       errorReport,
     };
 

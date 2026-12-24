@@ -40,7 +40,10 @@ export class Radar extends Echarts {
                 name: "axis-y",
                 alias: i18next.t("axis-y"),
                 type: "field(aggs=sum|none|max|min|mean|count|distinct, min=0)",
-                default: [{ "uid": [PrivateDataConnectionUID, PrivateDataTableUID, "f_2"], "__opt_type": "field", "summary": "sum" }]
+                default: [
+                  { "uid": [PrivateDataConnectionUID, PrivateDataTableUID, "f_2"], "__opt_type": "field", "summary": "sum" },
+                  { "uid": [PrivateDataConnectionUID, PrivateDataTableUID, "f_3"], "__opt_type": "field", "summary": "sum" }
+                ]
               },
               {
                 name: "axis-fields",
@@ -715,14 +718,15 @@ export class Radar extends Echarts {
       fields: [
         { uid: "f_1", alias: "名称", type: "string" },
         { uid: "f_2", alias: "数值", type: "number" },
+        { uid: "f_3", alias: "数值2", type: "number" },
       ],
       rows: [
-        { f_1: '示例一', f_2: 36 },
-        { f_1: '示例二', f_2: 18 },
-        { f_1: '示例三', f_2: 25 },
-        { f_1: '示例四', f_2: 20 },
-        { f_1: '示例五', f_2: 40 },
-        { f_1: '示例六', f_2: 27 },
+        { f_1: '示例一', f_2: 36, f_3: 22 },
+        { f_1: '示例二', f_2: 18, f_3: 34 },
+        { f_1: '示例三', f_2: 25, f_3: 15 },
+        { f_1: '示例四', f_2: 20, f_3: 30 },
+        { f_1: '示例五', f_2: 40, f_3: 26 },
+        { f_1: '示例六', f_2: 27, f_3: 38 },
       ],
     };
   }

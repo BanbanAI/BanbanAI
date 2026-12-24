@@ -3,6 +3,7 @@ import { calculateAggregation } from "@renderer/utils/autoCompute";
 import { formatNumberWithSeparator } from "@common/utils/amount";
 import { isNocodeFormData, SystemField, isSystemField, transformCondition } from "@common/utils/connection";
 import { replaceByFormula, findIdByFormula, collectFormulaFieldUsages, createFormulaRuntimeByWidget, getFormulaStr } from "@common/utils/formula";
+import { isAutoComputeFormula } from "@common/utils/autoComputeConfig";
 import { SelectIdOfForm, FormLinkageCondition, SelectChoice, DefinedOptions, LogicalOperator } from "@renderer/b2/types";
 import { AbstractForm, FormElement, SubFormRow } from "@renderer/b2/controllers/form";
 import resource from "./locales";
@@ -715,7 +716,9 @@ export class AutoCompute extends FormElement {
   }
 
   get computeType() {
-    return this.getOption<"quickCompute"|"formula">("compute-type");
+    const type = this.getOption<"quickCompute"|"formula">("compute-type");
+    if (type) return type;
+    return isAutoComputeFormula(this.field?.meta?.extra) ? "formula" : type;
   }
 
   private getOtherTableMeta() {
@@ -757,7 +760,7 @@ export class AutoCompute extends FormElement {
   }
 
   get formulaValue() {
-    return this.getOption<string>("compute-formula");
+    return this.getOption<string>("compute-formula") || this.field?.meta?.extra?.formula;
   }
 
   get formulaValueStr() {

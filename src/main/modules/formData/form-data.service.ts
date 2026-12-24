@@ -7,10 +7,11 @@ import { countSerialNumber, evaluateCondition, parseTables, systemColumnUtil, tr
 import { NOCODES_DIR, PREFERENCES, UPLOADS_DIR } from '@main/constants';
 import { unique } from '@common/utils/unique';
 import { Account, isSystemAdminAccount } from '@common/types/account';
-import { rowsDefaultValueCalculation, createFormulaRuntimeByData, type FormulaRuntime, expandLegacyNoProcessDataPermissionGroups, findIdByFormula, FormDataStage, funcMap, getCreateOwnerSystemField, getDataOwnerSystemField, getDefaultDataPermissionOther, getFlowById, getFlows, getFormulaFields, getNocodeDataSourceTableByUID, getUpdateOwnerSystemField, getUUIDSystemField, hasConfiguredValue, isAnonymousAccount, isBuiltinField, isMeetConditionsByRow, isSystemField, normalizeDataPermissionStatus, replaceByFormula, replaceColFieldsByFormula, replaceUID, SystemField, transformCondition, transformFilterRule, getFormulaStr } from "@common/utils";
+import { rowsDefaultValueCalculation, collectFormulaFields, collectTableFormulaFields, createFormulaRuntimeByData, type FormulaRuntime, expandLegacyNoProcessDataPermissionGroups, findIdByFormula, FormDataStage, funcMap, getCreateOwnerSystemField, getDataOwnerSystemField, getDefaultDataPermissionOther, getFlowById, getFlows, getFormulaFields, getNocodeDataSourceTableByUID, getUpdateOwnerSystemField, getUUIDSystemField, hasConfiguredValue, isAnonymousAccount, isBuiltinField, isDefaultFormulaField, isMeetConditionsByRow, isSystemField, isTableFormulaField, normalizeDataPermissionStatus, replaceByFormula, replaceColFieldsByFormula, replaceUID, SystemField, transformCondition, transformFilterRule, getFormulaStr } from "@common/utils";
 import { isDataOwnerEnabledTable } from '@common/utils/connection';
 import { mergeUpdateFieldIds } from '@common/utils/updateFieldIds';
 import { getNocodeBody, getNocodeRuntimeState, getRuntimeCounter, saveNocodeRuntimeState, setRuntimeCounter } from '@main/utils';
+import { bumpAggregateBucketVersion, getAggregateBucketVersionKey } from '@main/utils/aggregate-bucket-version';
 import { ConnectionUtils } from '../project/connection.utils';
 import { DbManager } from './db.manager';
 import { RequestStorage } from '@main/middleware';
@@ -26,6 +27,8 @@ import { extname, join, relative, resolve, sep } from "path";
 import { ProjectService } from '../project/project.services';
 import { Preferences } from '../common';
 import { buildAggregateBucketByOptions, type AggregateRuntimeSource } from '@common/utils/aggregateTable';
+import { applyQueryOptionsToRows } from '@common/utils/aggregateTableShared';
+import { LRUCache } from "lru-cache";
 import { evaluateFormulaWithRuntime } from '@common/utils/formula';
 import { DraftStorageStateService } from './draft-storage-state.service';
 import { ProjectionChangePublishToken, ScheduledTriggerRepository } from './scheduled-trigger/scheduled-trigger.repository';
@@ -70,7 +73,7 @@ type UniqueRowDescriptor = {
   rowUUID?: string;
 }
 
-type UniqueValidationError = Error & {
+export type UniqueValidationError = Error & {
   duplicateIssues?: FormValidateDuplicateIssue[];
 }
 
@@ -160,6 +163,17 @@ type InternalReadDataOptions = {
   fieldUIDsMap?: Record<string, string[]>;
   enforceFieldReadAuth?: boolean;
   skipReadPermission?: boolean;
+  skipCount?: boolean;
+  skipOrganizeFields?: boolean;
+}
+
+const AGGREGATE_BUCKET_CACHE_TTL = 5 * 60 * 1000;
+const AGGREGATE_BUCKET_CACHE_MAX_ENTRIES = 32;
+
+type AggregateBucketCacheEntry = {
+  tableName: string;
+  fields: Field[];
+  rows: Row[];
 }
 
 type FieldPermissionResolveContext = {
@@ -243,6 +257,22 @@ const stringifyUniqueValue = (value: any) => {
     return String(value);
   }
 };
+const OWNER_ACCOUNT_FIELD_NAMES = new Set<string>([
+  SystemField.CREATE_OWNER,
+  SystemField.UPDATE_OWNER,
+  SystemField.DATA_OWNER,
+  SystemField.CURRENT_OWNER,
+]);
+const normalizeAccountFieldValue = (value: any): any => {
+  if (value === undefined || value === null) return value;
+  if (Array.isArray(value)) return value.map(normalizeAccountFieldValue);
+  if (typeof value === "object") {
+    const id = (value as Record<string, any>).id;
+    return typeof id === "string" || typeof id === "number" ? String(id) : null;
+  }
+  if (typeof value === "string" && value === "[object Object]") return null;
+  return value;
+};
 const FLOW_TRIGGER_EXECUTION_BATCH_SIZE = 100;
 
 @Injectable()
@@ -256,6 +286,12 @@ export class FormDataService implements OnApplicationBootstrap {
   private flowDerivedPostMutationEnqueuer?: (options: FlowDerivedPostMutationOptions) => Promise<unknown>;
   private flowDerivedPostMutationPreparer?: (options: FlowDerivedPostMutationOptions) => Promise<{ taskId: string } | null>;
   private flowDerivedPostMutationFailureHandler?: (taskId: string, error: unknown) => Promise<void>;
+  private aggregateBucketCache = new LRUCache<string, AggregateBucketCacheEntry>({
+    max: AGGREGATE_BUCKET_CACHE_MAX_ENTRIES,
+    ttl: AGGREGATE_BUCKET_CACHE_TTL,
+    updateAgeOnGet: true,
+  });
+  private aggregateBucketInflight = new Map<string, Promise<AggregateBucketCacheEntry | undefined>>();
 
   constructor(
     @Inject(forwardRef(() => ConnectionUtils)) private readonly connectionUtils: ConnectionUtils,
@@ -415,10 +451,12 @@ export class FormDataService implements OnApplicationBootstrap {
   }
 
   private shouldCheckGlobalUnique(table: Table, field: Field) {
+    const extra = field.meta?.extra;
     if (table?.meta?.extra?.primaryTable) {
-      return !!field.meta?.extra?.isGlobalUnique;
+      return !!extra?.isGlobalUnique;
     }
-    return !!field.meta?.extra?.isUnique;
+    
+    return !!(extra?.isUnique || extra?.isGlobalUnique);
   }
 
   private shouldCheckSubFormUnique(table: Table, field: Field) {
@@ -4467,6 +4505,87 @@ export class FormDataService implements OnApplicationBootstrap {
     return rows.map((row) => normalizeRow(row, targetTable));
   }
 
+  
+  calculateFormulaFieldsForRows(
+    formData: NocodeFormData,
+    table: Table,
+    rows: Row[],
+    options: {
+      excludeFieldUids?: Set<string>;
+      evaluateAll?: boolean;
+      fieldFilter?: (field: Field) => boolean;
+      preserveProvidedDefaultFormula?: boolean;
+    } = {},
+  ) {
+    const formulaFields = collectTableFormulaFields(formData, table).filter((field) => {
+      const rawUid = field.uid.split(".").pop() || field.uid;
+      return !options.excludeFieldUids?.has(rawUid)
+        && (!options.fieldFilter || options.fieldFilter(field));
+    });
+    if (!formulaFields.length) return rows;
+
+    const shouldSkipFormulaField = options.preserveProvidedDefaultFormula
+      ? this.buildProvidedDefaultFormulaSkipPredicate(formulaFields)
+      : undefined;
+    const dependencies = new Map<string, string[]>();
+    for (const field of formulaFields) {
+      dependencies.set(
+        field.uid,
+        collectFormulaFields(getFormulaStr(field.meta?.extra?.formula), formData.tables),
+      );
+    }
+    for (const row of rows) {
+      const applicable = options.evaluateAll
+        ? formulaFields.filter((field) => {
+          if (!field.uid.includes(".")) return true;
+          
+          const parentUid = field.uid.split(".")[0];
+          const subRows = row[parentUid];
+          return Array.isArray(subRows) && subRows.length > 0;
+        })
+        : formulaFields.filter((field) => (
+          (dependencies.get(field.uid) || []).every((uid) => (
+            Object.prototype.hasOwnProperty.call(row, uid.split(".")[0])
+          ))
+        ));
+      if (!applicable.length) continue;
+      try {
+        rowsDefaultValueCalculation(
+          [row],
+          { formulaFields: applicable, defaultFields: [] },
+          table,
+          formData,
+          shouldSkipFormulaField,
+        );
+      } catch (error) {
+        this.logger.error("formula recalculation failed", table.uid, error);
+      }
+    }
+    return rows;
+  }
+
+  private buildProvidedDefaultFormulaSkipPredicate(
+    formulaFields: Field[],
+  ): (fieldUID: string, row: Row, subRow?: Row) => boolean {
+    const defaultFormulaUids = new Set(
+      formulaFields.filter(isDefaultFormulaField).map((field) => String(field.uid)),
+    );
+    const isBlank = (value: unknown) => (
+      Array.isArray(value)
+        ? value.length === 0
+        : value === undefined || value === null || value === ""
+    );
+    return (fieldUID, row, subRow) => {
+      if (!defaultFormulaUids.has(fieldUID)) return false;
+      const [, subFieldUid] = fieldUID.split(".");
+      if (subFieldUid) {
+        
+        return subRow ? !isBlank(subRow[subFieldUid]) : false;
+      }
+      return !isBlank(row[fieldUID]);
+    };
+  }
+
   private applyCreateDefaults(
     rows: Row[],
     targetTable: Table,
@@ -4487,7 +4606,7 @@ export class FormDataService implements OnApplicationBootstrap {
           const extra = subField.meta?.extra;
           if ((extra?.defaultValueType === "custom" || extra?.linkType === "form") && hasConfiguredValue(extra?.defaultValue)) {
             defaultFields.push({ ...subField, uid: key as FieldUID });
-          } else if (extra?.defaultValueType === "formula" && !isEmpty(getFormulaStr(extra?.formula))) {
+          } else if (isTableFormulaField(subField)) {
             formulaFields.push({ ...subField, uid: key as FieldUID });
           }
         }
@@ -4501,7 +4620,7 @@ export class FormDataService implements OnApplicationBootstrap {
       const extra = field.meta?.extra;
       if ((extra?.defaultValueType === "custom" || extra?.linkType === "form") && hasConfiguredValue(extra?.defaultValue)) {
         defaultFields.push(field);
-      } else if (extra?.defaultValueType === "formula" && !isEmpty(getFormulaStr(extra?.formula))) {
+      } else if (isTableFormulaField(field)) {
         formulaFields.push(field);
       }
     }
@@ -6755,6 +6874,9 @@ export class FormDataService implements OnApplicationBootstrap {
       [row] = await this.transformRelatedField([row], nocodeId, table, nocodeBody, stage, {
         transformRelatedResultObject: options?.transformRelatedResultObject,
         transformFormData: options?.transformFormData,
+        preserveRelatedIds: options?.preserveRelatedIds,
+        preserveRelatedValues: options?.preserveRelatedValues,
+        relatedFieldUIDs: options?.relatedFieldUIDs,
       });
     }
 
@@ -7318,6 +7440,8 @@ export class FormDataService implements OnApplicationBootstrap {
       },
       transformFormData: options?.transformFormData,
       fieldUIDsMap: internalOptions?.fieldUIDsMap,
+      skipCount: internalOptions?.skipCount,
+      skipOrganizeFields: internalOptions?.skipOrganizeFields,
     });
     return buckets;
   }
@@ -7403,12 +7527,31 @@ export class FormDataService implements OnApplicationBootstrap {
     }
   }
 
+  private aggregateReferenceNeedsSubRows(
+    reference: { fieldUID?: FieldUID | "_count" | null; subFieldUID?: FieldUID | "_count" | null; },
+    relationFieldUID?: FieldUID,
+  ) {
+    if (!relationFieldUID) return false;
+    if (reference.subFieldUID) return true;
+    if (!reference.fieldUID) return false;
+    return reference.fieldUID === "_count" || reference.fieldUID === relationFieldUID;
+  }
+
+  private aggregateFilterRuleTouchesRelationField(filterRule: FilterRule | null | undefined, relationFieldUID?: FieldUID) {
+    if (!relationFieldUID) return false;
+    return (filterRule?.conditions || []).some(condition => {
+      const uid = String(condition?.uid || "");
+      return !!uid && (uid === relationFieldUID || uid.startsWith(`${relationFieldUID}.`));
+    });
+  }
+
   private collectAggregateRequiredFieldUIDs(
     source: AggregateRuntimeSource,
     aggregateTable: AggregateTable,
   ) {
     const mainFieldUIDsMap = new Map<string, Set<string>>();
     const subFieldUIDsMap = new Map<string, Set<string>>();
+    const requiredSubRowSourceUIDs = new Set<string>();
     const sourceTableInfoMap = new Map<string, {
       mainTable?: Table;
       subTable?: Table;
@@ -7441,6 +7584,13 @@ export class FormDataService implements OnApplicationBootstrap {
         relationFieldUID,
         subRelationFieldUID,
       });
+      if (
+        subTable
+        && relationFieldUID
+        && this.aggregateFilterRuleTouchesRelationField(sourceTable.filterRule, relationFieldUID)
+      ) {
+        requiredSubRowSourceUIDs.add(sourceTable.uid);
+      }
 
       const mainFieldUIDs = ensureFieldUIDSet(mainFieldUIDsMap, mainTable?.uid);
       const subFieldUIDs = ensureFieldUIDSet(subFieldUIDsMap, subTable?.uid) || new Set<string>();
@@ -7473,6 +7623,9 @@ export class FormDataService implements OnApplicationBootstrap {
         const subFieldUIDs = ensureFieldUIDSet(subFieldUIDsMap, sourceTableInfo.subTable?.uid) || new Set<string>();
         if (!mainFieldUIDs) return;
         this.addAggregateReferenceFieldUIDs(item, !!sourceTableInfo.subTable, mainFieldUIDs, subFieldUIDs);
+        if (sourceTableInfo.subTable && this.aggregateReferenceNeedsSubRows(item, sourceTableInfo.relationFieldUID)) {
+          requiredSubRowSourceUIDs.add(item.sourceUID);
+        }
       });
     });
 
@@ -7487,6 +7640,15 @@ export class FormDataService implements OnApplicationBootstrap {
         const subFieldUIDs = ensureFieldUIDSet(subFieldUIDsMap, sourceTableInfo.subTable?.uid) || new Set<string>();
         if (!mainFieldUIDs) return;
         this.addAggregateReferenceFieldUIDs(variable, !!sourceTableInfo.subTable, mainFieldUIDs, subFieldUIDs);
+        if (sourceTableInfo.subTable && this.aggregateReferenceNeedsSubRows(variable, sourceTableInfo.relationFieldUID)) {
+          requiredSubRowSourceUIDs.add(variable.sourceUID);
+        }
+        if (
+          sourceTableInfo.subTable
+          && this.aggregateFilterRuleTouchesRelationField(variable.filterRule, sourceTableInfo.relationFieldUID)
+        ) {
+          requiredSubRowSourceUIDs.add(variable.sourceUID);
+        }
         this.collectAggregateFilterRuleFieldUIDs(
           variable.filterRule,
           sourceTableInfo.relationFieldUID,
@@ -7500,6 +7662,7 @@ export class FormDataService implements OnApplicationBootstrap {
     return {
       mainFieldUIDsMap: toRecord(mainFieldUIDsMap),
       subFieldUIDsMap: toRecord(subFieldUIDsMap),
+      requiredSubRowSourceUIDs,
     };
   }
 
@@ -7534,7 +7697,7 @@ export class FormDataService implements OnApplicationBootstrap {
       const validTableUIDSet = new Set((runtimeSource.tables || []).map(table => table.uid));
       const rawSourceTableUIDs = sourceTables.map(item => item.tableUID).filter(Boolean) as TableUID[];
       const validSourceTableUIDs = Array.from(new Set(rawSourceTableUIDs)).filter(uid => validTableUIDSet.has(uid));
-      const { mainFieldUIDsMap, subFieldUIDsMap } = this.collectAggregateRequiredFieldUIDs(runtimeSource, scopedAggregateTable);
+      const { mainFieldUIDsMap, subFieldUIDsMap, requiredSubRowSourceUIDs } = this.collectAggregateRequiredFieldUIDs(runtimeSource, scopedAggregateTable);
       const sourceBuckets = validSourceTableUIDs.length ? await this.getData(fallbackNocodeId, validSourceTableUIDs, {
         stage: options?.stage,
         enabledStage: options?.enabledStage,
@@ -7542,12 +7705,15 @@ export class FormDataService implements OnApplicationBootstrap {
         scope: options?.scope,
       }, {
         fieldUIDsMap: mainFieldUIDsMap,
+        skipCount: true,
+        skipOrganizeFields: true,
       }) : [];
 
       const sourceBucketMap = new Map<string, Bucket>(sourceBuckets.map(bucket => [bucket.tableId, bucket]));
       const subTableBucketCache = new Map<string, Row[]>();
       for (const sourceTable of sourceTables) {
         if (!sourceTable.subTableUID) continue;
+        if (!requiredSubRowSourceUIDs.has(sourceTable.uid)) continue;
         const mainTable = (runtimeSource.tables || []).find(item => item.uid === sourceTable.tableUID);
         const subTable = (runtimeSource.tables || []).find(item => item.uid === sourceTable.subTableUID);
         const mainBucket = sourceBucketMap.get(sourceTable.tableUID || "");
@@ -7586,6 +7752,8 @@ export class FormDataService implements OnApplicationBootstrap {
             fieldUIDsMap: {
               [subTable.uid]: subFieldUIDsMap[subTable.uid] || [],
             },
+            skipCount: true,
+            skipOrganizeFields: true,
           });
           subRows = subBucket?.rows || [];
           subTableBucketCache.set(subCacheKey, subRows);
@@ -7657,6 +7825,58 @@ export class FormDataService implements OnApplicationBootstrap {
     });
   }
 
+  private invalidateAggregateBucketCache(nocodeId: string) {
+    bumpAggregateBucketVersion(nocodeId);
+  }
+
+  private getAggregateDataVersionKey(nocodeIds: string[]) {
+    return getAggregateBucketVersionKey(nocodeIds);
+  }
+
+  private buildAggregateBucketFromCache(
+    aggregateTable: AggregateTable,
+    entry: AggregateBucketCacheEntry,
+    options?: QueryOptions,
+  ): Bucket {
+    const pagingResult = applyQueryOptionsToRows(aggregateTable.uid, entry.rows, options || {});
+    return {
+      tableId: aggregateTable.uid,
+      tableName: entry.tableName,
+      fields: entry.fields,
+      rows: pagingResult.rows.map(row => ({ ...row })),
+      count: pagingResult.count,
+    } as Bucket;
+  }
+
+  private async computeAggregateBucketCacheEntry(
+    source: AggregateRuntimeSource,
+    aggregateTable: AggregateTable,
+    runtimeSources: AggregateRuntimeSource[],
+    fallbackNocodeId: string,
+    options: QueryOptions | undefined,
+    cacheKey: string,
+  ): Promise<AggregateBucketCacheEntry | undefined> {
+    const bucket = await this.buildAggregateBucketBySource(
+      source,
+      aggregateTable,
+      runtimeSources,
+      fallbackNocodeId,
+      {
+        stage: options?.stage,
+        enabledStage: options?.enabledStage,
+        scope: options?.scope,
+      },
+    );
+    if (!bucket) return undefined;
+    const entry: AggregateBucketCacheEntry = {
+      tableName: bucket.tableName,
+      fields: bucket.fields,
+      rows: bucket.rows,
+    };
+    this.aggregateBucketCache.set(cacheKey, entry);
+    return entry;
+  }
+
   private async buildAggregateBucketByTableUID(
     tableUID: TableUID,
     options: QueryOptions | undefined,
@@ -7666,13 +7886,47 @@ export class FormDataService implements OnApplicationBootstrap {
     const resolved = this.resolveAggregateSource(runtimeSources, tableUID);
     if (!resolved) return undefined;
     const { source, aggregateTable } = resolved;
-    return await this.buildAggregateBucketBySource(
-      source,
-      aggregateTable,
-      runtimeSources,
+
+    const account = await this.getAccount();
+    const nocodeIds = Array.from(new Set([
       fallbackNocodeId,
-      options,
-    );
+      ...runtimeSources.map(item => item.nocodeId),
+    ].filter(Boolean) as string[]));
+    const versionKey = this.getAggregateDataVersionKey(nocodeIds);
+    const cacheKey = JSON.stringify([
+      fallbackNocodeId,
+      source.uid,
+      aggregateTable.uid,
+      options?.useEditorSources ? "editor" : "runtime",
+      options?.stage ?? null,
+      options?.enabledStage ?? null,
+      options?.scope ?? null,
+      account?.id || "",
+      versionKey,
+    ]);
+
+    const cached = this.aggregateBucketCache.get(cacheKey);
+    if (cached) {
+      return this.buildAggregateBucketFromCache(aggregateTable, cached, options);
+    }
+
+    let inflight = this.aggregateBucketInflight.get(cacheKey);
+    if (!inflight) {
+      inflight = this.computeAggregateBucketCacheEntry(
+        source,
+        aggregateTable,
+        runtimeSources,
+        fallbackNocodeId,
+        options,
+        cacheKey,
+      ).finally(() => {
+        this.aggregateBucketInflight.delete(cacheKey);
+      });
+      this.aggregateBucketInflight.set(cacheKey, inflight);
+    }
+    const entry = await inflight;
+    if (!entry) return undefined;
+    return this.buildAggregateBucketFromCache(aggregateTable, entry, options);
   }
 
   async previewAggregateTable(
@@ -7725,12 +7979,18 @@ export class FormDataService implements OnApplicationBootstrap {
         if (dependency) result.add(dependency.uid);
       }
     } else {
-      const firstField = businessFields.find(field => [
+      
+      const titleWidgetTypes = [
         "widget.form.textInput",
         "widget.form.radioGroup",
         "widget.form.treeSelect",
-        "widget.form.serialNumber",
-      ].includes(field.meta?.extra?.widgetType)) || businessFields[0];
+        "widget.form.memberSelect",
+      ];
+      const firstField = businessFields.find(field => (
+        titleWidgetTypes.includes(field.meta?.extra?.widgetType)
+      )) || businessFields.find(field => (
+        field.meta?.extra?.widgetType === "widget.form.serialNumber"
+      )) || businessFields[0];
       if (firstField) result.add(firstField.uid);
     }
     return Array.from(result);
@@ -8067,6 +8327,9 @@ export class FormDataService implements OnApplicationBootstrap {
         bucket.rows = await this.transformRelatedField(rows, nocodeId, table, nocodeBody, stage, {
           transformFormData: options?.transformFormData,
           transformRelatedResultObject: options?.transformRelatedResultObject,
+          preserveRelatedIds: options?.preserveRelatedIds,
+          preserveRelatedValues: options?.preserveRelatedValues,
+          relatedFieldUIDs: options?.relatedFieldUIDs,
           internalOptions,
         });
       }
@@ -8523,12 +8786,23 @@ export class FormDataService implements OnApplicationBootstrap {
     options?: {
       transformFormData?: boolean,
       transformRelatedResultObject?: boolean,
+      preserveRelatedIds?: boolean,
+      preserveRelatedValues?: boolean,
+      relatedFieldUIDs?: string[],
       internalOptions?: InternalReadDataOptions,
     }
   ) {
-    const { transformFormData = false, transformRelatedResultObject = false } = options || {};  
+    const {
+      transformFormData = false,
+      transformRelatedResultObject = false,
+      preserveRelatedIds = false,
+      preserveRelatedValues = false,
+      relatedFieldUIDs,
+    } = options || {};  
     const relatedFields = table.fields?.filter(field => {
       return field.meta?.extra?.widgetType === "widget.form.relatedData"
+    }).filter(field => {
+      return !relatedFieldUIDs?.length || relatedFieldUIDs.includes(field.uid);
     }).map(field => {
       return {
         fieldId: field?.uid,
@@ -8536,36 +8810,47 @@ export class FormDataService implements OnApplicationBootstrap {
       }
     });
 
-    const relatedTables: Set<string> = new Set();
-    const filters = {}
     if(relatedFields.length === 0) return rows;
+    const relatedTables: Set<string> = new Set();
+    const relatedIdSets = new Map<string, Set<string>>();
     for(const row of rows) {
       for(const key of Object.keys(row)) {
-        if(!relatedFields.some(item => item.fieldId === key)) continue;
+        const relatedField = relatedFields.find(item => item.fieldId === key);
+        if(!relatedField) continue;
 
-        const relatedTableUID = relatedFields.find(item => item.fieldId === key)?.relatedTableUID;
+        const relatedTableUID = relatedField.relatedTableUID;
         if(!relatedTableUID) continue;
 
         relatedTables.add(relatedTableUID)
-        const relatedTableContext = this.resolveTableSourceContext(nocodeBody, nocodeId, relatedTableUID as TableUID);
-        const uuidFiledId = relatedTableContext.uuidField?.uid;
-        if (!uuidFiledId) continue;
-        if(!filters[relatedTableUID]) {
-          filters[relatedTableUID] = {
-            "$or": []
-          }
+        const relatedIds = (Array.isArray(row[key]) ? row[key] : [row[key]])
+          .filter(item => item !== undefined && item !== null && item !== '');
+        if (!relatedIds.length) continue;
+        let idSet = relatedIdSets.get(relatedTableUID);
+        if (!idSet) {
+          idSet = new Set();
+          relatedIdSets.set(relatedTableUID, idSet);
         }
-        filters[relatedTableUID].$or.push({
-          [uuidFiledId]: {
-            '$in': [ row[key] ]
-          }
-        })
+        relatedIds.forEach(id => idSet.add(String(id)));
+      }
+    }
+    
+    const filters = {};
+    for (const [relatedTableUID, idSet] of relatedIdSets) {
+      const relatedTableContext = this.resolveTableSourceContext(nocodeBody, nocodeId, relatedTableUID as TableUID);
+      const uuidFiledId = relatedTableContext.uuidField?.uid;
+      if (!uuidFiledId) continue;
+      filters[relatedTableUID] = {
+        [uuidFiledId]: {
+          '$in': [...idSet]
+        }
       }
     }
 
+    
+    const relatedStage = stage === FormDataStage.DELETED ? FormDataStage.NORMAL : stage;
     const searchRow = await this.getData(nocodeId, [...relatedTables], {
       transformFormData,
-      filters, stage,
+      filters, stage: relatedStage,
       orderBy: SortType.ASC,
     }, options?.internalOptions);
 
@@ -8579,14 +8864,22 @@ export class FormDataService implements OnApplicationBootstrap {
         const relatedTableContext = this.resolveTableSourceContext(nocodeBody, nocodeId, relatedTableUID as TableUID);
         const uuidFiledId = relatedTableContext.uuidField?.uid;
         const titleFiledId = relatedTableContext.titleField?.uid;
-        const _row = searchRow.find(item => item.tableId === relatedTableUID)?.rows
-        if(_row) {
-          row[key] = row[key].map(item => {
-            if (transformRelatedResultObject) {
-              return _row?.find(row => row[uuidFiledId] === item)
-            }
-            return _row?.find(row => row[uuidFiledId] === item)?.[titleFiledId]
-          });
+        const relatedRows = searchRow.find(item => item.tableId === relatedTableUID)?.rows;
+        const ids = Array.isArray(row[key]) ? [...row[key]] : (row[key] === undefined ? [] : [row[key]]);
+        if (preserveRelatedIds) {
+          row[`${key}_ids`] = ids;
+        }
+        const titles = ids.map(item => (
+          relatedRows?.find(relatedRow => relatedRow[uuidFiledId] === item)?.[titleFiledId]
+          ?? item
+        ));
+        if (preserveRelatedIds || preserveRelatedValues) {
+          row[`${key}_entity`] = titles;
+        }
+        if (transformRelatedResultObject) {
+          row[key] = ids.map(item => relatedRows?.find(relatedRow => relatedRow[uuidFiledId] === item));
+        } else if (relatedRows && !preserveRelatedValues) {
+          row[key] = titles;
         }
       }
     }
@@ -8923,6 +9216,7 @@ export class FormDataService implements OnApplicationBootstrap {
       const data = await this.runWithTableMutationLock(nocodeId, tableUID, scope, async () => {
         return await db.insert(transformFormDataRow(rows, table.columns, { transformType: true })) || [];
       });
+      this.invalidateAggregateBucketCache(nocodeId);
 
       return {
         tableName: table.tableName,
@@ -8930,6 +9224,7 @@ export class FormDataService implements OnApplicationBootstrap {
         success: true,
       };
     } catch (err) {
+      this.invalidateAggregateBucketCache(nocodeId);
       this.logger.error(`Add form data failed: ${table?.tableName || tableUID}`, err instanceof Error ? err.stack : String(err));
       return {
         tableName: table.tableName,
@@ -8998,6 +9293,10 @@ export class FormDataService implements OnApplicationBootstrap {
           let value = row[uid];
           if (typeof value === 'number' && Number.isNaN(value)) {
             value = null;
+          }
+          if (OWNER_ACCOUNT_FIELD_NAMES.has(name)) {
+            value = normalizeAccountFieldValue(value);
+            row[uid] = value;
           }
           preparedRow[name] = value;
         }
@@ -9129,6 +9428,9 @@ export class FormDataService implements OnApplicationBootstrap {
           value = null;
         }
         const { name, extra, subType } = tableFieldsMap.get(uid);
+        if (OWNER_ACCOUNT_FIELD_NAMES.has(name)) {
+          value = normalizeAccountFieldValue(value);
+        }
         const format = extra?.format;
         if (subType === "switch" && format?.includes(value)) {
           preparedRow[name] = value === format[0] ? true : false;
@@ -9371,6 +9673,7 @@ export class FormDataService implements OnApplicationBootstrap {
             multi: true,
           });
         });
+        this.invalidateAggregateBucketCache(nocodeId);
         return previousRows.length ? { previousRows } : null;
       }
 
@@ -9701,6 +10004,25 @@ export class FormDataService implements OnApplicationBootstrap {
     return await this.workbenchService.isInDepartments(account.departments, departments);
   }
 
+  async assertAddPermission(nocodeId: string, tableUID: string) {
+    const isValid = await this.validateAddPermission(nocodeId, tableUID);
+    if (!isValid) {
+      throw new Error(global.i18next.t('formDataService.noPerm'));
+    }
+  }
+
+  async assertUpdateRecordPermission(nocodeId: string, tableUID: TableUID, recordUuid: string) {
+    const nocodeBody = await this.projectService.getNocodeBody(nocodeId);
+    const table = nocodeBody?.formData?.tables?.find(item => item.uid === tableUID || item.meta?.uid === tableUID);
+    if (!table) {
+      throw new Error(global.i18next.t('formDataService.noPerm'));
+    }
+    const uuidField = getUUIDSystemField(table.fields);
+    await this.validateUpdatePermission(nocodeId, table, [], [uuidField.uid], [{
+      [uuidField.uid]: recordUuid,
+    }]);
+  }
+
   private async _updateData(
     options: FormDataOptions,
     nocodeId: string,
@@ -9840,6 +10162,7 @@ export class FormDataService implements OnApplicationBootstrap {
           }
           if (changedEntries.length) {
             await db.save(changedEntries.map(([, row]) => row));
+            this.invalidateAggregateBucketCache(nocodeId);
           }
           return {
             tableName: table.tableName,
@@ -9858,6 +10181,7 @@ export class FormDataService implements OnApplicationBootstrap {
               await db.save([...rollbackRowMap.values()]);
             } catch (rollbackErr) {
               mutationCommitted = true;
+              this.invalidateAggregateBucketCache(nocodeId);
               this.logger.error(`Rollback updated form data failed: ${table?.tableName || tableUID}`, rollbackErr instanceof Error ? rollbackErr.stack : String(rollbackErr));
             }
           }
@@ -10754,12 +11078,14 @@ export class FormDataService implements OnApplicationBootstrap {
       await this.runWithTableMutationLock(nocodeId, tableUID, scope, async () => {
         await db.remove(query, { multi: true });
       });
+      this.invalidateAggregateBucketCache(nocodeId);
       return {
         tableName: table.tableName,
         data: rows,
         success: true,
       }
     } catch (err) {
+      this.invalidateAggregateBucketCache(nocodeId);
       this.logger.error(`Delete form data failed: ${table?.tableName || tableUID}`, err instanceof Error ? err.stack : String(err));
       return {
         tableName: table.tableName,

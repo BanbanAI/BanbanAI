@@ -12,7 +12,10 @@
       <el-scrollbar height="100%">
         <el-form class="container" :model="rule" ref="formRef">
           <div class="linkage-action">
-            <div class="field-wrapper">
+            <div v-if="!rule.length" class="aggregation-empty-tip">
+              {{ i18next.t('aggregationNoNumberFieldTip') }}
+            </div>
+            <div v-else class="field-wrapper">
               <template v-for="(item, index) in rule" :key="index">
                 <div class="fill-field-item">
                   <div class="current-field">
@@ -468,6 +471,13 @@ const handleAddFillField = () => {
           display: flex;
           flex-direction: column;
           gap: 16px;
+
+          .aggregation-empty-tip {
+            padding: 24px 0;
+            text-align: center;
+            color: var(--text-color-secondary);
+            font-size: 12px;
+          }
 
           .label {
             display: flex;

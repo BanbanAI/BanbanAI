@@ -379,11 +379,11 @@ export class Biaxial extends Column {
         { uid: "f_value3", alias: "值3", type: "number" },
       ],
       rows: [
-        { f_name: '示例1', f_value1: 1048, f_value2: 650 ,f_value3:250},
-        { f_name: '示例2', f_value1: 735, f_value2: 650 ,f_value3:600},
-        { f_name: '示例3', f_value1: 580, f_value2: 650 ,f_value3:450},
-        { f_name: '示例4', f_value1: 1005, f_value2: 650 ,f_value3:300},
-        { f_name: '示例5', f_value1: 700, f_value2: 650 ,f_value3:360},
+        { f_name: '示例1', f_value1: 1048, f_value2: 420 ,f_value3:250},
+        { f_name: '示例2', f_value1: 735, f_value2: 560 ,f_value3:600},
+        { f_name: '示例3', f_value1: 580, f_value2: 350 ,f_value3:450},
+        { f_name: '示例4', f_value1: 1005, f_value2: 610 ,f_value3:300},
+        { f_name: '示例5', f_value1: 700, f_value2: 480 ,f_value3:360},
       ],
     };
   }

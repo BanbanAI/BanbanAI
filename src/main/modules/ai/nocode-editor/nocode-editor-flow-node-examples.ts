@@ -435,7 +435,7 @@ const approvalExample: NocodeEditorFlowNodeExample = {
       exampleValue: '<admin_user_id>',
     },
     approverSameAsSubmitter: {
-      description: '审批人与提交人为同一人时的处理方式, 提交人自己审批: self, 转交给部门负责人审批: department-manager, 自动跳过: auto-skip',
+      description: '审批人与提交人为同一人时的处理方式, 提交人自己审批: self, 转交给部门主管审批: department-manager, 自动跳过: auto-skip',
       type: 'string',
       requiredWhen: '必填',
       exampleValue: 'self',
@@ -960,7 +960,7 @@ const editDataExample: NocodeEditorFlowNodeExample = {
       ],
     },
     mapping: {
-      description: '更新字段映射',
+      description: '更新字段映射。两种写法二选一：取其他字段的当前值写 valueFieldName；回写固定取值（如审批状态、审批结论）写 value，例如 {"targetFieldName":"审批状态","value":"已通过"}，value 必须是目标字段已有的选项文字。不要把固定取值写进 valueFieldName，运行时会把它当作来源字段而找不到。',
       type: 'array',
       requiredWhen: '必填',
       exampleValue: [

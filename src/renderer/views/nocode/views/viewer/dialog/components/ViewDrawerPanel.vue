@@ -11,11 +11,11 @@
     <el-main class="view-drawer-main">
       <slot></slot>
     </el-main>
-    <el-footer class="view-drawer-footer" height="64px">
+    <el-footer :class="['view-drawer-footer', { 'confirm-first': props.confirmFirst }]" height="64px">
       <el-button class="footer-button" @click="handleCancel">
         {{ cancelTextComputed }}
       </el-button>
-      <el-button class="footer-button" type="primary" @click="handleConfirm">
+      <el-button class="footer-button" type="primary" :loading="props.confirmLoading" @click="handleConfirm">
         {{ confirmTextComputed }}
       </el-button>
     </el-footer>
@@ -24,11 +24,13 @@
 
 <script lang="ts" setup>
 import i18next from "i18next";
-import { computed, ref, nextTick, onMounted, onUnmounted, watch } from "vue";
+import { computed } from "vue";
 interface ViewDrawerPanelPropsType {
   title?: string;
   cancelText?: string;
   confirmText?: string;
+  confirmFirst?: boolean;
+  confirmLoading?: boolean;
   isLoading?: boolean;
   loadingText?: string;
 }
@@ -111,6 +113,10 @@ const handleConfirm = () => {
 
     .footer-button {
       border-radius: 4px;
+    }
+
+    &.confirm-first .el-button--primary {
+      order: -1;
     }
   }
 }

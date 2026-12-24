@@ -9,6 +9,12 @@
     <vn-stack-layer name="admin">
       <organize-main-admin mode="admin"></organize-main-admin>
     </vn-stack-layer>
+    <vn-stack-layer name="agentGateway">
+      <workbench-home-agent-gateway v-if="activeOrganizeTab === 'agentGateway'"></workbench-home-agent-gateway>
+    </vn-stack-layer>
+    <vn-stack-layer name="maintenance">
+      <organize-maintenance v-if="activeOrganizeTab === 'maintenance'"></organize-maintenance>
+    </vn-stack-layer>
     <vn-stack-layer name="aiPermission">
       <workbench-ai-permission-manage v-if="activeOrganizeTab === 'aiPermission'"></workbench-ai-permission-manage>
     </vn-stack-layer>
@@ -24,6 +30,8 @@
 <script setup lang='ts'>
 import i18next from 'i18next';
 import { useActiveOrganizeTab } from '../hooks';
+import WorkbenchHomeAgentGateway from '../../WorkbenchHomeAgentGateway.vue';
+import OrganizeMaintenance from '../layers/OrganizeMaintenance.vue';
 import WorkbenchAiModelManage from '../layers/WorkbenchAiModelManage.vue';
 import WorkbenchAiPermissionManage from '../layers/WorkbenchAiPermissionManage.vue';
 import WorkbenchConversationManage from '../layers/WorkbenchConversationManage.vue';

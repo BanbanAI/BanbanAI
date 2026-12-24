@@ -247,7 +247,8 @@ export class ProjectController {
 
 
   @Get("deleted-nocode-list")
-  async getDeletedNocodeList() {
+  async getDeletedNocodeList(@Req() req: Request) {
+    this.projectService.assertAdminAccount(req.account);
     const nocodes = await this.projectService.getNocodesMetas("", true);
     return nocodes.sort((a, b)=>{
       return b.deleteTime - a.deleteTime;
@@ -256,18 +257,21 @@ export class ProjectController {
 
 
   @Get("delete-nocode")
-  async deleteNocode(@Query("id") nocodeId:string) {
+  async deleteNocode(@Query("id") nocodeId:string, @Req() req: Request) {
+    this.projectService.assertAdminAccount(req.account);
     return await this.projectService.deleteNocode(nocodeId);
   }
 
   @Post("restore-nocode-list")
-  async restoreNocodeList(@Body("ids") nocodeIdList:string[]) {
+  async restoreNocodeList(@Body("ids") nocodeIdList:string[], @Req() req: Request) {
+    this.projectService.assertAdminAccount(req.account);
     const restoredList = await this.projectService.restoreNocodeList(nocodeIdList);
     return restoredList;
   }
 
   @Post("complete-delete-nocode-list")
-  async completeDeleteNocodeList(@Body("ids") nocodeIdList:string[]) {
+  async completeDeleteNocodeList(@Body("ids") nocodeIdList:string[], @Req() req: Request) {
+    this.projectService.assertAdminAccount(req.account);
     return await this.projectService.completeDeleteNocodeList(nocodeIdList);
   }
 
@@ -275,8 +279,10 @@ export class ProjectController {
   async copyNocode(
     @Query("id") id: string,
     @Query('parentId') parentId: string,
+    @Req() req: Request,
     @Query('copyData') copyData?: string,
   ) {
+    this.projectService.assertAdminAccount(req.account);
     return await this.projectService.copyNocode(id, parentId, copyData === "true");
   }
 
@@ -471,6 +477,7 @@ export class ProjectController {
   @Post("save-nocode-connections")
   async saveNocodeConnections(@Body('nocodeId') nocodeId: string, @Body("connections") connections: Connection[], @Body("formData") formData: NocodeFormData, @Req() req: Request) {
     await this.projectService.assertManageTargetNocode(nocodeId, req.account);
+    await this.projectService.assertNocodeWritable(nocodeId);
     const nocodeBody = await getNocodeBody(this.nocodesDir, nocodeId);
     nocodeBody.sign = SignContext.get();
     const oldFormData = nocodeBody.formData;
@@ -482,7 +489,7 @@ export class ProjectController {
           const originTable = nocodeBody.formData.options.tables.find(t => t.uid === table.uid);
           const originColumn = originTable?.columns?.find(c => c.uid === column.uid);
           const originExtra =  originColumn?.extra;
-          if (!originExtra) continue;
+          if (!originExtra?.serialNumber) continue;
           if (extra?.serialNumber?.updateTime) {
             if (extra?.serialNumber?.updateTime > originExtra?.serialNumber?.updateTime) {
               continue;
@@ -508,7 +515,7 @@ export class ProjectController {
           const originTable = nocodeBody.formData.tables.find(t => t.uid === table.uid);
           const originField = originTable?.fields?.find(f => f.uid === field.uid);
           const originExtra =  originField?.meta?.extra;
-          if (!originExtra) continue;
+          if (!originExtra?.serialNumber) continue;
           if (extra?.serialNumber?.updateTime) {
             if (extra?.serialNumber?.updateTime > originExtra?.serialNumber?.updateTime) {
               continue;
@@ -579,52 +586,11 @@ export class ProjectController {
   @ReturnMainSign()
   @Post("save-nocode-permissions")
   async saveNocodePermissions(@Body('nocodeId') nocodeId: string, @Body("permissions") permissions, @Body("permissionType") permissionType) {
-    const nocodeBody = await getNocodeBody(this.nocodesDir, nocodeId);
-     if(!nocodeBody.permissions) {
-      nocodeBody.permissions = { application:{
-        get: {
-          rangeType:  PermissionFilterMode.BLACK,
-          blacklist: {
-            departments: [],
-            roles: [],
-            users: [],
-          },
-          whitelist: {
-            departments: [],
-            roles: [],
-            users: [],
-          },
-        },
-        delete: {
-          rangeType:  PermissionFilterMode.BLACK,
-          blacklist: {
-            departments: [],
-            roles: [],
-            users: [],
-          },
-          whitelist: {
-            departments: [],
-            roles: [],
-            users: [],
-          },
-        },
-        update: {
-          rangeType:  PermissionFilterMode.BLACK,
-          blacklist: {
-            departments: [],
-            roles: [],
-            users: [],
-          },
-          whitelist: {
-            departments: [],
-            roles: [],
-            users: [],
-          },
-        },
-      },page:{},data:{}, view: {}, operation: {}, field: {} }
-    }
-    nocodeBody.permissions[permissionType] = permissions;
-    const result = await saveNocodeBody(this.nocodesDir, nocodeId, nocodeBody);
+    const { result } = await this.projectService.saveNocodePermissions(
+      nocodeId,
+      permissionType,
+      permissions,
+    );
     return result;
   }
 
@@ -632,6 +598,7 @@ export class ProjectController {
   @ReturnMainSign()
   @Post("rename-nocode-form")
   async renameNocodeForm(@Body('nocodeId') nocodeId: string, @Body("tableUID") tableUID: TableUID, @Body("name") name: string) {
+    await this.projectService.assertNocodeWritable(nocodeId);
     const result = await this.projectService.renameNocodeForm(nocodeId, tableUID, name);
     return result;
   }
@@ -702,6 +669,7 @@ export class ProjectController {
   @ReturnMainSign()
   @Post("save-nocode-toc")
   async saveNocodeToc(@Body('nocodeId') nocodeId: string, @Body("tableId") tableId: string, @Body("data") data) {
+    await this.projectService.assertNocodeWritable(nocodeId);
     const nocodeBody = await getNocodeBody(this.nocodesDir, nocodeId);
     if (!nocodeBody.views) {
       nocodeBody.views = {};
@@ -860,6 +828,7 @@ export class ProjectController {
   @ReturnMainSign()
   @Post("save-nocode-structure")
   async saveNocodeStructure(@Body('nocodeId') nocodeId: string, @Body("structure") structure: NocodeStructure[]) {
+    await this.projectService.assertNocodeWritable(nocodeId);
     return await this.projectService.saveNocodeStructure(nocodeId, structure);
   }
   
@@ -1005,6 +974,7 @@ export class ProjectController {
     @Body("tables") tables?: Table[],
     @Body("releaseTableUIDs") releaseTableUIDs?: string[],
   ) {
+    await this.projectService.assertNocodeWritable(nocodeId);
     const result = await this.projectService.updateNocodeProjects(nocodeId, {
       updateMethod,
       innerUpdateMethod,
@@ -1164,6 +1134,7 @@ export class ProjectController {
   @ReturnMainSign()
   @Post("update-nocode-table-view-meta")
   async updateNocodeTableViewMeta(@Body("nocodeId") nocodeId: string, @Body("tableUID") tableUID: string, @Body("meta") meta: FormTableViewMeta) {
+    await this.projectService.assertNocodeWritable(nocodeId);
     const result = await this.projectService.updateNocodeTableViewMeta(nocodeId, tableUID, meta);
     return result;
   }
@@ -1205,48 +1176,55 @@ export class ProjectController {
   }
   // 创建分组
   @Post("create-nocode-group")
-  async createNocodeGroup(@Body("name") name:string) {
+  async createNocodeGroup(@Body("name") name:string, @Req() req: Request) {
+    this.projectService.assertAdminAccount(req.account);
     return await this.projectService.createNocodeGroup(name);
   }
 
   // 重命名分组
   @Get("rename-nocode-group")
-  async renameNocodeGroup(@Query("name") name:string, @Query("id") id:string) {
+  async renameNocodeGroup(@Query("name") name:string, @Query("id") id:string, @Req() req: Request) {
+    this.projectService.assertAdminAccount(req.account);
     await this.projectService.renameNocodeGroup(id, name);
     return name
   }
 
   // 删除分组（软删除：标记为删除）
   @Get("delete-nocode-group")
-  async deleteNocodeGroup(@Query("groupId") groupId:string) {
+  async deleteNocodeGroup(@Query("groupId") groupId:string, @Req() req: Request) {
+    this.projectService.assertAdminAccount(req.account);
     const result = await this.projectService.deleteNocodeGroup(groupId);
     return result;
   }
 
   // 将nocode应用移动到指定分组
   @Post("move-nocodes-to-group")
-  async moveNocodesToGroup(@Body("nocodeIds") nocodeIds:string[], @Body("groupId") groupId:string) {
+  async moveNocodesToGroup(@Body("nocodeIds") nocodeIds:string[], @Body("groupId") groupId:string, @Req() req: Request) {
+    this.projectService.assertAdminAccount(req.account);
     const result = await this.projectService.moveNocodesToGroup(nocodeIds, groupId);
     return result;
   }
   
   // 将nocode应用移出分组（设为未分组）
   @Post("remove-nocodes-from-group")
-  async removeNocodesFromGroup(@Body("nocodeIds") nocodeIds:string[]) {
+  async removeNocodesFromGroup(@Body("nocodeIds") nocodeIds:string[], @Req() req: Request) {
+    this.projectService.assertAdminAccount(req.account);
     const result = await this.projectService.removeNocodesFromGroup(nocodeIds);
     return result;
   }
 
   // 根据拖拽之后新的排序信息，更新分组列表信息
   @Post("update-group-sort")
-  async updateGroupSort(@Body("newSort") newSort:object[]) {
+  async updateGroupSort(@Body("newSort") newSort:object[], @Req() req: Request) {
+    this.projectService.assertAdminAccount(req.account);
     const result = await this.projectService.updateGroupSort(newSort);
     return result;
   }
 
   // 根据拖拽之后新的排序信息，更新应用列表信息
   @Post("update-nocode-sort")
-  async updateNocodeSort(@Body("newSort") newSort:object[]) {
+  async updateNocodeSort(@Body("newSort") newSort:object[], @Req() req: Request) {
+    this.projectService.assertAdminAccount(req.account);
     const result = await this.projectService.updateNocodeSort(newSort);
     return result;
   }

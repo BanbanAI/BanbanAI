@@ -1,7 +1,7 @@
 import { unique } from "@common/utils/unique";
 import { WidgetSoul } from "@common/types/project";
 import { BaseWidget, Widget } from "./widget";
-import { EffectScope, nextTick, reactive, watch, effectScope } from "vue";
+import { EffectScope, nextTick, reactive, toRaw, watch, effectScope } from "vue";
 import { Board } from "./board";
 import { loadWidget, markWidgetDirty, resolveWidget } from "../utils/widget.util";
 import { finalizationRegistry } from "../finalization";
@@ -17,6 +17,8 @@ type WidgetPredicate = (widget: BaseWidget) => boolean | undefined
 export class Container {
   private _widgets: BaseWidget[] = reactive([]);
   private _childWidgetsCreated = false;
+  private _childWidgetMap: Map<string, BaseWidget> | null = null;
+  private _childWidgetMapRevision = -1;
   private _skipSoulSync = false;
   private reloadingWidgets: Record<string, BaseWidget> = {};
   public dom: HTMLElement;
@@ -54,6 +56,7 @@ export class Container {
     }
     this._widgets.splice(0, this._widgets.length);
     this.reloadingWidgets = {};
+    this.owner.getBoard().markWidgetTreeChanged();
   }
 
   private async syncWidgets() {
@@ -89,6 +92,7 @@ export class Container {
       widgets.push(widget);
     }
     this._widgets.splice(0, this._widgets.length, ...widgets);
+    this.owner.getBoard().markWidgetTreeChanged();
   }
 
   get widgets() {
@@ -147,6 +151,14 @@ export class Container {
       }
     }
     return max + this.gap;
+  }
+
+  
+  public isBottomMostWidget(widget: BaseWidget) {
+    const bottom = widget.gridTop + widget.gridHeight;
+    return this.widgets.every(other => (
+      other === widget || other.gridTop + other.gridHeight <= bottom
+    ));
   }
 
   public autoArrange() {
@@ -225,8 +237,28 @@ export class Container {
     if (!isEmpty(this.reloadingWidgets)) throw new Error(i18next.t("containerTs.saveError"));
   }
 
+  private buildChildWidgetMap(): Map<string, BaseWidget> {
+    const map = new Map<string, BaseWidget>();
+    const walk = (container: Container) => {
+      for (const widget of toRaw(container.widgets)) {
+        const soul = (widget as any).soul;
+        const widgetUid = soul ? toRaw(soul).uid : widget.uid;
+        if (!map.has(widgetUid)) map.set(widgetUid, widget);
+        if (widget.container) walk(widget.container);
+      }
+    };
+    walk(this);
+    return map;
+  }
+
   getChildWidget(uid: string) {
-    return this.getChildWidgets(true, w => w.uid === uid)?.[0];
+    const board = this.owner.getBoard();
+    if (this._childWidgetMap && this._childWidgetMapRevision === board.widgetTreeRevision) {
+      return this._childWidgetMap.get(uid);
+    }
+    this._childWidgetMap = this.buildChildWidgetMap();
+    this._childWidgetMapRevision = board.widgetTreeRevision;
+    return this._childWidgetMap.get(uid);
   }
 
   /**

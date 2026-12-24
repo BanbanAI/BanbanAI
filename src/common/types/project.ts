@@ -122,6 +122,8 @@ export type AiBoardBlueprintBinding = {
   blueprintId?: string,
   templateId?: string,
   componentType?: string,
+  
+  pageTemplate?: 'home' | 'dashboard',
 }
 
 export type Soul = {
@@ -308,6 +310,7 @@ export enum TODOTriggerType {
 }
 
 export const PROCESS_TARGET_SOURCE_UID = "__process_target_source__";
+export const PROCESS_TRIGGER_BEFORE_UID = "__process_trigger_before__";
 export const FLOW_DATA_OWNER_SOURCE_SUBMITTER = "__flow_submitter__";
 
 export const getProcessTargetSourceUID = (
@@ -804,6 +807,14 @@ export enum EditDataTargetScope {
 export type EditDataOptions = AddDataOptions & {
   targetTableFilterRule?: FilterRule,
   targetTableDataScope?: EditDataTargetScope,
+  
+  targetExpectSingle?: boolean,
+  
+  targetApplyOnce?: boolean,
+  
+  targetApplyOnceKey?: string,
+  
+  targetApplyOnceScope?: "record" | "occurrence",
 }
 
 export type DeleteDataOptions = {
@@ -834,6 +845,12 @@ export enum ProcessVersionStatus {
   ENABLED = "enabled",
   HISTORY = "history",
 }
+export type NocodeProcessAiDeferredConfigItem = {
+  id: string
+  summary: string
+  nodeKey?: string
+  settingPath?: string
+}
 export type NocodeProcess = {
   enabled: boolean,
   /** @deprecated */
@@ -843,6 +860,10 @@ export type NocodeProcess = {
   },
   versionStatusByVersion?: {
     [version: `v${number}`]: ProcessVersionStatus
+  },
+  /** AI 生成流程时记录的「必需但延期配置」项，供启用前门禁校验 */
+  aiDeferredConfigByVersion?: {
+    [version: `v${number}`]: NocodeProcessAiDeferredConfigItem[]
   },
   version: number,
 }
@@ -1425,6 +1446,11 @@ export type QueryOptions = PageOptions & {
   subTableFilters?: Record<string, WhereCondition[]>,
   transformRelated?: boolean,
   transformRelatedResultObject?: boolean,
+  preserveRelatedIds?: boolean,
+  
+  preserveRelatedValues?: boolean,
+  
+  relatedFieldUIDs?: string[],
 }
 
 export type FormDataStoreScope = 'main' | 'draft';

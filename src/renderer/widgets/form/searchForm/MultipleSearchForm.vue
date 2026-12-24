@@ -46,7 +46,7 @@
         v-else
         class="search-form-result-table"
         permissionMode="data"
-        :preHiddenColumns="widget.hiddenFieldsUid"
+        :preHiddenColumns="widget.displayHiddenFieldsUid"
         ref="nocodeTableRef"
         :isAddDataAble="widget.allowAddNewRow"
         :preSortFields="widget.fieldSortRule"

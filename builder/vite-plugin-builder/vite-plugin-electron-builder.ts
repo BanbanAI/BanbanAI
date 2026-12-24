@@ -10,6 +10,7 @@ import { builtinModules } from "module";
 import { build as electronBuilder, Configuration as ElectronBuilderConfiguration } from 'electron-builder'
 import cpy from 'cpy'
 import { esbuildDecoratorMetadataPlugin } from './decorator-metadata-plugin'
+import { filterAgentDaemonArtifacts } from './agent-daemon-assets'
 
 async function isDirectory(path: string) {
   try { return (await stat(path)).isDirectory(); } catch { return false; }
@@ -74,7 +75,8 @@ export function VitePluginElectronBuilder(userOptions: Partial<ViteElectronBuild
     configureServer: ({ httpServer }: ViteDevServer) => {
       httpServer.on('listening', () => {
         const address: any = httpServer.address();
-        options.env.DEV_SERVER_URL = `${viteConfig.server.https ? "https" : "http"}://${address.address}:${address.port}`;
+        const host = address.address === "0.0.0.0" || address.address === "::" ? "127.0.0.1" : address.address;
+        options.env.DEV_SERVER_URL = `${viteConfig.server.https ? "https" : "http"}://${host.includes(":") ? `[${host}]` : host}:${address.port}`;
         options.env.DEV_SERVER_PORT = address.port;
         handleDev(options)
       })
@@ -202,6 +204,7 @@ async function handleDev(options: ResolvedViteElectronBuilderOptions) {
   if (assetsDir) {
     await copyAssets(assetsDir, mainFile);
   }
+  filterAgentDaemonArtifacts(mainFile, process.platform, process.arch, true);
 
   let child: ChildProcess;
   build({
@@ -212,8 +215,9 @@ async function handleDev(options: ResolvedViteElectronBuilderOptions) {
     console.log(chalk.yellowBright('⚡Main Process Running'));
     if (child) child.kill();
     child = await runMainProcess(join(mainFile, `${main}.js`), inspectPort);
-    child.on('exit', ()=>{
-      process.exit();
+    child.on('exit', (code, signal)=>{
+      console.error('[dev] Main process exited', { code, signal });
+      process.exit(code ?? (signal ? 1 : 0));
     });
   });
 }
@@ -229,6 +233,7 @@ async function handleBuild(options: ResolvedViteElectronBuilderOptions) {
   if (assetsDir) {
     await copyAssets(assetsDir, mainFile);
   }
+  filterAgentDaemonArtifacts(mainFile, process.platform, process.arch, true);
   packageConfig.main = `main/${main}.js`;
   if (!existsSync(appDir)) {
     mkdirSync(appDir, {recursive:true});

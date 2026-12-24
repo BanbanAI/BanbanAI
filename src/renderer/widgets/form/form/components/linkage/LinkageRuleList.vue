@@ -139,6 +139,7 @@ const getLinkageTableFieldAlias = (rule: FormLinkageRule, uid: string) => {
 }
 
 const getWidgetTitle = (uid: string, cond?: FormLinkageCondition, rule?: FormLinkageRule) => {
+  if (!uid) return null;
   const widgetIds = uid.split(".");
   const [subformUid, subWidgetUid] = widgetIds;
   if (subWidgetUid) {

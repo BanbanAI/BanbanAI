@@ -68,14 +68,16 @@
             </el-button>
           </div>
         </div>
-        <field-permission-group-item v-for="(item, index) in currentProject" :key="item"
-          :ref="(el: any) => fieldPermissionItemRef[index] = el"
-          :group="item" class="field-permission-item"
-          :activePageId="activePageId"
-          @delete="() => deleteFieldPermissionGroupItem(index)"
-          @copy="() => copyFieldPermissionGroupItem(index)"
-          @save="(val: FieldPermissionGroupItemType) => saveFieldPermissionGroupItem(val,  index)"
-        ></field-permission-group-item>
+        <div class="field-permission-list">
+          <field-permission-group-item v-for="(item, index) in currentProject" :key="item"
+            :ref="(el: any) => fieldPermissionItemRef[index] = el"
+            :group="item" class="field-permission-item"
+            :activePageId="activePageId"
+            @delete="() => deleteFieldPermissionGroupItem(index)"
+            @copy="() => copyFieldPermissionGroupItem(index)"
+            @save="(val: FieldPermissionGroupItemType) => saveFieldPermissionGroupItem(val,  index)"
+          ></field-permission-group-item>
+        </div>
       </div>
       <div v-else class="empty-box">
         {{ $t('NocodeFieldPermission.noContent') }}
@@ -435,6 +437,13 @@ watch(() => fieldPermissions.value, () => {
             margin-right: 2px;
           }
         }
+      }
+
+      .field-permission-list {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        padding-bottom: 16px;
       }
 
       .field-permission-item {

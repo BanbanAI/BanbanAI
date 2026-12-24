@@ -24,7 +24,10 @@ export class Radial extends Axis {
               },
               {
                 name: "axis-y",
-                default: [{ "uid": [PrivateDataConnectionUID, PrivateDataTableUID, "f_2"], "__opt_type": "field", "summary": "sum" }]
+                default: [
+                  { "uid": [PrivateDataConnectionUID, PrivateDataTableUID, "f_2"], "__opt_type": "field", "summary": "sum" },
+                  { "uid": [PrivateDataConnectionUID, PrivateDataTableUID, "f_3"], "__opt_type": "field", "summary": "sum" }
+                ]
               },
             ]
           }
@@ -351,40 +354,48 @@ export class Radial extends Axis {
     const selectedColor = new Color(this.getOption("selected-color")).toEchartsColor()
 
     let seriesInfo = [];
-    let obj: Object;
+    let valueDims = this.radialValueDims;
+    let valueCount = this.echartsData[0]?.values?.length || 1;
     for (let i = 0; i < this.echartsData.length; i++) {
-      let datas = [];
-      for (let j = 0; j <= i; j++) {
-        j === i ? datas.push(this.echartsData[i].value) : datas.push(0);
-      }
+      let dataInfo = this.echartsData[i];
+      for (let fieldIndex = 0; fieldIndex < valueCount; fieldIndex++) {
+        let datas = [];
+        for (let j = 0; j <= i; j++) {
+          j === i ? datas.push(dataInfo.values?.[fieldIndex]) : datas.push(0);
+        }
+        let valueDim = valueDims[fieldIndex];
 
-      let serieInfo = {
-        name: this.echartsData[i].name,
-        type: 'bar',
-        z: 2,
-        barWidth: this.getOption("shape-column-width"),
-        coordinateSystem: 'polar',
-        data: datas,
-        stack: 'b',
-        label: {
-          show: false,
-        },
-        selectedMode: 'series',
-        select: {
-          itemStyle: {
-            color: selectedColor,
-            borderColor: selectedColor
+        let serieInfo: any = {
+          name: valueCount > 1
+            ? ((valueDim && this.getFieldAlias(valueDim.uid)) || dataInfo.name)
+            : dataInfo.name,
+          type: 'bar',
+          z: 2,
+          barWidth: shapeColumnWidth,
+          coordinateSystem: 'polar',
+          data: datas,
+          stack: 'b',
+          label: {
+            show: false,
+          },
+          selectedMode: 'series',
+          select: {
+            itemStyle: {
+              color: selectedColor,
+              borderColor: selectedColor
+            }
           }
         }
-      }
-      if (shapeColumnWidth === "diy") {
-        obj = Object.assign(serieInfo, { barWidth: this.getOption("column-width") + '%' })
-      } else {
-        if (obj) {
-          let { barWidth, ...parame } = obj
+        if (valueCount > 1) {
+          serieInfo.itemStyle = {
+            color: seriesCssColors[fieldIndex % seriesCssColors.length]
+          }
         }
+        if (shapeColumnWidth === "diy") {
+          serieInfo.barWidth = this.getOption("column-width") + '%'
+        }
+        seriesInfo.push(serieInfo)
       }
-      seriesInfo.push(serieInfo)
     }
     let pictorialBarInfo = {
       type: 'scatter',
@@ -573,14 +584,15 @@ export class Radial extends Axis {
       fields: [
         { uid: "f_1", alias: "名称", type: "string" },
         { uid: "f_2", alias: "数值", type: "number" },
+        { uid: "f_3", alias: "数值2", type: "number" },
       ],
       rows: [
-        { f_1: '示例一', f_2: 20 },
-        { f_1: '示例二', f_2: 70 },
-        { f_1: '示例三', f_2: 45 },
-        { f_1: '示例四', f_2: 66 },
-        { f_1: '示例五', f_2: 32 },
-        { f_1: '示例六', f_2: 80 },
+        { f_1: '示例一', f_2: 20, f_3: 35 },
+        { f_1: '示例二', f_2: 70, f_3: 25 },
+        { f_1: '示例三', f_2: 45, f_3: 60 },
+        { f_1: '示例四', f_2: 66, f_3: 40 },
+        { f_1: '示例五', f_2: 32, f_3: 52 },
+        { f_1: '示例六', f_2: 80, f_3: 18 },
       ],
     };
   }
@@ -603,6 +615,24 @@ export class Radial extends Axis {
     return this.createView(["axis-x", "axis-y"]);
   }
 
+  get radialValueDims(): OptionFieldValue[] {
+    let dataValue = (this.getOption<OptionFieldValue[]>("axis-y") || []).filter(dim => !!dim?.uid?.[2]);
+    if (dataValue.length) return dataValue;
+    return (this.getPrivateFieldTypeUids().number || []).map(uid => {
+      return { uid: [PrivateDataConnectionUID, PrivateDataTableUID, uid], summary: "none" };
+    }) as OptionFieldValue[];
+  }
+
+  sumRadialValues(values: any[]) {
+    if (!values?.length) return undefined;
+    if (values.length === 1) return values[0];
+    return values.reduce((total, item) => total + (Number(item) || 0), 0);
+  }
+
+  getRadialSeriesIndexes(categoryIndex: number) {
+    let valueCount = this.echartsData[0]?.values?.length || 1;
+    return Array.from({ length: valueCount }, (_, fieldIndex) => categoryIndex * valueCount + fieldIndex);
+  }
 
   get echartsData() {
     let resultData = [];
@@ -613,10 +643,13 @@ export class Radial extends Axis {
     if (dataOpt.length === 0 || dataValue.length === 0) {
       let privateData = this.getPrivateData();
       let fieldTypeUids = this.getPrivateFieldTypeUids();
+      let numberUids = fieldTypeUids.number || [];
       privateData?.rows?.forEach?.((row) => {
+        let values = numberUids.map(uid => row?.[uid]);
         resultData.push({
           name: row?.[fieldTypeUids.string?.[0]],
-          value: row?.[fieldTypeUids.number?.[0]],
+          value: this.sumRadialValues(values),
+          values,
           'self_row_data': row,
         });
       });
@@ -626,7 +659,8 @@ export class Radial extends Axis {
       for (let row of treeMapData) {
         let dataInfo = {};
         dataInfo["name"] = row[dataOpt[0]?.uid[2]];
-        dataInfo["value"] = this.getMetric(row, dataValue[0]);
+        dataInfo["values"] = dataValue.map(dim => this.getMetric(row, dim));
+        dataInfo["value"] = this.sumRadialValues(dataInfo["values"]);
         dataInfo['self_row_data'] = row;
         resultData.push(dataInfo)
       }
@@ -673,10 +707,16 @@ export class Radial extends Axis {
     let display_stay = Math.max(this.getOption<number>("animation-display-stay-column-carousel") * 1000, 1000);
     let promise = Promise.resolve();
     let baseDataLength = 1
+    let selectCategory = (categoryIndex: number) => {
+      let seriesIndexes = this.getRadialSeriesIndexes(categoryIndex);
+      this.echartsChart.dispatchAction({ type: 'showTip', seriesIndex: seriesIndexes[seriesIndexes.length - 1], dataIndex: categoryIndex });
+      seriesIndexes.forEach(seriesIndex => {
+        this.echartsChart.dispatchAction({ type: 'select', seriesIndex });
+      });
+    };
     let update_data = (resolve) => {
-      // 先执行一次 否则刚开始会多停顿 display_stay 的时长
-      this.echartsChart.dispatchAction({ type: 'showTip', seriesIndex: this.animationSelectedIndex.value ,dataIndex:  this.animationSelectedIndex.value});
-      this.echartsChart.dispatchAction({ type: 'select', seriesIndex: this.animationSelectedIndex.value });
+      
+      selectCategory(this.animationSelectedIndex.value);
       this.animationSelectedIndex.value += baseDataLength;
       this.animation_display_timeout = setInterval(() => {
         if (this.stopAnimate) {
@@ -699,8 +739,7 @@ export class Radial extends Axis {
         } else {
           this.echartsChart.dispatchAction({ type: 'hideTip' });
           this.echartsChart.dispatchAction({ type: 'unselect' });
-          this.echartsChart.dispatchAction({ type: 'showTip', seriesIndex: this.animationSelectedIndex.value, dataIndex:  this.animationSelectedIndex.value});
-          this.echartsChart.dispatchAction({ type: 'select', seriesIndex: this.animationSelectedIndex.value });
+          selectCategory(this.animationSelectedIndex.value);
           this.animationSelectedIndex.value += baseDataLength;
         }
 
@@ -730,13 +769,19 @@ export class Radial extends Axis {
     super.initEchartsEvents();
     this.echartsChart.on("selectchanged", (params: any) => {
       if (params.fromAction == "select") {
+        let payload = params.fromActionPayload;
         if (params.isFromClick && params.selected.length > 1){ //选中超过1个--需要取消之前选中
-          const clickedSeriesIndex = params.selected.findIndex((select)=>select.seriesIndex === params.fromActionPayload.seriesIndex)
-          const unclickedSeriesIndex = clickedSeriesIndex === 0 ? 1 : 0;
-          this.echartsChart.dispatchAction({ type: 'unselect', seriesIndex: params.selected[unclickedSeriesIndex].seriesIndex});
+          params.selected.forEach((select) => {
+            if (select.seriesIndex !== payload.seriesIndex) {
+              this.echartsChart.dispatchAction({ type: 'unselect', seriesIndex: select.seriesIndex });
+            }
+          });
         }
-        let targetDataIndex = params.fromActionPayload.dataIndexInside || params.fromActionPayload.seriesIndex ;
-        // const triggerLinkage = params.isFromClick ? true : this.animationTriggerLinkage;
+        let valueCount = this.echartsData[0]?.values?.length || 1;
+        let targetDataIndex = payload.dataIndexInside !== undefined && payload.dataIndexInside !== null
+          ? payload.dataIndexInside
+          : Math.floor((payload.seriesIndex || 0) / valueCount);
+        
         let data = this.echartsData;
         let catUid = this.getOption("axis-x")?.[0]?.uid;
         let currentData = data[targetDataIndex]

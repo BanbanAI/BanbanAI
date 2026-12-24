@@ -559,9 +559,24 @@ export const _renderSheetLoadData = async (
     });
   });
 
+  const mergedCellStyleSnapshot = new Map<string, Partial<ExcelJS.Style>>();
+  mergesKeys.forEach((key) => {
+    const { top, left, bottom, right } = merges[key].model;
+    for (let row = top; row <= bottom; row++) {
+      for (let col = left; col <= right; col++) {
+        const cell = worksheet.getCell(row, col);
+        if (cell.style && Object.keys(cell.style).length) {
+          mergedCellStyleSnapshot.set(cell.address, cloneDeep(cell.style));
+        }
+      }
+    }
+  });
   // 拆分所有单元格
   mergesKeys.forEach((key) => {
     worksheet.unMergeCells(key);
+  });
+  mergedCellStyleSnapshot.forEach((style, address) => {
+    worksheet.getCell(address).style = style;
   });
 
   // rMap 已经得到所有有子表单的单元格合并信息，并且已经成功有了小行的概念
@@ -914,7 +929,7 @@ export const _renderSheetLoadData = async (
     }
   });
   mergeMergeArr.forEach((item) => {
-    worksheet.mergeCells(item);
+    (worksheet as any).mergeCellsWithoutStyle(item);
   });
 
   const imageIdArr = await Promise.all(imageIdArrPromise);

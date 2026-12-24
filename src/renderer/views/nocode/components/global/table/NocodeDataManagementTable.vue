@@ -76,6 +76,7 @@
           :showTableActionPanel="viewActions.showTableActionPanel.value"
           :tableActionColumnWidth="tableActionColumnWidth"
           :tableWidthData="displayState.tableWidthData.value"
+          :fillWidth="props.fillWidth"
           :getRecordActionItems="viewActions.getRecordActionItems"
           :clickRowShowDetail="props.clickRowShowDetail"
           :rowDetailTrigger="props.rowDetailTrigger"
@@ -186,6 +187,7 @@
           :nocodeFormProps="dialogs.nocodeFormProps.value"
           :form-mode="dialogs.detailFormMode.value"
           :startInEdit="dialogs.detailStartInEdit.value"
+          :preHiddenColumnIds="dialogs.readonlyHiddenColumnIds.value"
           :contentRefreshKey="dialogs.detailContentRefreshKey.value"
           :processRefreshKey="dialogs.detailProcessRefreshKey.value"
           :detailActionItems="currentDetailActionItems"
@@ -204,6 +206,7 @@
           :nocodeFormProps="dialogs.nocodeFormProps.value"
           :form-mode="dialogs.detailFormMode.value"
           :startInEdit="dialogs.detailStartInEdit.value"
+          :preHiddenColumnIds="dialogs.readonlyHiddenColumnIds.value"
           :contentRefreshKey="dialogs.detailContentRefreshKey.value"
           :showDisplayFields="true"
           :isEditDataAble="props.isEditDataAble"
@@ -451,6 +454,7 @@ type NocodeDataManagementTableProps = {
   preFilterRule?: FilterRule;
   preViewFilterRules?: FilterRule[];
   preHiddenColumns?: FieldUID[];
+  detailReadonlyHiddenColumns?: FieldUID[];
   preRequiredColumns?: FieldUID[];
   preColumnOrders?: FormTableColumnOrder;
   preSortFields?: FormSortField[];
@@ -475,6 +479,7 @@ type NocodeDataManagementTableProps = {
   bodyHeightMode?: VirtualTableBodyHeightMode;
   openAssignOwnerDialog?: (options?: TableAssignOwnerDialogOptions) => void;
   enableShareLinkColumn?: boolean;
+  fillWidth?: boolean;
 };
 
 const props = withDefaults(defineProps<NocodeDataManagementTableProps>(), {
@@ -839,7 +844,7 @@ const filterDisplayColumns = (columns: Column[] = [], hiddenSet: Set<FieldUID>) 
     if (!column) {
       return result;
     }
-    if (!column.subColumns?.length && hiddenSet.has(column.uid as FieldUID)) {
+    if (hiddenSet.has(column.uid as FieldUID)) {
       return result;
     }
     if (column.subColumns?.length) {
@@ -1290,6 +1295,12 @@ const dialogs = useDataManagementDialogs({
   getNocodeSign: () => tableNocodeSign.value || "",
   getCurrentFormDataUID: () => nocodeBody.value?.formData?.uid || "",
   getRelatedDetailHandler: () => openRelatedDetailDialog,
+  getReadonlyHiddenColumnIds: (tableUID) => {
+    if (tableUID !== props.tableUID || !props.detailReadonlyHiddenColumns?.length) {
+      return [];
+    }
+    return props.detailReadonlyHiddenColumns;
+  },
   getBootstrapDataForTable: (tableUID) => {
     if (tableUID !== props.tableUID) {
       return undefined;
@@ -1940,14 +1951,27 @@ const handleVirtualHeaderAction = ({ actionKey, column }: HeaderActionPayload) =
   }
 };
 
-const handleVirtualColumnWidthChange = ({ column, width }: { column: Column; width: number }) => {
+const handleVirtualColumnWidthChange = ({
+  column,
+  width,
+  columnWidths,
+}: {
+  column: Column;
+  width: number;
+  columnWidths?: Record<string, number>;
+}) => {
   if (!column?.uid || !Number.isFinite(width) || width <= 0) {
     return;
   }
-  widget.setTableViewMeta("columnWidths", {
-    ...(displayState.tableWidthData.value || {}),
-    [column.uid]: width,
+  
+  const nextWidths = { ...(displayState.tableWidthData.value || {}) };
+  Object.entries(columnWidths || {}).forEach(([uid, value]) => {
+    if (Number.isFinite(value) && value > 0) {
+      nextWidths[uid] = value;
+    }
   });
+  nextWidths[column.uid] = width;
+  widget.setTableViewMeta("columnWidths", nextWidths);
   widget.refreshData();
 };
 

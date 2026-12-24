@@ -30,7 +30,8 @@ export type NocodeHeaderActionKey =
   | "freeze"
   | "unfreeze"
   | "hide"
-  | "update-data";
+  | "update-data"
+  | "group-by";
 
 export type NocodeHeaderDescriptor = {
   key: string;
@@ -58,6 +59,7 @@ type ResolveNocodeHeaderActionKeysOptions = {
   isSystemColumnWithoutSortAndFilter?: (column: NocodeHeaderColumnLike) => boolean;
   isColumnSortDisabled?: (column: NocodeHeaderColumnLike) => boolean;
   canUpdateColumnData?: (column: NocodeHeaderColumnLike) => boolean;
+  canGroupColumn?: (column: NocodeHeaderColumnLike) => boolean;
 };
 
 type BuildNocodeHeaderDescriptorsOptions = ResolveNocodeHeaderActionKeysOptions & {
@@ -106,6 +108,9 @@ export const resolveNocodeHeaderActionKeys = (
   const updateDataActions = shouldShowUpdateDataAction(column, options)
     ? (["update-data"] satisfies NocodeHeaderActionKey[])
     : [];
+  const groupActions = !isGroup && options.canGroupColumn?.(column)
+    ? (["group-by"] satisfies NocodeHeaderActionKey[])
+    : [];
 
   if (options.headerMenuMode === "sort-root-only") {
     if (column.isSubColumn || isGroup) {
@@ -115,7 +120,7 @@ export const resolveNocodeHeaderActionKeys = (
   }
 
   if (column.isSubColumn) {
-    return [...hideActions, ...updateDataActions];
+    return [...groupActions, ...hideActions, ...updateDataActions];
   }
 
   if (isGroup) {
@@ -124,6 +129,7 @@ export const resolveNocodeHeaderActionKeys = (
 
   return [
     ...sortActions,
+    ...groupActions,
     "freeze",
     ...hideActions,
     ...updateDataActions,

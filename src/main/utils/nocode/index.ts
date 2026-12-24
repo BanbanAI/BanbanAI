@@ -1,8 +1,10 @@
 import { NocodeBody, NocodeFormData, NocodeStructureType, ProjectNode } from '@common/types/nocode';
 import { getRuntime } from "@main/runtime";
-import { DepolyFile } from "@main/utils";
+import { DepolyFile, md5Salt } from "@main/utils";
+import md5 from "md5";
 import { basename, extname, join } from "path";
 import { cp, mkdir } from "fs/promises";
+import { bumpAggregateBucketVersion } from "@main/utils/aggregate-bucket-version";
 import { writeFile, readFile, readdir, rm, rename } from "fs/promises";
 import { existsSync } from 'fs';
 import { unique } from '@common/utils/unique';
@@ -30,7 +32,12 @@ const logger = new Logger('nocodeUtils')
 const RUNTIME_STATE_VERSION = 1;
 const RUNTIME_FILENAME = "runtime.json";
 const MAIN_JSON_FILENAME = "main.json";
+const MAIN_JSON_SIGN_FILENAME = "main.json.sign";
 const MAIN_JSON_BAD_FILENAME = "main.json.bad";
+
+const writeMainJsonSign = async (dir: string, content: string) => {
+  await writeFile(join(dir, MAIN_JSON_SIGN_FILENAME), md5(md5Salt + content), "utf-8");
+};
 
 // 内容版本号：每次保存都换一个，供并发校验（x-sign 往返）判断内容是否已被他人保存
 const createMainVersion = () => `${unique(32)}_${Date.now()}`;
@@ -515,7 +522,7 @@ export async function removeNocodeRuntimeState(nocodesDir: string, nocodeId: str
   await removeRuntimeState(nocodeDir);
 }
 
-export async function writeNocodeBody(nocodeDir: string, nocodeBody: NocodeBody) {
+export async function writeNocodeBody(nocodeDir: string, nocodeBody: NocodeBody, version?: string) {
   normalizeNocodeBodySystemFields(nocodeBody);
   const jsonDir = join(nocodeDir, "main.json");
   const id = basename(nocodeDir);
@@ -529,13 +536,15 @@ export async function writeNocodeBody(nocodeDir: string, nocodeBody: NocodeBody)
     await rename(jsonDir, oldJsonDir);
   }
 
-  nocodeBody.sign = createMainVersion();
+  nocodeBody.sign = version || createMainVersion();
   nocodeBody.license = "Community";
   const content = serializeNocodeBody(nocodeBody);
 
   await mkdir(nocodeDir, { recursive: true });
   await writeFile(jsonDir, content, "utf-8");
+  await writeMainJsonSign(nocodeDir, content);
   nocodeBodyCache.delete(nocodeDir);
+  bumpAggregateBucketVersion(id);
 
   return nocodeBody.sign;
 }
@@ -549,7 +558,9 @@ async function readNocodeBody(nocodeDir: string): Promise<NocodeBody> {
     const nocodeBody = JSON.parse(await readFile(jsonDir, "utf-8"));
     if (!nocodeBody.sign) {
       nocodeBody.sign = createMainVersion();
-      await writeFile(jsonDir, serializeNocodeBody(nocodeBody), "utf-8");
+      const content = serializeNocodeBody(nocodeBody);
+      await writeFile(jsonDir, content, "utf-8");
+      await writeMainJsonSign(nocodeDir, content);
     }
     normalizeNocodeBodySystemFields(nocodeBody);
     nocodeBodyCache.set(nocodeDir, nocodeBody);
@@ -571,12 +582,17 @@ export function getEmptyNocodeBody(): NocodeBody {
   }
 }
 
-export async function saveNocodeBody(nocodesDir: string, nocodeId: string, nocodeBody: NocodeBody) {
+
+export function clearNocodeBodyCache(nocodeDir: string) {
+  nocodeBodyCache.delete(nocodeDir);
+}
+
+export async function saveNocodeBody(nocodesDir: string, nocodeId: string, nocodeBody: NocodeBody, version?: string) {
   const nocodeDir = join(nocodesDir, nocodeId);
   try {
     // 这里先保存 nocodeBody， 防止nocodeBody没保存成功，而出现projectMeta却修改成功 的情况
     await migrateLegacyRuntimeState(nocodeDir, nocodeBody);
-    const sign = await writeNocodeBody(nocodeDir, stripRuntimeStateFromNocodeBody(nocodeBody));
+    const sign = await writeNocodeBody(nocodeDir, stripRuntimeStateFromNocodeBody(nocodeBody), version);
     SignContext.set(sign);
     return sign
   } catch (err) {
@@ -662,6 +678,7 @@ export async function restoreBrokenNocodeBodyFromOldVersions(nocodesDir: string,
     await backupCurrentNocodeMainFiles(nocodeDir);
     await cp(candidate.path, join(nocodeDir, MAIN_JSON_FILENAME));
     nocodeBodyCache.delete(nocodeDir);
+    bumpAggregateBucketVersion(nocodeId);
 
     const body = await _getNocodeBody(nocodeDir);
     if (body) {

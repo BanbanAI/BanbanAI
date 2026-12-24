@@ -1,6 +1,6 @@
 import { AddTodoOptions, AggregationType, BackTodoOptions, BaseTodoOptions, CancelTodoOptions, ContinueTodoOptions, DeleteTodoOptions, FieldAuthValue, FilterRule, FinishTodoOptions, FlowTriggerContext, FlowTriggerSkipReason, FormCondition, FormConditionValueType, FormLinkageCondition, FormLinkageRule, FormWidgetType, GetFlowRecordsParams, GetTodoParams, GetTodosParams, GetTodosResult, GetTransferTodoUsersOptions, LogicalOperator, NocodeBody, NocodeFormData, PermissionCategory, PermissionRangeType, RejectTodoOptions, RuleFunc, SelectIdOfForm, SubmitTodoOptions, TODO, TodoCategory, TodoProcess, TransferTodoOptions, ViewActionTriggerContext, ViewActionTriggerMode, TodoSubCategory } from "@common/types/nocode";
-import { OwnerEmptyHandle, CurrentSubTableFilter, CrossTableExecutionMode, DataChangeType, EditDataTargetScope, FLOW_DATA_OWNER_SOURCE_SUBMITTER, FlowOpinionFile, OrganizeOptionValue, ProcessBranch, ProcessFlow, ProcessNodeOwner, ProcessNodeOwnerType, ProcessNodeStatus, ProcessNodeType, SubmitRecord, TableUID, ApprovalCategory, NocodeProcess, ApproverSameAsSubmitter, ApproverType, ApprovalCategoryRule, OptionFieldUID, Row, TargetFieldFillType, TODOTriggerType, FormDataStageWhereCondition, ConditionBranchCondition, ConditionBranchConditionGroup, TimeTaskOptions, TimeTaskRepeat, Table, TargetFieldFillRule, TriggerMode, WhereCondition, SortType, QueryOptions, FormOption, FormValidRule, Field, getAllowCancel, getCrossTableExecutionMode, getWaitCrossTableFlowCompletion, getProcessTargetSourceUID, isDataChangeTriggerConditionsEnabled, isTimeTaskSingleTriggerMode, isTimeTaskTriggerConditionsEnabled, OperationTriggerMode, getOperationTriggerMode, ProcessVersionStatus, ProcessTimeoutActionType, ProcessTimeoutRule, FieldUID } from "@common/types/project";
-import { FormDataStage, canRollbackFlow, filterCircularLinkageRules, getCreateOwnerSystemField, getDueTimeoutRules, getFlowById, getFlows, getFollowingFlows, getLastFlowById, getLastOwnerBranchFlow, getLinkageFillData, getLinkageFillValue, getNextFlow, getNocodeDataSourceTableByUID, getOwnerBranchFlow, getRollbackReplayPlan, getRollbackTargetFlows, getUUIDSystemField, hasConfiguredValue, isBranchNode, isDataProcessingNode, isMeetConditionsByRow, isProcessTable, isRollbackSubmitNode, isSystemField, isTriggerNode, resolveTimeoutDeadlineAt, SystemField, transformCondition, transformFilterRule, getProcessVersionStatus } from "@common/utils";
+import { OwnerEmptyHandle, CurrentSubTableFilter, CrossTableExecutionMode, DataChangeType, EditDataTargetScope, FLOW_DATA_OWNER_SOURCE_SUBMITTER, FlowOpinionFile, OrganizeOptionValue, ProcessBranch, ProcessFlow, ProcessNodeOwner, ProcessNodeOwnerType, ProcessNodeStatus, ProcessNodeType, SubmitRecord, TableUID, ApprovalCategory, NocodeProcess, ApproverSameAsSubmitter, ApproverType, ApprovalCategoryRule, OptionFieldUID, Row, TargetFieldFillType, TODOTriggerType, FormDataStageWhereCondition, ConditionBranchCondition, ConditionBranchConditionGroup, TimeTaskOptions, TimeTaskRepeat, Table, TargetFieldFillRule, TriggerMode, WhereCondition, SortType, QueryOptions, FormOption, FormValidRule, Field, getAllowCancel, getCrossTableExecutionMode, getWaitCrossTableFlowCompletion, getProcessTargetSourceUID, isDataChangeTriggerConditionsEnabled, isTimeTaskSingleTriggerMode, isTimeTaskTriggerConditionsEnabled, OperationTriggerMode, getOperationTriggerMode, ProcessVersionStatus, ProcessTimeoutActionType, ProcessTimeoutRule, FieldUID, SourceTable, PROCESS_TRIGGER_BEFORE_UID } from "@common/types/project";
+import { FormDataStage, canRollbackFlow, filterCircularLinkageRules, getCreateOwnerSystemField, getDueTimeoutRules, getFlowById, getFlows, getFollowingFlows, getLastFlowById, getLastOwnerBranchFlow, getLinkageFillData, getLinkageFillValue, getNextFlow, getNocodeDataSourceTableByUID, getOwnerBranchFlow, getRollbackReplayPlan, getRollbackTargetFlows, getUUIDSystemField, hasConfiguredValue, hasProcessBranches, isBranchNode, isDataProcessingNode, isMeetConditionsByRow, isProcessTable, isRollbackSubmitNode, isSystemField, isTriggerNode, resolveTimeoutDeadlineAt, SystemField, transformCondition, transformFilterRule, getProcessVersionStatus } from "@common/utils";
 import { getNocodeDataSourceByUID, isDataOwnerEnabledTable } from "@common/utils/connection";
 import { ADMIN_USERNAME, Account, Dynamic, isSystemAdminAccount } from "@common/types/account";
 import { NOCODES_DIR } from "@main/constants";
@@ -12,7 +12,7 @@ import { FormDataService } from "./form-data.service";
 import { evaluateCondition, transformFormDataRow } from "./utils";
 import { equals, isEmpty } from "@common/utils/object";
 import { cloneDeep as deepClone } from "lodash";
-import { FlowExecutionRecordsRepository, FlowExecutionRecords, FlowBranchRecordsRepository, FlowBranchRecords, FlowExecutionContextRepository, FlowExecutionContext, FlowDataProcessingMeta, FlowDataProcessingStage, FlowExecutionRecordMeta, FlowPostFinishPlan, FlowPostFinishPlanRepository, FlowPostFinishTask, FlowPostFinishTaskRepository, FlowImmediateMutation, FlowImmediateMutationRepository, FlowImmediateMutationSource, FlowScheduleDefinition, FlowScheduledRun, FlowTaskStepExecution, ViewActionTriggerTask } from "./entities";
+import { FlowExecutionRecordsRepository, FlowExecutionRecords, FlowBranchRecordsRepository, FlowBranchRecords, FlowExecutionContextRepository, FlowExecutionContext, FlowDataProcessingMeta, FlowDataProcessingStage, FlowExecutionRecordMeta, FlowPostFinishPlan, FlowPostFinishPlanRepository, FlowPostFinishTask, FlowPostFinishTaskRepository, FlowImmediateMutation, FlowImmediateMutationRepository, FlowImmediateMutationSource, FlowTargetApplyOnce, FlowTargetApplyOnceRepository, FlowScheduleDefinition, FlowScheduledRun, FlowTaskStepExecution, ViewActionTriggerTask } from "./entities";
 import { Nocode, NocodeRepository } from "../project/entities";
 import { getFormulaStr, getFormulaFields, replaceByFormula, replaceColFieldsByFormula, rowsDefaultValueCalculation, createFormulaRuntimeByData, evaluateFormulaWithRuntime, normalizeFormulaNumericValue, getFormulaEmptyCheckReferenceKeys, type FormulaRuntime } from "@common/utils/formula";
 import { evaluateImportBatchAggregationFormula } from "@common/utils/flow-import-aggregation";
@@ -65,6 +65,7 @@ import { SqlEntityManager } from "@mikro-orm/better-sqlite";
 import { OperatorMap } from "@mikro-orm/core/typings";
 import { assignFieldsAuth, findWidgetSoulByUID } from "@common/utils/element";
 import AsyncLock from "async-lock";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { RequestStorage } from "@main/middleware";
 import { FlowWorkerPool } from "./flow-worker-pool";
 import type {
@@ -324,6 +325,9 @@ type ScheduledTodoOptions = AddTodoOptions & {
 }
 const MAX_TRIGGER_DEPTH = 3;
 const MAX_SAME_TABLE_TRIGGER_COUNT = 0;
+const FLOW_FORMULA_SOURCE_STAGE_CONDITION: FormDataStageWhereCondition = {
+  $nin: [FormDataStage.DRAFT, FormDataStage.DELETED, FormDataStage.DELETING],
+};
 const WORKER_NODE_STEP_COMMIT_ATTEMPTS = 3;
 const TIMEOUT_META_KEY = "__timeout__";
 const isUniqueFieldEmpty = (value: any) => isEmpty(value === "" ? null : value);
@@ -331,12 +335,14 @@ const isUniqueFieldEmpty = (value: any) => isEmpty(value === "" ? null : value);
 export class FormFlowService implements OnApplicationBootstrap {
   private readonly logger = new Logger('FormFlowService');
   private readonly lock = new AsyncLock({ timeout: 60 * 1000 });
+  private readonly editTargetLockScope = new AsyncLocalStorage<Set<string>>();
   private flowExecutionRecordsRepository: FlowExecutionRecordsRepository;
   private flowBranchRecordsRepository: FlowBranchRecordsRepository;
   private flowExecutionContextRepository: FlowExecutionContextRepository;
   private flowPostFinishPlanRepository: FlowPostFinishPlanRepository;
   private flowPostFinishTaskRepository: FlowPostFinishTaskRepository;
   private flowImmediateMutationRepository: FlowImmediateMutationRepository;
+  private flowTargetApplyOnceRepository: FlowTargetApplyOnceRepository;
   private nocodeRepository: NocodeRepository;
   private readonly scheduledLeaseByTodo = new Map<string, ScheduledLeaseContext>();
   private readonly activeDataProcessingExecutions = new Set<string>();
@@ -484,6 +490,7 @@ export class FormFlowService implements OnApplicationBootstrap {
     this.flowPostFinishPlanRepository = this.entityManager.getRepository(FlowPostFinishPlan);
     this.flowPostFinishTaskRepository = this.entityManager.getRepository(FlowPostFinishTask);
     this.flowImmediateMutationRepository = this.entityManager.getRepository(FlowImmediateMutation);
+    this.flowTargetApplyOnceRepository = this.entityManager.getRepository(FlowTargetApplyOnce);
     this.nocodeRepository = this.entityManager.getRepository(Nocode);
   }
 
@@ -5640,6 +5647,24 @@ export class FormFlowService implements OnApplicationBootstrap {
     return new Set(records.map(record => String(record.uuid || "")).filter(Boolean));
   }
 
+  async hasOperationTriggerExecution(options: {
+    nocodeId: string;
+    tableId: TableUID;
+    uuid: string;
+    processId: string;
+    triggerNodeId: string;
+  }): Promise<boolean> {
+    const branch = await this.getOperationTriggerContext(options);
+    const records = await this.flowExecutionRecordsRepository.find({
+      nocodeId: options.nocodeId,
+      tableId: options.tableId,
+      uuid: options.uuid,
+    });
+    return records.some(record => Object.values(record.metas || {}).some(meta => (
+      meta?.source === TODOTriggerType.OPERATION && meta?.entryId === branch.uid
+    )));
+  }
+
   private async resolveViewOperationTriggerContext(options: ViewOperationTriggerOptions) {
     const branch = await this.getOperationTriggerContext(options);
     const nocodeBody = await getNocodeBody(this.nocodesDir, options.nocodeId);
@@ -7385,7 +7410,8 @@ export class FormFlowService implements OnApplicationBootstrap {
         promises.push(this.formDataService.distinct(sourceNocodeId, subTable.uid, keyField.uid, {
           filters: {
             [subTable.uid]: [whereCondition],
-          }
+          },
+          stage: options?.stage,
         }))
       }
       if (!isEmpty(promises)) {
@@ -7457,7 +7483,7 @@ export class FormFlowService implements OnApplicationBootstrap {
     } : undefined);
     const rows = buckets[0]?.rows || [];
     if (options?.fillSubTable) {
-      return await this.formDataService.fillSubFormField(rows, sourceNocodeId, table, sourceFormData, subWhereCondition);
+      return await this.formDataService.fillSubFormField(rows, sourceNocodeId, table, sourceFormData, subWhereCondition, false, false, "main", false, undefined, options?.stage);
     }
     return rows;
   }
@@ -8268,7 +8294,21 @@ export class FormFlowService implements OnApplicationBootstrap {
     }
   }
 
-  private async startAddDataNode(
+  private startAddDataNode(
+    options: BaseTodoOptions,
+    node: ProcessFlow,
+    initiatorId?: string,
+    compensationContext?: FlowCompensationContext,
+  ): Promise<DataProcessingNodeStartResult> {
+    if (!node.options?.targetApplyOnce) {
+      return this.startAddDataNodeUnlocked(options, node, initiatorId, compensationContext);
+    }
+    return this.withEditTargetLock(node.options?.targetTableUID, () => (
+      this.startAddDataNodeUnlocked(options, node, initiatorId, compensationContext)
+    ));
+  }
+
+  private async startAddDataNodeUnlocked(
     options: BaseTodoOptions,
     node: ProcessFlow,
     initiatorId?: string,
@@ -8284,6 +8324,7 @@ export class FormFlowService implements OnApplicationBootstrap {
       batchEnabled,
       batchFields = [],
       batchNumber,
+      targetApplyOnce,
     } = node.options || {};
     const nocodeBody = await this.getFlowNocodeBody(options.nocodeId);
     const formData = nocodeBody.formData;
@@ -8301,6 +8342,10 @@ export class FormFlowService implements OnApplicationBootstrap {
     }
     await this.assertCrossAppWritePermission(nocodeBody, resolvedTarget, DataChangeType.ADD);
     const uuidField = getUUIDSystemField(currentTable.fields);
+    const needsTriggerBefore = targetFields.some(item => String(item.value || "").includes(PROCESS_TRIGGER_BEFORE_UID));
+    const triggerMutationContext = (needsTriggerBefore || node.options?.targetApplyOnceScope === "occurrence")
+      ? await this.getTriggerMutationContext(options.todoId)
+      : null;
     const currentRowContext = await this.resolveRuntimeCurrentRowContext(options, {
       formData,
       currentTable,
@@ -8332,13 +8377,29 @@ export class FormFlowService implements OnApplicationBootstrap {
       sourceTableRows[targetSourceUID] = currentSourceRows;
     }
 
+    let currentSubformSourceRowCount = 0;
     await Promise.all(sourceTables.map(async (item) => {
+      if (this.isCurrentSubformSource(item)) {
+        const rows = this.getCurrentSubformSourceRows(
+          currentRow,
+          item,
+          createFormulaRuntimeByData(currentRow, currentTable.fields),
+        );
+        currentSubformSourceRowCount += rows.length;
+        sourceTableRows[item.uid] = rows;
+        return;
+      }
       const filterRule = item.filterRule;
       sourceTableRows[item.uid] = await this.getTableRows(nocodeBody, options.nocodeId, item.tableUID, filterRule, currentRow, {
         fillSubTable: true,
         formulaRuntime: createFormulaRuntimeByData(currentRow, currentTable.fields),
+        stage: FLOW_FORMULA_SOURCE_STAGE_CONDITION,
       });
     }));
+
+    if (triggerMutationContext?.beforeRow) {
+      sourceTableRows[PROCESS_TRIGGER_BEFORE_UID] = [triggerMutationContext.beforeRow];
+    }
 
     if (isSubTable) {
       if (!primaryTable) {
@@ -8349,6 +8410,7 @@ export class FormFlowService implements OnApplicationBootstrap {
       sourceTableRows[primarySourceTable.uid] = await this.getTableRows(nocodeBody, options.nocodeId, primarySourceTable.tableUID, primarySourceTable.filterRule, currentRow, {
         fillSubTable: true,
         formulaRuntime: createFormulaRuntimeByData(currentRow, currentTable.fields),
+        stage: FLOW_FORMULA_SOURCE_STAGE_CONDITION,
       });
       const keyField = targetTable.fields.find(f => f.meta.name === SystemField.KEY);
       if (!keyField) {
@@ -8371,7 +8433,14 @@ export class FormFlowService implements OnApplicationBootstrap {
     if (targetTable) {
       formulaSourceTables[targetSourceUID] = targetTable;
     }
+    if (sourceTableRows[PROCESS_TRIGGER_BEFORE_UID]) {
+      formulaSourceTables[PROCESS_TRIGGER_BEFORE_UID] = currentTable;
+    }
     for (const sourceTable of sourceTables) {
+      if (this.isCurrentSubformSource(sourceTable)) {
+        formulaSourceTables[sourceTable.uid] = formData.tables.find(table => table.uid === sourceTable.tableUID) || currentTable;
+        continue;
+      }
       const sourceData = getNocodeDataSourceTableByUID(nocodeBody, sourceTable.tableUID, {
         nocodeId: options.nocodeId,
         includeSchemaSources: true,
@@ -8388,6 +8457,11 @@ export class FormFlowService implements OnApplicationBootstrap {
       if (sourceData?.table) {
         formulaSourceTables[primarySourceTable.uid] = sourceData.table;
       }
+    }
+    if (currentSubformSourceRowCount === 0 && sourceTables.some(item => this.isCurrentSubformSource(item))) {
+      return {
+        messages: [],
+      };
     }
     const mergedRows = this.mergeTableRows(deepClone(sourceTableRows), targetFields.filter(item => item.type === TargetFieldFillType.FIELD));
     const dataContext = await this.flowExecutionContextRepository.findOne({ todoId: options.todoId });
@@ -8435,6 +8509,23 @@ export class FormFlowService implements OnApplicationBootstrap {
           const sourceUID = arr[0];
           const sourceFieldUID = arr[1];
           const sourceSubFieldUID = arr[2];
+
+          if (sourceUID === PROCESS_TRIGGER_BEFORE_UID) {
+            const beforeValue = triggerMutationContext?.beforeRow?.[sourceFieldUID];
+            if (isEmpty(beforeValue)) continue;
+            if (!subFieldId) {
+              row[fieldId] = beforeValue;
+              for (const otherRow of otherRows) {
+                otherRow[fieldId] = beforeValue;
+              }
+            } else {
+              if (!row[fieldId]?.length) row[fieldId] = [{}];
+              for (const subRow of row[fieldId]) {
+                subRow[subFieldId] = beforeValue;
+              }
+            }
+            continue;
+          }
 
           const isFillSubTable = keyArr.length > 1; // 是否填充子表
           const isSubTable = arr.length > 2; // 填充源是否是子表
@@ -8797,6 +8888,18 @@ export class FormFlowService implements OnApplicationBootstrap {
         addDefaultFieldUIDs.push(targetField.uid);
       }
     }
+    const targetUUidField = getUUIDSystemField(targetTable.fields);
+    const postFinishTaskId = (options as PostFinishRuntimeTodoOptions).causedByTaskId;
+    const dataProcessingRecord = (options as PostFinishRuntimeTodoOptions).dataProcessingRecord;
+    const dataProcessingMeta = dataProcessingRecord ? this.getDataProcessingMeta(dataProcessingRecord) : null;
+    const stableUUIDPrefix = postFinishTaskId || dataProcessingRecord?.id;
+    if (targetUUidField?.uid) {
+      const savedTargetUUIDs = dataProcessingMeta?.target_uuids || [];
+      for (let index = 0; index < rows.length; index++) {
+        rows[index][targetUUidField.uid] ||= savedTargetUUIDs[index]
+          || (stableUUIDPrefix ? `${stableUUIDPrefix}:${index}` : unique());
+      }
+    }
     const addDefaultResult = await this.applyProcessDesignDefaults({
       rows,
       fieldUIDs: addDefaultFieldUIDs,
@@ -8816,18 +8919,18 @@ export class FormFlowService implements OnApplicationBootstrap {
       batchFields,
       batchRowsStartIndex,
     });
+    const explicitTargetFieldUIDs = new Set([
+      ...targetFields.filter(item => item.type !== TargetFieldFillType.EMPTY).map(item => String(item.fieldUID)),
+      ...batchFields.filter(item => item.type !== TargetFieldFillType.EMPTY).map(item => String(item.fieldUID)),
+    ]);
     let linkageFields: Field[] = [];
     if (node.options?.allowLinkageFill) {
-      const explicitFieldUIDs = new Set([
-        ...targetFields.filter(item => item.type !== TargetFieldFillType.EMPTY).map(item => String(item.fieldUID)),
-        ...batchFields.filter(item => item.type !== TargetFieldFillType.EMPTY).map(item => String(item.fieldUID)),
-      ]);
-      const linkageFieldUIDs = await this.applyProcessLinkageFill(rows, targetFormData, targetNocodeId, targetTable, explicitFieldUIDs);
+      const linkageFieldUIDs = await this.applyProcessLinkageFill(rows, targetFormData, targetNocodeId, targetTable, explicitTargetFieldUIDs);
       linkageFields = [...linkageFieldUIDs]
         .map(fieldUID => resolveProcessTargetField(fieldUID, targetTable, targetFormData))
         .filter((field): field is Field => !!field);
       const formulaFields = getFormulaFields(linkageFields, targetTable.fields, targetFormData.tables)
-        .filter(field => !explicitFieldUIDs.has(String(field.uid)));
+        .filter(field => !explicitTargetFieldUIDs.has(String(field.uid)));
       rowsDefaultValueCalculation(
         rows,
         { formulaFields, defaultFields: [] },
@@ -8835,23 +8938,41 @@ export class FormFlowService implements OnApplicationBootstrap {
         targetFormData,
       );
     }
+    this.formDataService.calculateFormulaFieldsForRows(targetFormData, targetTable, rows, {
+      evaluateAll: true,
+      fieldFilter: (field) => (
+        !explicitTargetFieldUIDs.has(String(field.uid))
+        && (
+          field.meta?.subType === "autoCompute"
+          || field.meta?.extra?.widgetType === FormWidgetType.AUTO_COMPUTE
+        )
+      ),
+    });
     this.normalizeProcessNumberFieldValues(
       rows,
       targetTable,
       formData,
       this.getProcessNumberNormalizationFieldUIDs([...targetFields, ...batchFields], [...calculatedDefaultFields, ...linkageFields]),
     );
-    const targetUUidField = getUUIDSystemField(targetTable.fields);
-    const postFinishTaskId = (options as PostFinishRuntimeTodoOptions).causedByTaskId;
-    const dataProcessingRecord = (options as PostFinishRuntimeTodoOptions).dataProcessingRecord;
-    const dataProcessingMeta = dataProcessingRecord ? this.getDataProcessingMeta(dataProcessingRecord) : null;
-    const stableUUIDPrefix = postFinishTaskId || dataProcessingRecord?.id;
+    const applyOnceSourceUuid = targetApplyOnce ? String(options.uuid || "").trim() : "";
+    const applyOnceKey = applyOnceSourceUuid
+      ? {
+        sourceNocodeId: options.nocodeId,
+        sourceTableId: options.tableId,
+        sourceUuid: applyOnceSourceUuid,
+        nodeUid: this.buildApplyOnceNodeUid(node, triggerMutationContext),
+      }
+      : null;
+    if (applyOnceKey && !dataProcessingRecord) {
+      const applied = await this.flowTargetApplyOnceRepository.findOne(applyOnceKey, { fields: ["id"] });
+      if (applied) {
+        return {
+          messages: [],
+        };
+      }
+    }
     const existingAddedRows: Row[] = [];
     if (stableUUIDPrefix && targetUUidField?.uid) {
-      const savedTargetUUIDs = dataProcessingMeta?.target_uuids || [];
-      for (let index = 0; index < rows.length; index++) {
-        rows[index][targetUUidField.uid] ||= savedTargetUUIDs[index] || `${stableUUIDPrefix}:${index}`;
-      }
       if (dataProcessingRecord) {
         await this.updateDataProcessingMetaPreserving(dataProcessingRecord, {
           stage: "write_started",
@@ -9055,6 +9176,17 @@ export class FormFlowService implements OnApplicationBootstrap {
         },
       );
     };
+    const rollbackAddedRowsWithApplyOnce = async () => {
+      await rollbackAddedRows();
+      await this.clearTargetApplyOnce({ key: applyOnceKey });
+    };
+    const recordApplyOnce = () => this.recordTargetApplyOnce({
+      key: applyOnceKey,
+      todoId: options.todoId,
+      targetNocodeId,
+      targetTableId: targetTable.uid,
+      targetUuids: addedRows.map(row => String(this.getRowUUID(targetTable, row) || "")).filter(Boolean),
+    });
     if (isSubTable) {
       await this.executeSubTableMutationWithPrimaryFormulaRollback(
         formData,
@@ -9068,7 +9200,8 @@ export class FormFlowService implements OnApplicationBootstrap {
           isMutationCommitted: () => rows.some(row => !isUniqueFieldEmpty(row?.[targetUUidField.uid])),
         },
       );
-      this.registerFlowCompensationAction(compensationContext, rollbackAddedRows);
+      this.registerFlowCompensationAction(compensationContext, rollbackAddedRowsWithApplyOnce);
+      await recordApplyOnce();
       return {
         messages: submitCheckResult.messages,
         recordMeta: this.buildCrossAppTriggerMeta(resolvedTarget, DataChangeType.ADD, crossAppTriggerResult),
@@ -9083,8 +9216,9 @@ export class FormFlowService implements OnApplicationBootstrap {
         },
       };
     }
-    this.registerFlowCompensationAction(compensationContext, rollbackAddedRows);
+    this.registerFlowCompensationAction(compensationContext, rollbackAddedRowsWithApplyOnce);
     await addData();
+    await recordApplyOnce();
     if (isSubTable) {
       // 需要对主表进行一次公式检查的更改
     }
@@ -9433,6 +9567,23 @@ export class FormFlowService implements OnApplicationBootstrap {
     return nextRow;
   }
 
+  private isCurrentSubformSource(sourceTable?: SourceTable | null) {
+    return Boolean(sourceTable && (sourceTable.sourceType === "current-subform" || sourceTable.currentSubTableFieldUID));
+  }
+
+  private getCurrentSubformSourceRows(
+    currentRow: Row,
+    sourceTable: SourceTable,
+    formulaRuntime?: FormulaRuntime | null,
+  ) {
+    const subTableFieldUID = sourceTable?.currentSubTableFieldUID;
+    if (!subTableFieldUID) return [];
+    const subRows: Row[] = Array.isArray(currentRow?.[subTableFieldUID]) ? currentRow[subTableFieldUID] : [];
+    if (!subRows.length || isEmpty(sourceTable.filterRule?.conditions)) return subRows;
+    const whereCondition = transformFilterRule(sourceTable.filterRule, currentRow, { formulaRuntime });
+    return subRows.filter(subRow => evaluateCondition(subRow, whereCondition));
+  }
+
   private getEditNodeExistingSubRows(row: Row, fieldId: string) {
     const subRows: Row[] = Array.isArray(row?.[fieldId]) ? row[fieldId] : [];
     row[fieldId] = subRows;
@@ -9746,7 +9897,106 @@ export class FormFlowService implements OnApplicationBootstrap {
     return !!subSoul?.options?.["deduplication-aggregation"];
   }
 
-  private async startEditDataNode(
+  private async recordTargetApplyOnce(params: {
+    key: { sourceNocodeId: string, sourceTableId: TableUID, sourceUuid: string, nodeUid: string } | null,
+    todoId?: string,
+    targetNocodeId: string,
+    targetTableId: TableUID,
+    targetUuids: string[],
+  }) {
+    if (!params.key) return;
+    try {
+      const record = new FlowTargetApplyOnce();
+      record.sourceNocodeId = params.key.sourceNocodeId;
+      record.sourceTableId = params.key.sourceTableId;
+      record.sourceUuid = params.key.sourceUuid;
+      record.nodeUid = params.key.nodeUid;
+      record.todoId = params.todoId;
+      record.targetNocodeId = params.targetNocodeId;
+      record.targetTableId = params.targetTableId;
+      record.targetUuids = params.targetUuids;
+      await this.flowTargetApplyOnceRepository.persistAndFlush(record);
+    } catch (err) {
+      
+      this.logger.warn(`record target apply once failed: ${this.getFlowErrorMessage(err)}`);
+    }
+  }
+
+  private async getTriggerMutationContext(todoId?: string) {
+    if (!todoId) return { beforeRow: null as Row | null, occurrenceId: "" };
+    const record = await this.flowImmediateMutationRepository.findOne(
+      { todoId, source: "trigger" },
+      { fields: ["beforeSnapshot", "occurrenceId"] },
+    );
+    return {
+      beforeRow: record?.beforeSnapshot?.[0] || null,
+      occurrenceId: record?.occurrenceId || "",
+    };
+  }
+
+  private buildApplyOnceNodeUid(
+    node: ProcessFlow,
+    triggerContext: { occurrenceId: string } | null,
+  ) {
+    const baseUid = node.options?.targetApplyOnceKey || node.uid;
+    if (node.options?.targetApplyOnceScope !== "occurrence") return baseUid;
+    return triggerContext?.occurrenceId ? `${baseUid}:${triggerContext.occurrenceId}` : baseUid;
+  }
+
+  private async clearTargetApplyOnce(params: {
+    key: { sourceNocodeId: string, sourceTableId: TableUID, sourceUuid: string, nodeUid: string } | null,
+  }) {
+    if (!params.key) return;
+    try {
+      await this.flowTargetApplyOnceRepository.nativeDelete(params.key);
+    } catch (err) {
+      this.logger.warn(`clear target apply once failed: ${this.getFlowErrorMessage(err)}`);
+    }
+  }
+
+  
+  private withEditTargetLock<T>(
+    targetTableUID: string | undefined,
+    callback: () => Promise<T>,
+  ): Promise<T> {
+    if (!targetTableUID) return callback();
+    const lockKey = `edit-data-target:${targetTableUID}`;
+    const heldLocks = this.editTargetLockScope.getStore();
+    if (heldLocks?.has(lockKey)) return callback();
+    return this.lock.acquire(lockKey, () => this.editTargetLockScope.run(
+      new Set([...(heldLocks || []), lockKey]),
+      callback,
+    ));
+  }
+
+  private getApplyOnceTargetTableUID(node: ProcessFlow): string | undefined {
+    if (node.options?.targetApplyOnceKey && node.options?.targetTableUID) {
+      return node.options.targetTableUID;
+    }
+    for (const branch of node.branches || []) {
+      for (const child of branch.flows || []) {
+        const targetTableUID = this.getApplyOnceTargetTableUID(child);
+        if (targetTableUID) return targetTableUID;
+      }
+    }
+    return undefined;
+  }
+
+  private startEditDataNode(
+    options: BaseTodoOptions,
+    node: ProcessFlow,
+    initiatorId?: string,
+    compensationContext?: FlowCompensationContext,
+  ): Promise<DataProcessingNodeStartResult> {
+    if (!node.options?.targetApplyOnce) {
+      return this.startEditDataNodeUnlocked(options, node, initiatorId, compensationContext);
+    }
+    return this.withEditTargetLock(node.options?.targetTableUID, () => (
+      this.startEditDataNodeUnlocked(options, node, initiatorId, compensationContext)
+    ));
+  }
+
+  private async startEditDataNodeUnlocked(
     options: BaseTodoOptions,
     node: ProcessFlow,
     initiatorId?: string,
@@ -9761,6 +10011,8 @@ export class FormFlowService implements OnApplicationBootstrap {
       currentSubTableFilters = [],
       targetFields = [],
       targetTableDataScope = EditDataTargetScope.HISTORY,
+      targetExpectSingle,
+      targetApplyOnce,
     } = node.options || {};
     const nocodeBody = await this.getFlowNocodeBody(options.nocodeId);
     const formData = nocodeBody.formData;
@@ -9788,6 +10040,27 @@ export class FormFlowService implements OnApplicationBootstrap {
       && savedDataProcessingMutation.targetTableId === targetTable.uid
       ? savedDataProcessingMutation
       : null;
+    const needsTriggerBefore = targetFields.some(item => String(item.value || "").includes(PROCESS_TRIGGER_BEFORE_UID));
+    const triggerMutationContext = (needsTriggerBefore || node.options?.targetApplyOnceScope === "occurrence")
+      ? await this.getTriggerMutationContext(options.todoId)
+      : null;
+    const applyOnceSourceUuid = targetApplyOnce ? String(options.uuid || "").trim() : "";
+    const applyOnceKey = applyOnceSourceUuid
+      ? {
+        sourceNocodeId: options.nocodeId,
+        sourceTableId: options.tableId,
+        sourceUuid: applyOnceSourceUuid,
+        nodeUid: this.buildApplyOnceNodeUid(node, triggerMutationContext),
+      }
+      : null;
+    if (applyOnceKey && !savedEditMutation) {
+      const applied = await this.flowTargetApplyOnceRepository.findOne(applyOnceKey, { fields: ["id"] });
+      if (applied) {
+        return {
+          messages: [],
+        };
+      }
+    }
     const isSubTargetTable = !!targetTable?.meta?.extra?.primaryTable && !!primarySourceTable;
     const primaryTable = formData.tables.find(t => t.uid === primarySourceTable?.tableUID);
     const normalizedTargetTableFilterRule = targetTableFilterRule || {
@@ -9962,6 +10235,11 @@ export class FormFlowService implements OnApplicationBootstrap {
         messages: [],
       };
     }
+    if (targetExpectSingle && targetRows.length > 1) {
+      throw new Error(
+        `修改数据节点「${node.options?.name || node.type}」命中了 ${targetRows.length} 条目标记录，但该节点要求只匹配一条。`,
+      );
+    }
     const originalTargetRows = deepClone(savedEditMutation?.beforeRows || targetRows);
     const targetStageField = targetTable.fields.find(field => field.meta.name === SystemField.DATA_STAGE);
     const targetSourceUID = getProcessTargetSourceUID(targetTableUID, options.tableId);
@@ -9970,13 +10248,28 @@ export class FormFlowService implements OnApplicationBootstrap {
       [targetSourceUID]: targetRows,
     };
 
+    let currentSubformSourceRowCount = 0;
     await Promise.all(sourceTables.map(async (item) => {
+      if (this.isCurrentSubformSource(item)) {
+        const rows = this.getCurrentSubformSourceRows(
+          currentRow,
+          item,
+          createFormulaRuntimeByData(currentRow, currentTable.fields),
+        );
+        currentSubformSourceRowCount += rows.length;
+        sourceTableRows[item.uid] = rows;
+        return;
+      }
       const filterRule = item.filterRule;
       sourceTableRows[item.uid] = await this.getTableRows(nocodeBody, options.nocodeId, item.tableUID, filterRule, currentRow, {
         fillSubTable: true,
         formulaRuntime: createFormulaRuntimeByData(currentRow, currentTable.fields),
+        stage: FLOW_FORMULA_SOURCE_STAGE_CONDITION,
       });
     }));
+    if (triggerMutationContext?.beforeRow) {
+      sourceTableRows[PROCESS_TRIGGER_BEFORE_UID] = [triggerMutationContext.beforeRow];
+    }
     const formulaSourceTables: Record<string, Table> = {};
     for (const table of [...formData.tables, ...(targetFormData?.tables || [])]) {
       formulaSourceTables[table.uid] = table;
@@ -9985,7 +10278,14 @@ export class FormFlowService implements OnApplicationBootstrap {
     if (targetTable) {
       formulaSourceTables[targetSourceUID] = targetTable;
     }
+    if (sourceTableRows[PROCESS_TRIGGER_BEFORE_UID]) {
+      formulaSourceTables[PROCESS_TRIGGER_BEFORE_UID] = currentTable;
+    }
     for (const sourceTable of sourceTables) {
+      if (this.isCurrentSubformSource(sourceTable)) {
+        formulaSourceTables[sourceTable.uid] = formData.tables.find(table => table.uid === sourceTable.tableUID) || currentTable;
+        continue;
+      }
       const sourceData = getNocodeDataSourceTableByUID(nocodeBody, sourceTable.tableUID, {
         nocodeId: options.nocodeId,
         includeSchemaSources: true,
@@ -10007,6 +10307,11 @@ export class FormFlowService implements OnApplicationBootstrap {
 
     const defaultValueTargetFields = targetFields.filter(item => item.type === TargetFieldFillType.DEFAULT);
 
+    if (currentSubformSourceRowCount === 0 && sourceTables.some(item => this.isCurrentSubformSource(item))) {
+      return {
+        messages: [],
+      };
+    }
     const mergedRows = this.mergeTableRows(deepClone(sourceTableRows), targetFields.filter(item => item.type === TargetFieldFillType.FIELD))
     const editDefaultSubRowIndexesByRow: Array<Record<string, number[]>> = [];
     const rows = savedEditMutation
@@ -10118,6 +10423,19 @@ export class FormFlowService implements OnApplicationBootstrap {
           const sourceUID = arr[0] as TableUID;
           const sourceFieldUID = arr[1];
           const sourceSubFieldUID = arr[2];
+
+          if (String(sourceUID) === PROCESS_TRIGGER_BEFORE_UID) {
+            const beforeValue = triggerMutationContext?.beforeRow?.[sourceFieldUID];
+            if (isEmpty(beforeValue)) continue;
+            if (keyArr.length <= 1) {
+              row[fieldId] = beforeValue;
+            } else {
+              for (const subRow of getMatchedSubRows(fieldId)) {
+                subRow[subFieldId] = beforeValue;
+              }
+            }
+            continue;
+          }
 
           const _row = mergedRows[index] || mergedRows.at(-1);
           const fieldValue = sourceUID === options.tableId
@@ -10439,6 +10757,9 @@ export class FormFlowService implements OnApplicationBootstrap {
 
     let linkageFieldUIDs = new Set<string>();
     let formulaFields: any[] = [];
+    const explicitEditFieldUIDs = new Set(
+      targetFields.filter(item => item.type !== TargetFieldFillType.EMPTY).map(item => String(item.fieldUID)),
+    );
     if (!savedEditMutation) {
       await this.applyProcessDesignDefaults({
         rows,
@@ -10451,10 +10772,7 @@ export class FormFlowService implements OnApplicationBootstrap {
       });
 
       if (node.options?.allowLinkageFill && !isSelectedDataTarget) {
-        const explicitFieldUIDs = new Set(
-          targetFields.filter(item => item.type !== TargetFieldFillType.EMPTY).map(item => String(item.fieldUID)),
-        );
-        linkageFieldUIDs = await this.applyProcessLinkageFill(rows, targetFormData, targetNocodeId, targetTable, explicitFieldUIDs);
+        linkageFieldUIDs = await this.applyProcessLinkageFill(rows, targetFormData, targetNocodeId, targetTable, explicitEditFieldUIDs);
       }
       const linkageFields = [...linkageFieldUIDs]
         .map(fieldUID => resolveProcessTargetField(fieldUID, targetTable, targetFormData))
@@ -10482,6 +10800,20 @@ export class FormFlowService implements OnApplicationBootstrap {
         this.getProcessNumberNormalizationFieldUIDs(targetFields, [...formulaFields, ...linkageFields]),
       );
     }
+    const autoComputeFieldUIDs = new Set(
+      targetTable.fields
+        .filter(field => (
+          !explicitEditFieldUIDs.has(String(field.uid))
+          && (
+            field.meta?.subType === "autoCompute"
+            || field.meta?.extra?.widgetType === FormWidgetType.AUTO_COMPUTE
+          )
+        ))
+        .map(field => String(field.uid)),
+    );
+    this.formDataService.calculateFormulaFieldsForRows(targetFormData, targetTable, rows, {
+      fieldFilter: field => autoComputeFieldUIDs.has(String(field.uid)),
+    });
 
     const targetUUidField = getUUIDSystemField(targetTable.fields);
     const key: OptionFieldUID = [targetFormData.uid, targetTable.uid, targetUUidField.uid];
@@ -10549,6 +10881,7 @@ export class FormFlowService implements OnApplicationBootstrap {
       ...targetFields.map(item => String(item.fieldUID || "")),
       ...linkageFieldUIDs,
       ...formulaFields.map(field => String(field.uid || "")),
+      ...autoComputeFieldUIDs,
     ].filter(Boolean))];
     const updateRows = this.buildScopedMutationRows(
       targetTable,
@@ -10631,6 +10964,10 @@ export class FormFlowService implements OnApplicationBootstrap {
         },
       );
     };
+    const rollbackEditedRowsWithApplyOnce = async () => {
+      await rollbackEditedRows();
+      await this.clearTargetApplyOnce({ key: applyOnceKey });
+    };
     if (isSubTargetTable) {
       await this.executeSubTableMutationWithPrimaryFormulaRollback(
         formData,
@@ -10641,7 +10978,14 @@ export class FormFlowService implements OnApplicationBootstrap {
         updateData,
         rollbackEditedRows,
       );
-      this.registerFlowCompensationAction(compensationContext, rollbackEditedRows);
+      this.registerFlowCompensationAction(compensationContext, rollbackEditedRowsWithApplyOnce);
+      await this.recordTargetApplyOnce({
+        key: applyOnceKey,
+        todoId: options.todoId,
+        targetNocodeId,
+        targetTableId: targetTable.uid,
+        targetUuids: updatedRows.map(row => String(this.getRowUUID(targetTable, row) || "")).filter(Boolean),
+      });
       return {
         messages: submitCheckResult.messages,
         recordMeta: this.buildCrossAppTriggerMeta(resolvedTarget, DataChangeType.EDIT, crossAppTriggerResult),
@@ -10660,7 +11004,14 @@ export class FormFlowService implements OnApplicationBootstrap {
       };
     }
     await updateData();
-    this.registerFlowCompensationAction(compensationContext, rollbackEditedRows);
+    this.registerFlowCompensationAction(compensationContext, rollbackEditedRowsWithApplyOnce);
+    await this.recordTargetApplyOnce({
+      key: applyOnceKey,
+      todoId: options.todoId,
+      targetNocodeId,
+      targetTableId: targetTable.uid,
+      targetUuids: updatedRows.map(row => String(this.getRowUUID(targetTable, row) || "")).filter(Boolean),
+    });
     return {
       messages: submitCheckResult.messages,
       recordMeta: this.buildCrossAppTriggerMeta(resolvedTarget, DataChangeType.EDIT, crossAppTriggerResult),
@@ -12072,6 +12423,14 @@ export class FormFlowService implements OnApplicationBootstrap {
         }
       }
     } else if (node.type === ProcessNodeType.CONDITION_BRANCH) {
+      
+      const applyOnceTargetTableUID = this.getApplyOnceTargetTableUID(node);
+      if (applyOnceTargetTableUID) {
+        await this.withEditTargetLock(applyOnceTargetTableUID, () => (
+          this.enterConditionBranch(options, nodes, node, initiatorId, compensationContext)
+        ));
+        return;
+      }
       await this.enterConditionBranch(options, nodes, node, initiatorId, compensationContext);
       return;
     } else if (node.type === ProcessNodeType.PARALLEL_BRANCH) {
@@ -13084,7 +13443,21 @@ export class FormFlowService implements OnApplicationBootstrap {
       } as any);
     }
     qb.orderBy({ startTime: "DESC" });
-    return await qb.getResultList();
+    return await this.filterRecordsByExistingNocodes(await qb.getResultList());
+  }
+
+  
+  private async filterRecordsByExistingNocodes(records: FlowExecutionRecords[]) {
+    if (!records.length) {
+      return records;
+    }
+    const nocodeExistsMap = new Map<string, boolean>();
+    const nocodeIds = Array.from(new Set(records.map((record) => record.nocodeId).filter(Boolean)));
+    await Promise.all(nocodeIds.map(async (nocodeId) => {
+      const meta = await this.projectService.getNocodeMeta(nocodeId, false).catch(() => null);
+      nocodeExistsMap.set(nocodeId, !!meta);
+    }));
+    return records.filter((record) => nocodeExistsMap.get(record.nocodeId) === true);
   }
 
   private async buildMemberHandoverTodoRecordItems(records: FlowExecutionRecords[]) {
@@ -13093,6 +13466,7 @@ export class FormFlowService implements OnApplicationBootstrap {
     }
     const nocodeNameMap = new Map<string, string>();
     const tableNameMap = new Map<string, string>();
+    const unknownFormName = global.i18next.t('formFlowService.unknownForm');
     for (const record of records) {
       if (!nocodeNameMap.has(record.nocodeId)) {
         const meta = await this.projectService.getNocodeMeta(record.nocodeId, false).catch(() => null);
@@ -13102,7 +13476,7 @@ export class FormFlowService implements OnApplicationBootstrap {
       if (!tableNameMap.has(tableKey)) {
         const body = await getNocodeBody(this.nocodesDir, record.nocodeId).catch(() => null);
         const table = body?.formData?.tables?.find((item) => item.uid === record.tableId);
-        tableNameMap.set(tableKey, table?.alias || record.tableId);
+        tableNameMap.set(tableKey, table?.alias || unknownFormName);
       }
     }
     return records.map((record) => ({
@@ -13110,7 +13484,7 @@ export class FormFlowService implements OnApplicationBootstrap {
       nocodeId: record.nocodeId,
       nocodeName: nocodeNameMap.get(record.nocodeId) || record.nocodeId,
       tableId: record.tableId,
-      tableName: tableNameMap.get(`${record.nocodeId}:${record.tableId}`) || record.tableId,
+      tableName: tableNameMap.get(`${record.nocodeId}:${record.tableId}`) || unknownFormName,
       uuid: record.uuid,
       todoId: record.todoId,
       flowId: record.flowId,
@@ -13201,7 +13575,7 @@ export class FormFlowService implements OnApplicationBootstrap {
               nocodeId: item.nocodeMeta.id,
               nocodeName: item.nocodeMeta.name,
               tableId,
-              tableName: table?.alias || tableId,
+              tableName: table?.alias || global.i18next.t('formFlowService.unknownForm'),
               flowId: node.uid,
               flowName: node.options?.name || global.i18next.t('formFlowService.unknownNode'),
             });
@@ -13708,6 +14082,244 @@ export class FormFlowService implements OnApplicationBootstrap {
     const formDatas = [{ nocodeId: options.nocodeId, formData: body.formData }];
     const todos = await this.convertTodos([record], formDatas, userId);
     return todos[0] ?? null;
+  }
+
+  
+  async listGatewayTodos(
+    options: {
+      nocodeId: string;
+      category?: TodoCategory;
+      searchValue?: string;
+      todoPendingFilter?: "all" | "overtime";
+      page?: number;
+      pageSize?: number;
+      orderBy?: "ASC" | "DESC";
+    },
+    userId: string,
+  ): Promise<GetTodosResult> {
+    const body = await getNocodeBody(this.nocodesDir, options.nocodeId).catch(() => null);
+    if (!body) {
+      throw new Error(global.i18next.t("formFlowService.unknownForm"));
+    }
+    return await this.getPageTodos({
+      nocodeId: options.nocodeId,
+      category: options.category || TodoCategory.MY_TODO,
+      ...(options.searchValue ? { searchValue: options.searchValue } : {}),
+      ...(options.todoPendingFilter ? { todoPendingFilter: options.todoPendingFilter } : {}),
+      ...(options.page ? { page: options.page } : {}),
+      ...(options.pageSize ? { pageSize: options.pageSize } : {}),
+      ...(options.orderBy ? { orderBy: options.orderBy } : {}),
+      formDatas: [{ nocodeId: options.nocodeId, formData: body.formData }],
+    }, userId);
+  }
+
+  
+  async listGatewayFlowEntrypoints(options: { nocodeId?: string } = {}) {
+    const account = await this.formDataService.getAccount();
+    const accountId = String(account?.id || "");
+    const metas = await this.projectService.getSharePermissionsByAccountId(accountId);
+    const context = await this.projectService.createCrossAppPermissionContext(account);
+    const results: Array<{
+      appId: string;
+      name: string;
+      tables: Array<{
+        tableId: string;
+        name: string;
+        canInitiate: boolean;
+        timingTriggers: Array<{ uid: string; name: string }>;
+      }>;
+    }> = [];
+    for (const meta of metas) {
+      if (options.nocodeId && meta.id !== options.nocodeId) continue;
+      const body = await getNocodeBody(this.nocodesDir, meta.id).catch(() => null);
+      if (!body) continue;
+      const formOptions = body?.formData?.formOptions || {};
+      const tables = body?.formData?.tables || [];
+      const entries = [];
+      for (const table of tables) {
+        if (table.meta?.extra?.primaryTable) continue;
+        const formOption = formOptions[table.uid];
+        if (isEmpty(formOption)) continue;
+        if (!(formOption?.process?.enabled && hasProcessBranches(formOption?.process))) continue;
+        const branches = getFlows(formOption.process)?.[0]?.branches || [];
+        const canInitiate = branches.some((branch) => {
+          const triggerNode = branch.flows?.[0];
+          return triggerNode?.type === ProcessNodeType.TRIGGER_DATA_CHANGE
+            && triggerNode.options?.changeType?.includes(DataChangeType.ADD)
+            && branch.flows.length >= 2;
+        });
+        const timingTriggers = branches.flatMap((branch) => {
+          const triggerNode = branch.flows?.[0];
+          if (triggerNode?.type !== ProcessNodeType.TRIGGER_TIME_TASK) {
+            return [];
+          }
+          return [{
+            uid: triggerNode.uid,
+            name: triggerNode.options?.name || "",
+          }];
+        });
+        if (!canInitiate && isEmpty(timingTriggers)) continue;
+        const canViewTable = await this.projectService.canViewTargetTable(body, table.uid, context);
+        if (!canViewTable) continue;
+        entries.push({
+          tableId: table.uid,
+          name: table.meta?.name || (table as unknown as { name?: string }).name || table.uid,
+          canInitiate,
+          timingTriggers,
+        });
+      }
+      if (entries.length) {
+        results.push({ appId: meta.id, name: meta.name, tables: entries });
+      }
+    }
+    return results;
+  }
+
+  
+  async inspectGatewayTodo(
+    options: { nocodeId: string; todoId: string },
+    userId: string,
+  ): Promise<{
+    todo: TODO;
+    isOwner: boolean;
+    isInitiator: boolean;
+    inProgress: boolean;
+    isAdmin: boolean;
+    pinned: {
+      recordId: string;
+      flowId: string;
+      tableId: string;
+      uuid: string;
+      todoId: string;
+      nodeType: ProcessNodeType;
+    };
+    actions: {
+      approve: boolean;
+      reject: boolean;
+      transfer: boolean;
+      urge: boolean;
+      cancel: boolean;
+      rollback: boolean;
+      continue: boolean;
+      stash: boolean;
+    };
+    rollbackTargets: Array<{
+      flowId: string;
+      name: string;
+      type: ProcessNodeType;
+    }>;
+  } | null> {
+    const nocodeId = String(options.nocodeId || "").trim();
+    const todoId = String(options.todoId || "").trim();
+    if (!nocodeId || !todoId) return null;
+    const body = await getNocodeBody(this.nocodesDir, nocodeId).catch(() => null);
+    if (!body) return null;
+    const formDatas = [{ nocodeId, formData: body.formData }];
+    const activeRecord = await this.flowExecutionRecordsRepository.findOne({
+      nocodeId,
+      todoId,
+      status: ProcessNodeStatus.IN_PROGRESS,
+    }, { orderBy: { startTime: "DESC" } });
+    const record = activeRecord || await this.flowExecutionRecordsRepository.findOne({
+      nocodeId,
+      todoId,
+    }, { orderBy: { startTime: "DESC" } });
+    if (!record) return null;
+    const todos = await this.convertTodos([record], formDatas, userId);
+    const todo = todos[0];
+    if (!todo) return null;
+    const account = await this.formDataService.getAccount().catch(() => null);
+    const isAdmin = isSystemAdminAccount(account);
+    const inProgress = record.status === ProcessNodeStatus.IN_PROGRESS;
+    const isOwner = inProgress && (await this.filterMyTodoRecordsByCurrentOperator(
+      [record],
+      formDatas,
+      userId,
+    )).length > 0;
+    const baseOptions: BaseTodoOptions = {
+      nocodeId,
+      tableId: record.tableId,
+      uuid: record.uuid,
+      todoId: record.todoId,
+    };
+    const startRecord = await this.getStartRecord(baseOptions);
+    const initiatorId = startRecord?.operators?.find(operatorId => (
+      typeof operatorId === "string" && operatorId.length > 0 && operatorId !== "0"
+    ));
+    const isInitiator = Boolean(initiatorId) && initiatorId === userId;
+    const flow = await this.getFlowByExecutionRecord(record).catch(() => null);
+    const isDataProcessing = Boolean(flow && isDataProcessingNode(flow.type));
+    const canViewCurrentData = inProgress && !isDataProcessing
+      ? await this.canUserViewTodoData(baseOptions, userId, { startRecord }).catch(() => false)
+      : true;
+    const canForceTransfer = !canViewCurrentData
+      && Boolean(flow && [ProcessNodeType.APPROVAL, ProcessNodeType.TRANSACT].includes(flow.type));
+    const allowCancel = inProgress && Boolean(startRecord)
+      && startRecord.operators?.[0] === userId
+      && await this.getInstanceAllowCancel(baseOptions, flow ? (todo.flows || []) : [], startRecord);
+    const rollbackTargets: Array<{ flowId: string; name: string; type: ProcessNodeType }> = [];
+    if (inProgress && isOwner && flow && canRollbackFlow(flow)) {
+      const process = body.formData.formOptions?.[record.tableId]?.process;
+      const flows = await this.getInstanceFlows(process, baseOptions, record).catch(() => []);
+      const hasRevertRange = Object.prototype.hasOwnProperty.call(flow.options ?? {}, "revertRange");
+      for (const target of getRollbackTargetFlows(
+        flows,
+        record.flowId,
+        hasRevertRange ? (flow.options?.revertRange || []) : undefined,
+      )) {
+        rollbackTargets.push({
+          flowId: target.uid,
+          name: String(target.options?.name || ""),
+          type: target.type,
+        });
+      }
+    }
+    const allowContinue = inProgress && isOwner && Boolean(flow)
+      && isDataProcessingNode(flow.type)
+      && !this.isDataProcessingExecutionActive(record);
+    const stashableTypes = [
+      ProcessNodeType.TRIGGER_DATA_CHANGE,
+      ProcessNodeType.APPROVAL,
+      ProcessNodeType.TRANSACT,
+      ProcessNodeType.REPORT_DATA,
+    ];
+    const startSource = Object.values(startRecord?.metas || {}).find(meta => meta.source)?.source;
+    const allowStash = inProgress && isOwner && Boolean(flow)
+      && stashableTypes.includes(flow.type)
+      && flow.options?.allowStash === true
+      && (flow.type !== ProcessNodeType.TRIGGER_DATA_CHANGE
+        || [TODOTriggerType.ADD, TODOTriggerType.EDIT].includes(startSource as TODOTriggerType));
+    return {
+      todo,
+      isOwner,
+      isInitiator,
+      inProgress,
+      isAdmin,
+      pinned: {
+        recordId: record.id,
+        flowId: record.flowId,
+        tableId: record.tableId,
+        uuid: record.uuid,
+        todoId: record.todoId,
+        nodeType: record.type,
+      },
+      actions: {
+        approve: inProgress && (isAdmin || isOwner) && Boolean(flow) && (
+          isDataProcessing
+            ? !this.isDataProcessingExecutionActive(record)
+            : (isAdmin || Boolean(flow?.options?.allowFinishFlow))
+        ),
+        reject: inProgress && isOwner && flow?.type === ProcessNodeType.APPROVAL,
+        transfer: inProgress && isOwner && Boolean(flow)
+          && (Boolean(flow?.options?.allowTransfer) || canForceTransfer),
+        urge: false,
+        cancel: allowCancel,
+        rollback: rollbackTargets.length > 0,
+        continue: allowContinue,
+        stash: allowStash,
+      },
+      rollbackTargets,
+    };
   }
 
   private decorateBranchFlows(flows: ProcessFlow[]) {

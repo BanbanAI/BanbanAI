@@ -423,7 +423,15 @@ export class Table extends Widget {
   }
 
   get hiddenFieldsUid() {
-    return this.getOption("hidden-fields-uid") || [];
+    const stored = this.getOption<string[]>("hidden-fields-uid") || [];
+    if (!this.getOption<boolean>("show-fields-locked")) return stored;
+    
+    const table = this.getFormTableTable();
+    if (!table) return stored;
+    
+    const shown = new Set(super.getOption<string[]>("showFields") || []);
+    const hidden = getRuntimeTableFields(table).map((field) => `${field.uid}`);
+    return [...new Set([...stored, ...hidden.filter((uid) => !shown.has(uid))])];
   }
   set hiddenFieldsUid(val: string[]) {
     this.setOption("hidden-fields-uid", val);
@@ -434,6 +442,25 @@ export class Table extends Widget {
       logic: LogicalOperator.AND,
       conditions: this.getFilterConditions(),
     };
+  }
+
+  get tableFilterRule() {
+    const rule = this.getOption<any>("data-filter-rule") || {};
+    return {
+      logic: rule.logic || LogicalOperator.AND,
+      conditions: Array.isArray(rule.conditions) ? rule.conditions : [],
+    };
+  }
+
+  get preViewFilterRules() {
+    return [this.preFilterRule, this.tableFilterRule].filter(
+      (rule) => !isEmpty(rule?.conditions),
+    );
+  }
+
+  get viewActions() {
+    const actions = this.getOption<any[]>("view-actions");
+    return Array.isArray(actions) ? actions : [];
   }
 
   override getOption<T extends OptionValue>(

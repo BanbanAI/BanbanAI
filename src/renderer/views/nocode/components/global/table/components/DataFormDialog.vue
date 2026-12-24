@@ -38,11 +38,13 @@
           :preHiddenColumnIds="preHiddenColumnIds"
           :showStashButton="showStashButton"
           :processInfoFolded="processInfoFolded"
-          :showDisplayFields="!isPublicVisit"
+          :showDisplayFields="!isPublicVisit || isPublicQueryVisit"
+          :hidePreHiddenColumns="isPublicQueryVisit"
           :showShare="isPublicVisit ? false : undefined"
           :showCopy="!isPublicVisit"
           :showDelete="!isPublicVisit"
           :showEdit="!isPublicVisit"
+          :showRelatedTabs="!isPublicQueryVisit"
           @updateHiddenColumns="updateHiddenColumnIds" @print="handlePrint" @copy="clickCopyButton"
           @share="rowShareDialogVisible = true"
           @delete="deleteTipDialogVisible = true" @edit="handleClickEditBtn" @submit="handleSubmit"
@@ -50,7 +52,7 @@
           @submitDraft="handleSubmitDraft" @stash="handleStash" @cancel="handleCancel">
           <template #header-actions>
             <div
-              v-if="showFinishFlowButton"
+              v-if="!isPublicQueryVisit && showFinishFlowButton"
               class="icon-wrap danger"
               @click="handleFinishFlow"
             >
@@ -60,7 +62,7 @@
           </template>
           <template #toolbar-right>
             <view-action-button-group
-              v-if="detailActionItems.length && isViewing"
+              v-if="!isPublicQueryVisit && detailActionItems.length && isViewing"
               class="detail-action-group"
               :items="detailActionItems"
               :maxVisible="6"
@@ -120,11 +122,13 @@
           :preHiddenColumnIds="preHiddenColumnIds"
           :showStashButton="showStashButton"
           :processInfoFolded="processInfoFolded"
-          :showDisplayFields="!isPublicVisit"
+          :showDisplayFields="!isPublicVisit || isPublicQueryVisit"
+          :hidePreHiddenColumns="isPublicQueryVisit"
           :showShare="isPublicVisit ? false : undefined"
           :showCopy="!isPublicVisit"
           :showDelete="!isPublicVisit"
           :showEdit="!isPublicVisit"
+          :showRelatedTabs="!isPublicQueryVisit"
           @updateHiddenColumns="updateHiddenColumnIds" @print="handlePrint" @copy="clickCopyButton"
           @share="rowShareDialogVisible = true"
           @delete="deleteTipDialogVisible = true" @edit="handleClickEditBtn" @submit="handleSubmit"
@@ -132,7 +136,7 @@
           @submitDraft="handleSubmitDraft" @stash="handleStash" @cancel="handleCancel">
           <template #header-actions>
             <div
-              v-if="showFinishFlowButton"
+              v-if="!isPublicQueryVisit && showFinishFlowButton"
               class="icon-wrap danger"
               @click="handleFinishFlow"
             >
@@ -142,7 +146,7 @@
           </template>
           <template #toolbar-right>
             <view-action-button-group
-              v-if="detailActionItems.length && isViewing"
+              v-if="!isPublicQueryVisit && detailActionItems.length && isViewing"
               class="detail-action-group"
               :items="detailActionItems"
               :maxVisible="6"
@@ -269,6 +273,7 @@ const tableProps = useTableProps()
 const dialogNocodeId = computed(() => props.nocodeFormProps?.nocodeId || tableProps.nocodeId);
 const route = useRoute();
 const isPublicVisit = computed(() => route.matched?.some(record => record.meta?.isPublicShare === true || record.meta?.isPublicRowShare === true) || route.meta?.isPublicShare === true || route.meta?.isPublicRowShare === true || route.name === 'PublicQuery');
+const isPublicQueryVisit = computed(() => route.name === 'PublicQuery');
 const row = ref(null)
 const mergedRow = computed(() => row.value || props.nocodeFormProps?.row);
 const isShowForm = ref(false);
@@ -339,6 +344,7 @@ const registerAiFormFillHost = () => {
 
 const handleFormReady = () => {
   isFormReady.value = true;
+  syncReadonlyHiddenFields();
   formReadyVersion.value += 1;
   syncReadonlyHiddenFields();
   registerAiFormFillHost();
@@ -374,7 +380,7 @@ const showFinishFlowButton = computed(() => {
 const formRenderKey = computed(() => {
   return `${props.nocodeFormProps?.uuid || "new"}-${props.contentRefreshKey || 0}-${isViewing.value ? "view" : "edit"}`;
 });
-const readonlyHiddenColumnIds = ref<string[]>([]);
+const readonlyHiddenColumnIds = ref<string[]>(props.preHiddenColumnIds || []);
 
 const currentFormRow = computed(() => {
   if (isViewing.value) {
@@ -1034,6 +1040,10 @@ watch(() => props.processRefreshKey, async (value, oldValue) => {
 watch(readonlyHiddenColumnIds, () => {
   syncReadonlyHiddenFields();
 }, { deep: true });
+
+watch(() => props.preHiddenColumnIds, (value) => {
+  readonlyHiddenColumnIds.value = value || [];
+}, { deep: true, immediate: true });
 
 watch(() => [props.modelValue, formRenderKey.value, isShowForm.value], () => {
   isFormReady.value = false;

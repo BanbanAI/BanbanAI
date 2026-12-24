@@ -81,7 +81,7 @@ watch(visible, (value) => {
   if (value) {
     selectedNodeId.value = nocode?.value?.body?.settings?.homePage?.nodeId || '';
   }
-});
+}, { immediate: true });
 
 const handleConfirm = async () => {
   if (saving.value) return;

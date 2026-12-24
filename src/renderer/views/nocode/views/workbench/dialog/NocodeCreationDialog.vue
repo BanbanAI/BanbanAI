@@ -73,13 +73,15 @@
             </button>
             <button
               type="button"
-              class="creation-method creation-method--template"
+              class="creation-method creation-method--agent"
               :disabled="isBusy"
-              @click="openMarketPage"
+              @click="openExternalAgentEntry"
             >
               <span class="creation-method__content">
-                <span class="creation-method__label">{{ $t("NocodeCreationDialog.createFromTemplate") }}</span>
-                <el-icon class="creation-method__arrow" :size="18"><i-ep-right /></el-icon>
+                <span class="creation-method__text">
+                  <span class="creation-method__label">{{ $t("NocodeCreationDialog.createWithAgent") }}</span>
+                  <span class="creation-method__hint">{{ $t("NocodeCreationDialog.createWithAgentHint") }}</span>
+                </span>
               </span>
             </button>
           </div>
@@ -138,7 +140,6 @@ const props = withDefaults(defineProps<{
 });
 // eslint-disable-next-line vue/valid-define-emits
 const emit = defineEmits<{
-  (event: "gotoMarket"),
   (event: "closed"),
   (event: "opened"),
   (event: "update:modelValue", value: boolean),
@@ -383,6 +384,7 @@ const handleBuilderSubmit = async () => {
   if (!canSubmitBuilder()) {
     return;
   }
+  builderChatInputRef.value?.blurTextarea();
 
   const modelSelection = effectiveModelOption.value
     ? {
@@ -410,13 +412,13 @@ const handleBuilderSubmit = async () => {
   }
 };
 
-const openMarketPage = () => {
+const openExternalAgentEntry = () => {
   if (isBusy.value) {
     return;
   }
   emit("update:modelValue", false);
   emit("closed");
-  router.push("/market");
+  router.push({ path: "/agent", query: { tab: "connect", entry: "create-app" } });
 };
 
 watch(() => props.modelValue, async (value) => {
@@ -563,7 +565,7 @@ const dialogState = useDialogStore();
   background-repeat: no-repeat;
 }
 
-.creation-method--template {
+.creation-method--agent {
   background-color: #f1f8ff;
   background-image: url('@renderer/assets/image/workbench/create-app-by-model.jpg');
   background-position: center;
@@ -578,7 +580,13 @@ const dialogState = useDialogStore();
   height: 100%;
   flex-direction: column;
   align-items: flex-start;
-  justify-content: space-between;
+}
+
+.creation-method__text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .creation-method__label {
@@ -588,8 +596,13 @@ const dialogState = useDialogStore();
   line-height: 22px;
 }
 
-.creation-method__arrow {
-  color: #1f77ff;
+.creation-method__hint {
+  overflow: hidden;
+  color: #86909c;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 @media (max-width: 768px) {

@@ -1,5 +1,5 @@
 <template>
-  <vn-stack v-if="isOrganizeReady" class="workbench-organize" v-model="activeOrganizeTab">
+  <vn-stack v-if="isOrganizeReady" class="workbench-organize" v-model="activeOrganizeTab" :before-leave="handleBeforeLeave">
     <el-container class="workbench-organize-container">
       <el-header>
         <workbench-organize-header></workbench-organize-header>
@@ -20,7 +20,7 @@
 import { OrganizeUtil } from '@renderer/views/nocode/utils';
 import { ORGANIZE_UTIL } from '@renderer/types';
 import { ref, computed, provide, watch } from 'vue';
-import { provideActiveOrganizeTab } from './hooks';
+import { provideActiveOrganizeTab, provideOrganizeBeforeLeave } from './hooks';
 import { usePassportStore } from '@renderer/stores';
 import { useRoute, useRouter } from 'vue-router';
 
@@ -29,11 +29,14 @@ const ORGANIZE_TABS = new Set([
   'member',
   'company',
   'admin',
+  'agentGateway',
+  'maintenance',
   'aiPermission',
   'aiModelManage',
 ]);
 
 const activeOrganizeTab = ref<string>(DEFAULT_ORGANIZE_TAB);
+const organizeBeforeLeave = ref<(() => Promise<boolean>) | null>(null);
 const isOrganizeReady = ref(false);
 const organizeUtil = new OrganizeUtil();
 const passportState = usePassportStore();
@@ -82,6 +85,12 @@ watch([activeOrganizeTab, canManageAiModelSettings], ([tab, canManage]) => {
 
 provide(ORGANIZE_UTIL, organizeUtil);
 provideActiveOrganizeTab(activeOrganizeTab);
+provideOrganizeBeforeLeave(organizeBeforeLeave);
+
+const handleBeforeLeave = async () => {
+  const guard = organizeBeforeLeave.value;
+  return guard ? await guard() : true;
+};
 </script>
 
 <style scoped lang='scss'>

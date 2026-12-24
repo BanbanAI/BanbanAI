@@ -58,6 +58,7 @@
             :targetFields="props.options.targetFields"
             :defaultFormInfo="defaultFormInfo"
             :disableAddCondition="shouldDisableMainTableAddCondition"
+            :currentSubformOptions="currentSubTableItems"
           >
             <template #default-header-extra="{ index }">
               <div

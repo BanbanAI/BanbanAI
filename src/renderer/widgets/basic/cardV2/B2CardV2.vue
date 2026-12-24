@@ -1,14 +1,17 @@
 <template>
   <b2-widget>
     <div :class="widget.divClass" v-show="showCard">
-      <div class="card-value" :data-unit="widget.displayUnitValue" >
-         <template v-if="cardType === 'card'">
-            <span class="card-part" :style="cardStyle.cardFontShadowStyle" v-for="part of valueParts">{{ part }}</span>
-         </template>
-         <template v-else>
-          <span class="card-text" :style="cardStyle.cardFontShadowStyle">{{ valueText }}</span>
-         </template>
-        <img :src="cardImageUrl" crossoriginNew="anonymous" ref="cardImageDom" style="display: none;"/>
+      <div class="card-title" v-if="widget.cardTitleEnabled">{{ widget.cardTitleText }}</div>
+      <div class="card-value-row">
+        <div class="card-value" :class="cardStyle.unitPosition === 'prefix' ? 'unit-prefix' : 'unit-suffix'" :data-unit="widget.displayUnitValue" >
+          <template v-if="cardType === 'card'">
+              <span class="card-part" :style="cardStyle.cardFontShadowStyle" v-for="part of valueParts">{{ part }}</span>
+          </template>
+          <template v-else>
+            <span class="card-text" :style="cardStyle.cardFontShadowStyle">{{ valueText }}</span>
+          </template>
+          <img :src="cardImageUrl" crossoriginNew="anonymous" ref="cardImageDom" style="display: none;"/>
+        </div>
       </div>
     </div>
   </b2-widget>
@@ -39,7 +42,31 @@ watch(()=>widget.getOption<'normal'|'lcd'|'card'>("type"), (value)=>{
 }, {immediate: true});
 let maxTextWidth = ref();
 let cardPosition = ref('absolute');
+const unitReserve = ref("0px");
+const unitBaselineOffset = ref(0);
+const renderedFontSize = ref(Number(widget.getOption<OptionFontValue>("font")?.size) || 0);
 let isFirst = true;
+
+const measureFontBox = (context: CanvasRenderingContext2D, font: string) => {
+  context.font = font;
+  const { fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent } = context.measureText("0");
+  if (Number.isFinite(ascent) && Number.isFinite(descent)) {
+    return { ascent, descent };
+  }
+  const fallback = context.measureText("H0");
+  return {
+    ascent: fallback.actualBoundingBoxAscent ?? 0,
+    descent: fallback.actualBoundingBoxDescent ?? 0,
+  };
+};
+
+
+const resolveUnitBaselineOffset = (context: CanvasRenderingContext2D, valueFont: string, unitFont: string) => {
+  const value = measureFontBox(context, valueFont);
+  const unit = measureFontBox(context, unitFont);
+  const offset = ((value.ascent - value.descent) - (unit.ascent - unit.descent)) / 2;
+  return Number.isFinite(offset) ? Math.round(offset * 100) / 100 : 0;
+};
 
 const updateCardWidth = (cardText)=>{
   cardText = cardText ?? widget.getCartValueText(widget.cardValue);
@@ -54,7 +81,8 @@ const updateCardWidth = (cardText)=>{
     let fontFamily = cardType.value === "lcd" ? "lcd" : valueFont.family;
     let fontWeight = valueFont.bold ? "bold" : "normal";
     let fontStyle = valueFont.italic ? "italic" : "normal";
-    _context.font = `${fontStyle} ${fontWeight} ${fontSize} ${fontFamily ? fontFamily: "sans-serif"}`;
+    const valueFontCss = `${fontStyle} ${fontWeight} ${fontSize} ${fontFamily ? fontFamily: "sans-serif"}`;
+    _context.font = valueFontCss;
 
     const charList = Array.from(new Set([
       "0","1","2","3","4","5","6","7","8","9",".",",","-",
@@ -74,8 +102,10 @@ const updateCardWidth = (cardText)=>{
     let unitFontFamily = unitFont.family;
     let unitFontWeight = unitFont.bold ? "bold" : "normal";
     let unitFontStyle = unitFont.italic ? "italic" : "normal";
-    _context.font = `${unitFontStyle} ${unitFontWeight} ${unitFontSize} ${unitFontFamily ? unitFontFamily: "sans-serif"}`;
+    const unitFontCss = `${unitFontStyle} ${unitFontWeight} ${unitFontSize} ${unitFontFamily ? unitFontFamily: "sans-serif"}`;
+    _context.font = unitFontCss;
     let unitWidth = _context.measureText(widget.unitValue).width;
+    unitBaselineOffset.value = resolveUnitBaselineOffset(_context, valueFontCss, unitFontCss);
 
     let currentX = 0;
     let currentY = Math.floor((widget.contentSize.height - valueFont.size) / 2);
@@ -106,7 +136,20 @@ const updateCardWidth = (cardText)=>{
       return result + (cardType.value === 'card' ? widthMap["max"] : getCharWidth(current)) + fontSpacing;
     }, 0);
     width += unitWidth;
-    cardWidth.value = Math.ceil(width) + "px";
+    const unitPosition = widget.getOption("unit-position");
+    const unitReserveWidth = unitPosition === "prefix" ? Math.ceil(unitWidth) : 0;
+    unitReserve.value = unitReserveWidth + "px";
+    const valueTextWidth = Math.max(0, width - unitWidth);
+    const availableWidth = Math.max(1, widget.contentSize.width - unitReserveWidth);
+    const heightLimitFontSize = Math.max(12, Math.floor(widget.contentSize.height / 1.3));
+    let nextFontSize = Math.min(valueFont.size, heightLimitFontSize);
+    if (cardType.value !== "card" && cardType.value !== "lcd" && valueTextWidth > availableWidth) {
+      nextFontSize = Math.max(12, Math.floor(nextFontSize * availableWidth / valueTextWidth));
+    }
+    renderedFontSize.value = nextFontSize;
+    const renderedTextWidth = valueTextWidth * nextFontSize / valueFont.size;
+    const totalWidth = renderedTextWidth + (unitPosition === "prefix" ? unitReserveWidth : unitWidth);
+    cardWidth.value = Math.ceil(Math.min(widget.contentSize.width, totalWidth)) + "px";
     if(cardType.value === "card"){
       let base64Img = _canvas.toDataURL();
       cardBackground.value = `url(${base64Img}) no-repeat`;
@@ -160,12 +203,27 @@ watch(()=>{
     unitFilter = "unset"
   }
 
+  const titleFont = widget.cardTitleFont;
+  const isTextCard = cardType.value !== "card" && cardType.value !== "lcd";
+  const textLineHeight = Math.min(widget.contentSize.height, Math.ceil(renderedFontSize.value * 1.3));
+  const valueLineHeight = isTextCard
+    ? textLineHeight
+    : Math.max(0, widget.contentSize.height - 10);
   return {
+    titleAlign: widget.getOption("card-title-align") || "center",
+    titleSpacing: widget.cardTitleSpacing + "px",
+    titleLineHeight: Math.ceil(titleFont.size * 1.2) + "px",
+    titleFontColor: widget.toCssColor(titleFont.color as Color),
+    titleFontSize: titleFont.size + "px",
+    titleFontFamily: titleFont.family,
+    titleFontWeight: titleFont.bold ? "bold" : "normal",
+    titleFontStyle: titleFont.italic ? "italic" : "normal",
     textPosition: widget.getOption("text-align"),
-    lineHeight: (widget.contentSize.height - 10) + "px",
+    lineHeight: valueLineHeight + "px",
+    valueRowHeight: (isTextCard ? textLineHeight : widget.contentSize.height) + "px",
     textPadding: widget.getOption("type") !== 'card' ? 0 + "px" : cardTextPadding + "px",
     fontColor: fontColor,
-    fontSize: valueFont.size + "px",
+    fontSize: renderedFontSize.value + "px",
     fontFamily: cardType.value === "lcd" ? "lcd" : valueFont.family || "sans-serif",
     fontWeight: valueFont.bold ? "bold" : "normal",
     fontStyle: valueFont.italic ? "italic" : "normal",
@@ -180,12 +238,17 @@ watch(()=>{
     unitFontWeight: unitFont.bold ? "bold" : "normal",
     unitFontStyle: unitFont.italic ? "italic" : "normal",
     unitOffsetX: -widget.getOption("unit-offsetX") + "px",
-    unitOffsetY: widget.getOption("unit-offsetY") + "px",
+    unitOffsetLeft: widget.getOption("unit-offsetX") + "px",
+    unitOffsetY: (widget.getOption<number>("unit-offsetY") + unitBaselineOffset.value) + "px",
+    unitPosition: widget.getOption("unit-position") === "prefix" ? "prefix" : "suffix",
     unitShadow,
     unitFilter,
     unitBackground: unitFontColor,
     unitTextFillColor: unitTextFillColor,
-    cardMarginRight: widget.getOption("text-align") === "right" && widget.getOption("unit-text") ? widget.getOption("unit-offsetX") + "px" : "0px",
+    cardMarginRight: widget.getOption("text-align") === "right"
+      && widget.getOption("unit-text")
+      && widget.getOption("unit-position") !== "prefix"
+      ? widget.getOption("unit-offsetX") + "px" : "0px",
     cardFontShadowStyle
   }
 }, (value, oldValue)=>{
@@ -234,6 +297,7 @@ onMounted(()=>{
       widget.getOption("text-align"),
       widget.getOption("font"),
       widget.getOption("unit-text"),
+      widget.getOption("unit-position"),
       widget.getOption("unit-font"),
       widget.contentSize
     ]
@@ -388,10 +452,34 @@ onUnmounted(()=>{
   width: 100%;
   height: 100%;
   display: flex;
-  justify-content: v-bind("cardStyle.textPosition");
+  flex-direction: column;
+  justify-content: center;
+  .card-title {
+    flex: none;
+    width: 100%;
+    line-height: v-bind("cardStyle.titleLineHeight");
+    padding: v-bind("cardStyle.titleSpacing") 0;
+    text-align: v-bind("cardStyle.titleAlign");
+    color: v-bind("cardStyle.titleFontColor");
+    font-size: v-bind("cardStyle.titleFontSize");
+    font-family: v-bind("cardStyle.titleFontFamily");
+    font-weight: v-bind("cardStyle.titleFontWeight");
+    font-style: v-bind("cardStyle.titleFontStyle");
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .card-value-row {
+    flex: none;
+    height: v-bind("cardStyle.valueRowHeight");
+    min-height: 0;
+    display: flex;
+    justify-content: v-bind("cardStyle.textPosition");
+  }
   .card-value {
     position: relative;
     width: v-bind("cardWidth");
+    padding-left: v-bind(unitReserve);
     height: 100%;
     line-height: v-bind("cardStyle.lineHeight");
     letter-spacing: v-bind("cardStyle.fontSpacing");
@@ -423,11 +511,10 @@ onUnmounted(()=>{
       background-clip: text;
       -webkit-text-fill-color: v-bind("cardStyle.fontTextFillColor");
     }
+    &::before,
     &::after{
       content: attr(data-unit);
-      position: v-bind("cardPosition");
       top: v-bind("cardStyle.unitOffsetY");
-      right: v-bind("cardStyle.unitOffsetX");
       letter-spacing: normal;
       color: v-bind("cardStyle.unitFontColor");
       font-size: v-bind("cardStyle.unitFontSize");
@@ -440,6 +527,18 @@ onUnmounted(()=>{
       background-clip: text;
       -webkit-text-fill-color: v-bind('cardStyle.unitTextFillColor');
       filter: v-bind("cardStyle.unitFilter");
+    }
+    &::before{
+      position: absolute;
+      left: v-bind("cardStyle.unitOffsetLeft");
+    }
+    &::after{
+      position: v-bind("cardPosition");
+      right: v-bind("cardStyle.unitOffsetX");
+    }
+    &.unit-prefix::after,
+    &.unit-suffix::before{
+      content: none;
     }
   }
 }

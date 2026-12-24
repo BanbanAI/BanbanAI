@@ -16,8 +16,8 @@
           </template>
         </workbench-user-table>
       </div>
+      <el-pagination v-if="totalNumber > pageSize" class="page-change" v-model:current-page="currentPage" @current-change="currentChange" :page-size="pageSize" background layout="prev, pager, next" :total="totalNumber"/>
     </div>
-    <el-pagination class="page-change" v-model:current-page="currentPage" @current-change="currentChange" :page-size="pageSize" background layout="prev, pager, next" :total="totalNumber"/>
     <organize-manager-dialog 
       :tableList="{
         users: contentList,
@@ -136,10 +136,15 @@ const deleteStaff = async ()=>{
 .workbench-user-list-wrapper {
   width: 100%;
   height: 100%;
+  display: flex;
+  flex-direction: column;
 }
 .workbench-user-list {
   width: 100%;
-  height: calc(100% - 68px);
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   background-color:#fff;
   border-radius: 8px;
   padding: 0;
@@ -164,7 +169,8 @@ const deleteStaff = async ()=>{
 
   .user-body{
     width: 100%;
-    max-height: calc(100% - 40px);
+    flex: 1;
+    min-height: 0;
     display: flex;
     flex-direction: column;
 
@@ -305,10 +311,12 @@ const deleteStaff = async ()=>{
 
 .page-change {
   width: 100%;
-  height: 36px;
-  margin-top: 16px;
+  flex: none;
+  margin-top: 12px;
+  padding: 0 16px 12px;
+  box-sizing: border-box;
   display: flex;
-  justify-content: center;
+  justify-content: flex-end;
 
   --el-pagination-button-bg-color: #fff;
   --el-disabled-bg-color: #fff;

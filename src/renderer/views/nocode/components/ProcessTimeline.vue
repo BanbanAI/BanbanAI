@@ -516,6 +516,9 @@ const getFlowDirector = (flow) => {
     }
 
     const number = process.paddingOperators?.length || 0
+    if (!number && flow.status === ProcessNodeStatus.FINISHED) {
+      return i18next.t('ProcessTimeline.autoApproved')
+    }
     const type =
         flow.options.categoryRule === ApprovalCategoryRule.STEP_BY_STEP
           ? i18next.t('ProcessTimeline.stepApproval')
@@ -983,8 +986,11 @@ const showFlowData = computed(() => {
       (flow.type === ProcessNodeType.TRANSACT && !flow.data?.submitRecords?.length)
     ) {
       const { replace, nodes } = expandFlow(flow, `${flow.type}_temp`)
-      result.splice(i, replace ? 1 : 0, ...nodes)
-      if (!replace) i += nodes.length;
+      const keepOriginal = replace && !nodes.length && flow.type === ProcessNodeType.APPROVAL
+      if (!keepOriginal) {
+        result.splice(i, replace ? 1 : 0, ...nodes)
+        if (!replace) i += nodes.length;
+      }
     }
     // 处理生成转交记录节点
     if(flow.data?.transferRecords?.length && flow.type.split('_').length === 1) {

@@ -1,8 +1,9 @@
 import { OptionFieldUID } from "@common/types/project";
-import { isNocodeFormData } from "@common/utils/connection";
+import { isNocodeFormData, isSystemField } from "@common/utils/connection";
+import { SystemField } from "@common/types/system-field";
 import { Account } from "@common/types/account";
 import { isEqual } from "@common/utils/flow";
-import { DefinedOptions, OptionFontValue, OptionFileValue, OptionFieldValue, GetOptionOptions } from "@renderer/b2/types";
+import { DataCollectionOptions, DefinedOptions, OptionFontValue, OptionFileValue, OptionFieldValue, GetOptionOptions } from "@renderer/b2/types";
 import { Widget } from "@renderer/b2/controllers/widget";
 import { Color } from "@renderer/b2/color";
 import { OptionValue } from "@common/types/project";
@@ -31,6 +32,28 @@ enum SortType {
     ASC = 1,
     DESC = -1
 }
+
+const ENTITY_SYSTEM_FIELDS: SystemField[] = [
+  SystemField.CREATE_OWNER,
+  SystemField.DATA_OWNER,
+  SystemField.UPDATE_OWNER,
+  SystemField.CURRENT_OWNER,
+];
+
+
+const isEntityDimensionField = (field?: Field | null) => {
+  const subType = field?.meta?.subType;
+  if (subType === "account" || subType === "department") return true;
+  return isSystemField(field) && ENTITY_SYSTEM_FIELDS.includes(field?.meta?.name as SystemField);
+};
+
+
+const isRelatedDimensionField = (field?: Field | null) => {
+  if (!field) return false;
+  if (field.meta?.subType === "related") return true;
+  return field.meta?.extra?.widgetType === "widget.form.relatedData";
+};
+
 export class EchartsBasic extends Widget {
   public echartsElement: HTMLDivElement;
   public echartsChart: ECharts;
@@ -66,6 +89,10 @@ export class EchartsBasic extends Widget {
                 name: "axis-fields",
                 alias: i18next.t("axisFields"),
                 type: "field",
+              },
+              {
+                name: "field-alias", // 字段别名覆盖：生成器写入，getFieldAlias 按 `连接|表|字段` 读取
+                visible: false,
               },
             ],
           },
@@ -1402,7 +1429,74 @@ export class EchartsBasic extends Widget {
         }
       }
     }
-    return this.getData().getRows(uids);
+    const rows = this.getData().getRows(uids);
+    return this.resolveDimensionDisplayValues(rows, uids);
+  }
+
+  
+  protected getDataCollectionReadOptions(): Partial<DataCollectionOptions> {
+    const relatedFieldUIDs = this.getRelatedDimensionFieldUIDs();
+    if (!relatedFieldUIDs.length) return {};
+    return {
+      transformRelated: true,
+      preserveRelatedValues: true,
+      relatedFieldUIDs,
+    };
+  }
+
+  private getRelatedDimensionFieldUIDs() {
+    const result = new Set<string>();
+    const visit = (value: unknown) => {
+      if (Array.isArray(value)) {
+        value.forEach(visit);
+        return;
+      }
+      if (!value || typeof value !== "object") return;
+      const option = value as { uid?: OptionFieldUID; __opt_type?: string };
+      if (option.__opt_type === "field" && Array.isArray(option.uid) && option.uid.length >= 3) {
+        const dimensionUID = option.uid[2];
+        if (dimensionUID && !dimensionUID.endsWith("_entity") && isRelatedDimensionField(this.getField(option.uid))) {
+          result.add(dimensionUID);
+        }
+        return;
+      }
+      Object.values(option).forEach(visit);
+    };
+    visit(this.soul?.options);
+    return [...result];
+  }
+
+  
+  protected resolveDimensionDisplayValues(rows: Row[], uids: OptionFieldUID[]) {
+    const dimensionUids = uids.reduce<string[]>((result, uid) => {
+      const dimensionUID = uid[2];
+      
+      if (!dimensionUID || dimensionUID.endsWith("_entity")) return result;
+      const field = this.getField(uid);
+      if (isEntityDimensionField(field) || isRelatedDimensionField(field)) {
+        result.push(dimensionUID);
+      }
+      return result;
+    }, []);
+    if (!dimensionUids.length || !rows?.length) return rows;
+    return rows.map(row => {
+      let resolved = row;
+      for (const uid of dimensionUids) {
+        const entityKey = `${uid}_entity`;
+        if (!(entityKey in row)) continue;
+        if (resolved === row) resolved = { ...row };
+        resolved[uid] = this.normalizeEntityDisplayValue(row[entityKey]);
+      }
+      return resolved;
+    });
+  }
+
+  private normalizeEntityDisplayValue(value: unknown) {
+    if (value === undefined || value === null) return "";
+    if (Array.isArray(value)) {
+      return value.map(item => String(item ?? "").trim()).filter(Boolean).join("、");
+    }
+    return String(value).trim();
   }
 
   get ignoreDims(): `f_${string}`[] {
@@ -1488,7 +1582,8 @@ export class EchartsBasic extends Widget {
         if (!isSubSource && field.includes(".")) continue;
 
         const value = row[field];
-        if (value === undefined) continue;
+        
+        if (value === undefined && summary !== "count") continue;
 
         this.applySummary(metrics, target, field, summary, value, 1);
       }
@@ -1676,52 +1771,6 @@ export class EchartsBasic extends Widget {
         return subRow;
       }) ?? [];
     }).flat();
-  }
-
-  private getAxisFieldUids(subType: "account" | "department"): string[] {
-    const axisValues = this.getMetaData()?.axisValue ?? [];
-
-    return axisValues.reduce<string[]>((res, axis) => {
-      const field = this.getField(axis.uid);
-      if (field?.meta?.subType === subType) {
-        res.push(axis.uid[2])
-      }
-
-      return res;
-    }, []);
-  }
-
-  async deferReplaceMemberName(dataSource: any[]) {
-    const memberFields = this.getAxisFieldUids("account");
-    const departmentFields = this.getAxisFieldUids("department");
-
-    if (memberFields.length || departmentFields.length) {
-      if (memberFields.length) {
-        const users = await this.getBoard().getOrganizeUsers();
-        for (const row of dataSource) {
-          for (const fieldUID of memberFields) {
-            const userUID = row[fieldUID]?.[0];
-            const user = users.find(user => user.id === userUID);
-            if (user) {
-              row[fieldUID] = `${user.realname}${row[fieldUID].length > 1 ? i18next.t("more") : ""}`;
-            }
-          }
-        }
-      }
-
-      if (departmentFields.length) {
-        const departments = await this.getBoard().getOrganizeDepartments();
-        for (const row of dataSource) {
-          for (const fieldUID of departmentFields) {
-            const departmentUID = row[fieldUID]?.[0];
-            const department = departments.find(department => department.id === departmentUID);
-            if (department) {
-              row[fieldUID] = `${department.name}${row[fieldUID].length > 1 ? i18next.t("more") : ""}`;
-            }
-          }
-        }
-      }
-    }
   }
 
   checkErrorData() {}

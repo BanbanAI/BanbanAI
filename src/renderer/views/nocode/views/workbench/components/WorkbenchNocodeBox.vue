@@ -48,6 +48,9 @@
       </div>
       <div class="nocode-box-content-title">{{ nocode?.name }}</div>
     </div>
+    <div v-if="buildFailed" class="nocode-box-build-badge">
+      {{ $t('WorkbenchNocodeBox.buildFailed') }}
+    </div>
     <div class="nocode-box-expire" v-if="expireInfo">
       <el-tooltip
         v-if="expireInfo.status === 'limited'"
@@ -162,6 +165,7 @@ const menuVisible = ref(false);
 const maskVisible = ref(false);
 const expireInfo = computed(() => getWorkbenchNocodeExpireInfo(props.nocode?.importRestriction?.expireAt, props.isExpired));
 const coverType = computed<NocodeCoverSummary['type']>(() => props.cover?.type || (props.snapshot ? 'icon' : 'default'));
+const buildFailed = computed(() => props.nocode?.buildState === 'failed');
 
 const handleMouseEnter = () => {
   maskVisible.value = true;
@@ -370,6 +374,24 @@ defineExpose({
     line-height: 16px;
     font-weight: 700;
     letter-spacing: 0.01em;
+  }
+
+  .nocode-box-build-badge {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    z-index: 2;
+    height: 20px;
+    padding: 0 8px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    font-size: 11px;
+    line-height: 16px;
+    font-weight: 600;
+    box-sizing: border-box;
+    background: #ffeceb;
+    color: #c2410c;
   }
 
 

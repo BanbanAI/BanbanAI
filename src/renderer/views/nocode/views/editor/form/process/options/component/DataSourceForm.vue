@@ -83,6 +83,7 @@
               :placeholder="$t('DataSourceForm.selectForm')"
               :model-value="getSourceTableSelectValue(table)"
               :no-data-text="$t('DataSourceForm.noForm')"
+              :persistent="false"
               @change="(value) => syncTable(index, table, value)"
               filterable
             >

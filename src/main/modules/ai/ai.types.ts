@@ -7,6 +7,7 @@ import type {
   AiThreadModelSelectionSource,
 } from '@common/types/ai-provider'
 import type { AiAttachmentReference } from '@common/types/aiAttachment'
+import type { ConfigInspectionLiveSnapshot } from '@common/types/configInspection'
 import type { WorkbenchAiFormFillContextSnapshot } from '@common/utils/workbenchAiFormFill'
 import type {
   AppBuilderCreationMode,
@@ -30,6 +31,7 @@ export enum AiStreamEventType {
   TOOL_RESULT = 'tool-result',
   DONE = 'done',
   ERROR = 'error',
+  STATUS = 'status',
   CONTEXT_COMPACTION_START = 'context_compaction_start',
   CONTEXT_COMPACTION_COMPLETED = 'context_compaction_completed',
 }
@@ -289,6 +291,7 @@ export type AiChatRequest = {
   maxActionRounds?: number
   metadata?: Record<string, any>
   scenePayload?: AiScenePayload
+  configInspectionSnapshot?: ConfigInspectionLiveSnapshot
 }
 
 export type AiScene = 'workbench-chat' | 'nocode-editor'
@@ -325,6 +328,7 @@ export type AiDefaultFormulaContext = {
     defaultArgTail?: string
     summary?: string
   }>
+  fieldListTruncated?: boolean
 }
 
 export type AiDefaultFormulaTargetContext = {
@@ -351,6 +355,7 @@ export type AiScenePayload = {
   nocodeId?: string
   activeFormId?: string
   activeFormName?: string
+  processVersion?: number
   currentActiveId?: string
   mode?: AiEditorMode
   taskContextType?: AiEditorSettingContextType
@@ -361,6 +366,8 @@ export type AiScenePayload = {
   stagedPlanningSummary?: string
   stagedFlowSummary?: string
   stagedBlueprintSummary?: string
+  hasStagedBlueprint?: boolean
+  hasStagedFlowScheme?: boolean
   pendingBlueprintRepeatIntent?: boolean
   pendingBlueprintClarificationSummary?: string
   pendingBlueprintClarificationKind?: 'planning-question' | 'explicit-confirmation'
@@ -422,6 +429,10 @@ export type AiRelayStreamEvent =
       raw?: any
     }
   | {
+      type: AiStreamEventType.STATUS
+      statusPhase: string
+    }
+  | {
       type: AiStreamEventType.DELTA
       text: string
     }
@@ -480,6 +491,7 @@ export type AiChatStreamMetadata = Record<string, any> & {
 
 export type NocodeEditorStreamErrorKind =
   | 'payload_too_large'
+  | 'context_window_exceeded'
   | 'provider_timeout'
   | 'provider_output_overflow'
   | 'stream_error'
@@ -491,7 +503,10 @@ export type NocodeEditorStreamErrorMetadata = {
   errorKind: NocodeEditorStreamErrorKind
   retryable: boolean
   userMessagePersisted: boolean
-  recoveryAction?: 'continue_generation'
+  recoveryAction?: 'continue_generation' | 'compact_context'
+  contextRecoveryAttempt?: number
+  contextBudgetExceededReason?: 'token' | 'body'
+  sourceTraceId?: string
   timeoutPhase?: 'first_event' | 'idle' | 'total'
   timeoutMs?: number
 }
@@ -547,7 +562,7 @@ export type AiThreadRuntimeIntent = 'records' | 'aggregation' | 'clarify'
 export type AiThreadRuntimeContextKind = 'single_target' | 'batch' | 'comparison'
 export type AiSearchConvergence = 'none' | 'weak' | 'clear'
 export type AiEvidenceStrength = 'none' | 'weak' | 'moderate' | 'strong'
-export type AiReadAppDataMode = 'records' | 'aggregate'
+export type AiReadAppDataMode = 'records' | 'aggregate' | 'trash'
 export type AiReadAppDataTargetType = 'source'
 export type AiReadAppDataExecutionPreference = 'auto' | 'batch' | 'serial' | 'parallel'
 export type AiReadAppDataReturnMode = 'per_target' | 'merged' | 'both'
@@ -684,6 +699,7 @@ export type AiSearchAppsOutput = {
   totalAccessible: number
   totalMatched: number
   totalReturned: number
+  offset: number
   truncated: boolean
   convergence: AiSearchConvergence
   topScore: number
@@ -1290,6 +1306,12 @@ export type AiReadAppDataDecision = {
   relativeTimeRiskHint?: string
 }
 
+export type AiReadAppDataWarning = {
+  code: string
+  message: string
+  details?: Record<string, unknown>
+}
+
 export type AiReadAppDataOutput = {
   tool: 'read_app_data'
   accessibleAppsSignature?: string
@@ -1297,6 +1319,7 @@ export type AiReadAppDataOutput = {
   summary: string
   relativeTimeFilterMissing?: boolean
   decision?: AiReadAppDataDecision
+  warnings?: AiReadAppDataWarning[]
   resolved: {
     appId: string
     appName: string

@@ -6,6 +6,8 @@ import {
 import {
   CurrentSubTableFilter,
   Field,
+  FLOW_DATA_OWNER_SOURCE_SUBMITTER,
+  PROCESS_TRIGGER_BEFORE_UID,
   ProcessFlow,
   SourceTable,
   Table,
@@ -163,11 +165,33 @@ export function validateEditDataNodeFieldReferences(input: ValidatorInput): Flow
     targetFormData,
     targetTable.alias,
   );
+  registerTable(PROCESS_TRIGGER_BEFORE_UID, currentTable.uid, currentTable, nocodeBody.formData, currentTable.alias);
 
   const resolveConfiguredTable = (sourceTable: SourceTable | undefined, kind: FlowFieldReferenceKind, location: string) => {
     if (!sourceTable?.tableUID) {
       addIssue({ kind, reason: "source_table_missing", location });
       return undefined;
+    }
+    if (sourceTable.sourceType === "current-subform" || sourceTable.currentSubTableFieldUID) {
+      const subTable = nocodeBody.formData.tables.find(table => table.uid === sourceTable.tableUID);
+      if (!subTable) {
+        addIssue({
+          kind,
+          reason: "source_table_missing",
+          sourceTableUID: sourceTable.tableUID,
+          sourceTableName: sourceTable.alias || sourceTable.name,
+          location,
+        });
+        return undefined;
+      }
+      registerTable(
+        sourceTable.uid,
+        sourceTable.tableUID,
+        subTable,
+        nocodeBody.formData,
+        sourceTable.alias || sourceTable.name || subTable.alias,
+      );
+      return tableRefs.get(sourceTable.uid);
     }
     const sourceData = getNocodeDataSourceTableByUID(nocodeBody, sourceTable.tableUID, {
       nocodeId,
@@ -230,7 +254,7 @@ export function validateEditDataNodeFieldReferences(input: ValidatorInput): Flow
 
     if (item.type === TargetFieldFillType.FIELD) {
       const sourceValue = text(item.value);
-      if (!sourceValue || sourceValue === "submitter") return;
+      if (!sourceValue || sourceValue === "submitter" || sourceValue === FLOW_DATA_OWNER_SOURCE_SUBMITTER) return;
       validateSourceField(sourceValue, "source_field", location, false);
     } else if (item.type === TargetFieldFillType.FORMULA) {
       validateFormula(text(item.value), global.i18next.t("flowFieldReferenceValidator.locationTargetFieldFormulaItem", { index: index + 1 }));

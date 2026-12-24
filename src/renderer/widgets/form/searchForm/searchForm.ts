@@ -639,6 +639,21 @@ export class SearchForm extends FormElement {
   set hiddenFieldsUid(val: string[]) {
     this.setOption("hidden-fields-uid",  val)
   }
+
+  get displayHiddenFieldsUid(): string[] {
+    const hiddenFields = this.hiddenFieldsUid;
+    if (isEmpty(hiddenFields)) return hiddenFields;
+
+    const shownFields = new Set(this.showFields);
+    const visibleSubFormUids = new Set(
+      this.selectSearchFormFieldsOptions
+        .filter(f => !isEmpty(f.children) && f.children.some(child => shownFields.has(child.value)))
+        .map(f => f.value)
+    );
+    if (visibleSubFormUids.size === 0) return hiddenFields;
+    return hiddenFields.filter(uid => !visibleSubFormUids.has(uid));
+  }
+
   private getCurrentSubFormComparisonElement(comparisonUid?: string) {
     if (!comparisonUid || this.form.getSoul().type !== "SubFormRow") return undefined;
 

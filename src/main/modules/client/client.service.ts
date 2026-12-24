@@ -72,7 +72,7 @@ export class ClientService {
       }
       const { app } = await import('electron');
       app.relaunch();
-      app.exit(0);
+      app.quit();
       return { restarting: true };
     } catch (error) {
       this.logger.error(`relaunch app failed: ${error instanceof Error ? error.message : String(error)}`);

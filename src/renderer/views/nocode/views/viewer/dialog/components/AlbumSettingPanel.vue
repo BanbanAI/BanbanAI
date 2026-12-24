@@ -155,6 +155,7 @@ import { Column } from "../../../../components/global/table/table";
 import { deepClone, isEmpty } from "@common/utils/object";
 import { VIEW_SETTING_DRAWER_REF } from "@renderer/types";
 import { Events } from "../../main/formDataViewerEmitter";
+import { enqueueNocodeTocSave, getNocodeTocSaveQueueKey } from '../../main/nocodeTocSave';
 import { CatalogViewSetting } from "@common/types/nocode";
 import { Table } from '@common/types/project'
 import { isSystemField, SystemField } from "@common/utils";
@@ -428,26 +429,31 @@ const nocodeSignIsLatest = inject(NOCODE_SIGN_IS_LATEST, null);
 
 const saveTabData = async () => {
   if (!checkNocodeSyncBeforeRequest(nocodeSignIsLatest)) return;
-  await axios
-    .post("/project/save-nocode-toc", {
-      nocodeId: toRaw(nocode.value.meta.id),
-      tableId: props.table.uid,
-      data: nocode.value.body.views[props.table.uid],
-    }, {
-      headers: {
-        'x-sign': nocode.value.body.sign,
-      },
-    })
-    .then(({headers}) => {
+  const nocodeId = toRaw(nocode.value.meta.id);
+  const tableId = props.table.uid;
+  const sign = nocode.value.body.sign;
+  await enqueueNocodeTocSave(getNocodeTocSaveQueueKey(nocodeId), sign, async (currentSign) => {
+    try {
+      const { headers } = await axios.post("/project/save-nocode-toc", {
+        nocodeId,
+        tableId,
+        data: deepClone(nocode.value.body.views[tableId] || []),
+      }, {
+        headers: {
+          'x-sign': currentSign,
+        },
+      });
       const mainSign = Array.isArray(headers?.['x-sign']) ? headers['x-sign'][0] : headers?.['x-sign'];
       if (mainSign) {
         nocode.value.body.sign = mainSign;
       }
-    })
-    .catch((error) => {
-      if (handleNocodeSyncConflictError(error, nocodeSignIsLatest)) return;
-      ElMessage.error(error.message);
-    });
+      return { value: undefined, sign: mainSign };
+    } catch (error: unknown) {
+      if (handleNocodeSyncConflictError(error, nocodeSignIsLatest)) return { value: undefined, abort: true };
+      ElMessage.error(error instanceof Error ? error.message : String(error));
+      return { value: undefined };
+    }
+  });
 };
 
 const setViewName = (name: string) => {
