@@ -191,7 +191,14 @@ const installDependencies = async (dependencies: string[], appDir: string, packa
       },
     });
     const sqliteBinding = join(appDir, "node_modules", "better-sqlite3", "build", "Release", "better_sqlite3.node");
-    if (existsSync(sqliteBinding)) patchBetterSqlite3LinuxGlibc(sqliteBinding);
+    if (process.platform === "linux") {
+      if (existsSync(sqliteBinding)) {
+        const patched = patchBetterSqlite3LinuxGlibc(sqliteBinding);
+        console.log(`[pkg-builder] better-sqlite3 glibc 兼容处理：${patched ? "已修正 GLIBC_2.29" : "无需处理"}`);
+      } else {
+        console.warn(`[pkg-builder] 未找到 better-sqlite3 原生模块：${sqliteBinding}`);
+      }
+    }
 }
 
 
