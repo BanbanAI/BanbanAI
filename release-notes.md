@@ -1,7 +1,7 @@
 斑斑AI低代码 2.2.0
 
 ✨ 增加
-- 新增 Agent 办公软件连接， 支持接入 WorkBuddy、千问办公等 Agent 办公软件
+- 新增 Agent 办公软件连接，支持接入 WorkBuddy、千问办公等 Agent 办公软件
 - 新增甘特图视图
 - 新增层级视图
 
