@@ -186,12 +186,44 @@ export async function addMissingSqliteColumns(orm: MikroORM, logger: Logger): Pr
 
 export async function updateSqliteSchema(orm: MikroORM, logger: Logger) {
   await assertNoScheduledTriggerDuplicateBusinessKeys(orm);
+  await backfillSqliteNotNullColumns(orm, logger);
   const backfillRequired = await hasMissingScheduledTriggerBackfillColumns(orm);
   await orm.getSchemaGenerator().updateSchema({
     dropTables: false,
     safe: true,
   });
   await backfillScheduledTriggerSqliteColumns(orm, logger, backfillRequired);
+}
+
+async function backfillSqliteNotNullColumns(orm: MikroORM, logger: Logger): Promise<void> {
+  const connection = orm.em.getConnection() as SystemSqliteConnection;
+  const targetSchema = (orm.getSchemaGenerator() as SchemaGenerator).getTargetSchema();
+
+  for (const table of targetSchema.getTables()) {
+    const tableName = table.name as string;
+    const escapedTableName = escapeSqliteIdentifier(tableName);
+    const actualColumns = await connection.execute<SqliteColumnInfo[]>(
+      `pragma table_info("${escapedTableName}")`,
+    );
+    if (!actualColumns.length) continue;
+    const actualColumnsByName = new Map(actualColumns.map(column => [column.name, column]));
+
+    for (const column of table.getColumns()) {
+      if (column.nullable) continue;
+      const actualColumn = actualColumnsByName.get(column.name);
+      if (!actualColumn || actualColumn.notnull === 1) continue;
+      const columnName = escapeSqliteIdentifier(column.name);
+      const result = await connection.execute<{ affectedRows?: number }>(
+        `update "${escapedTableName}" set "${columnName}" = ${getSqliteColumnDefault(column)} where "${columnName}" is null`,
+        [],
+        "run",
+      );
+      const changedRows = Number(result?.affectedRows ?? 0);
+      if (changedRows > 0) {
+        logger.warn(`sqlite schema backfilled null values: ${tableName}.${column.name} (${changedRows} rows)`);
+      }
+    }
+  }
 }
 
 export async function backfillScheduledTriggerSqliteColumns(
