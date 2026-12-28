@@ -62,7 +62,7 @@ export class WorkbenchUser {
   @Property({ nullable: true, default: false })
   resigned?: boolean = false;
 
-  @Property()
+  @Property({ default: false })
   disabled: boolean = false;
 
 }
